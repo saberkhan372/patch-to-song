@@ -1,0 +1,7 @@
+.DS_Store
+
+# Research, papers, guidance, and working notes stay local
+research/
+guidance/
+CURRENT.md
+DECISIONS.md
