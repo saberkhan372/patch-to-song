@@ -44,11 +44,16 @@ const PRESETS = {
 const smp = {}; let sid = 0, bid = 0;
 const newId = () => 's' + Date.now().toString(36) + (sid++);
 const mkPart = (name, pat, bars, mute = 0) => ({ id: 'b' + Date.now().toString(36) + (bid++), name, pat, bars, mute });
-const pad = (name, id, patch, changed = false, recipe = null) => {
+const pad = (name, id, patch, changed = false, recipe = null, aid = null) => {
   const parents = recipe?.parents || [];
-  const hasO = patch?.p?.oscWave === 5 && patch?.p?.oscSrc?.sid, hasL = patch?.p?.lfoShape === 4 && patch?.p?.lfoSrc?.sid;
+  const pAids = [];
+  const oAid = patch?.p?.oscWave === 5 && (patch.p.oscSrc?.aid || patch.p.oscSrc?.sid);
+  const lAid = patch?.p?.lfoShape === 4 && (patch.p.lfoSrc?.aid || patch.p.lfoSrc?.sid);
+  if (oAid) pAids.push(oAid);
+  if (lAid && !pAids.includes(lAid)) pAids.push(lAid);
+  const hasO = !!oAid, hasL = !!lAid;
   const role = hasO && hasL ? 'both' : hasO ? 'osc' : hasL ? 'lfo' : null;
-  return { name, sid: id, start: 0, end: 1, semi: 0, gain: .9, rev: false, patch: patch ? clone(patch) : null, changed: !!changed, recipe: recipe ? clone(recipe) : null, parents, role, frozen: false };
+  return { name, sid: id, aid: aid || id, start: 0, end: 1, semi: 0, gain: .9, rev: false, patch: patch ? clone(patch) : null, changed: !!changed, recipe: recipe ? clone(recipe) : null, parents, parentAids: pAids, role, frozen: false };
 };
 const bits = s => [...s].reduce((a, c, i) => a | (c === 'x' ? 1 << i : 0), 0);
 function starterPad(n, i) {
@@ -76,18 +81,18 @@ function ratchetTeeth() {
   const base = fresh(), sr = 44100, barLen = Math.round(sr * 60 / 144 * 4);
   const p0 = mk({ notes: [0, 0, 3, 0, 9, 0, 6, 0], on: 0b01010101, oscWave: 2, filtMode: 1, filtCut: 750, filtRes: .6, filtMod: .25, envA: .002, envD: .085, envS: 0, envR: .03, ampLevel: .85, outVol: .8 }, ['env.out>filter.mod']);
   const run = (e, n) => { const b = new Float32Array(128); for (let left = n; left > 0; left -= 128) e.render(b, Math.min(128, left)); };
-  const cap = (e, src, beats) => { let got; e.emit = m => { if (m.t === 'captured') got = m; }; e.msg({ t: 'capture', src, beats, id: src }); return got.d; };
+  const cap = (e, src, beats) => { let got; e.emit = m => { if (m.t === 'captured') got = m; }; e.msg({ t: 'capture', src, beats, id: src }); return got; };
   const P = (...r) => [...r.map(bits), ...Array(8 - r.length).fill(0)];
   const e = new SongEngine(sr), pads = [...base.pads];
   for (let i = 0; i < 3; i++) e.msg({ t: 'sample', id: 'start' + i, ...smp['start' + i] });
   e.msg({ t: 'patch', patch: p0 });
   e.msg({ t: 'set', v: { bpm: 144, pads, pats: [P(), P(), P(), P()], patchOn: true } });
   e.msg({ t: 'play', mode: 'loop' }); run(e, barLen + 256);
-  const s4 = cap(e, 'patch', 4); smp['demo-rt4'] = { d: s4, sr };
-  pads[3] = { ...pad('Ratchet a', 'demo-rt4', p0), start: 0, end: .25 };
-  pads[4] = { ...pad('Ratchet b', 'demo-rt4', p0), start: .25, end: .5, semi: 12 };
-  pads[5] = { ...pad('Ratchet c', 'demo-rt4', p0), start: .5, end: .75 };
-  pads[6] = { ...pad('Ratchet d', 'demo-rt4', p0), start: .75, end: 1, rev: true };
+  const c4 = cap(e, 'patch', 4), s4 = c4.d; smp['demo-rt4'] = { d: s4, sr };
+  pads[3] = { ...pad('Ratchet a', 'demo-rt4', p0, false, c4.recipe, 'demo-rt4'), start: 0, end: .25 };
+  pads[4] = { ...pad('Ratchet b', 'demo-rt4', p0, false, c4.recipe, 'demo-rt4'), start: .25, end: .5, semi: 12 };
+  pads[5] = { ...pad('Ratchet c', 'demo-rt4', p0, false, c4.recipe, 'demo-rt4'), start: .5, end: .75 };
+  pads[6] = { ...pad('Ratchet d', 'demo-rt4', p0, false, c4.recipe, 'demo-rt4'), start: .75, end: 1, rev: true };
   const pats = [
     P('x.....x.....x...', '', '..x.....x.....x.', '...x.....x......'),
     P('x.....x.....x...', '....x.....x.....', '..x..x..x..x..x.', '', '...x.....x......', '.............x..'),
@@ -97,19 +102,19 @@ function ratchetTeeth() {
   e.msg({ t: 'sample', id: 'demo-rt4', d: s4, sr });
   e.msg({ t: 'set', v: { pads, pats, cur: 1, patchOn: true } });
   e.msg({ t: 'play', mode: 'loop' }); run(e, barLen * 2 + 256);
-  const s8 = cap(e, 'all', 4); smp['demo-rt8'] = { d: s8, sr };
+  const s8 = cap(e, 'all', 4).d; smp['demo-rt8'] = { d: s8, sr };
   pads[7] = { ...pad('Mix 1', 'demo-rt8', null), gain: .65 };
   const song = [['Intro', 0, 8], ['Main', 1, 8], ['Break', 2, 4], ['Return', 1, 4], ['Double', 3, 8], ['Outro', 0, 4]].map(([n, p, b]) => mkPart(n, p, b));
   return { v: 1, bpm: 144, patch: clone(p0), pads, pats, song, done: S.done };
 }
 function loadDemo() {
-  if (ui.playing) stop(); stopProbe(); closeRewind(); ui.ch = ui.chSnap = null;
+  if (ui.playing) stop(); stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null;
   S = ratchetTeeth(); ui.playPat = ui.editPat = 0; ui.pad = 3; ui.live = false; ui.cable = null;
   commit(); all(); view('song');
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', playing: false, playPat: 0, editPat: 0, capLen: 4, capSrc: 'patch', rewind: false, placing: null, editingAnc: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null };
+const ui = { mode: 'loop', view: 'patch', playing: false, playPat: 0, editPat: 0, capLen: 4, capSrc: 'patch', rewind: false, placing: null, editingAnc: null, sharedSnap: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
@@ -133,6 +138,7 @@ function usedSampleIds() {
   return ids;
 }
 function save() {
+  if (ui.sharedSnap) return; // never overwrite local workspace while previewing a shared song
   clearTimeout(saveT);
   saveT = setTimeout(async () => {
     try { const db = await idb(), tx = db.transaction('kv', 'readwrite'), used = {};
@@ -143,11 +149,11 @@ function save() {
 }
 async function load() {
   try { const db = await idb(), g = db.transaction('kv').objectStore('kv').get('work'); const r = await new Promise((a, j) => { g.onsuccess = () => a(g.result); g.onerror = j; }); db.close();
-    if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = r.s; for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); last = JSON.stringify(S); } } catch (e) {}
+    if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = r.s; for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; last = JSON.stringify(S); } } catch (e) {}
 }
-function commit() { const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); }
+function commit() { if (ui.sharedSnap) return; const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); }
 function hist() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
-function travel(a, b) { if (!a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; b.push(last); last = a.pop(); const done = S.done; S = JSON.parse(last); S.done = done; for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); save(); hist(); }
+function travel(a, b) { if (!a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = JSON.parse(last); S.done = done; for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
 
 /* ---------- audio ---------- */
 let ctx, node, speaker, send = () => {}, starting;
@@ -228,7 +234,7 @@ async function play(mode) {
 }
 function stop(capped) {
   const isCap = capped === true;
-  ui.playing = false; stopProbe(); send({ t: 'stop' });
+  ui.playing = false; stopProbe(); stopLoom(); send({ t: 'stop' });
   if (ui.rec) { const r = ui.rec; ui.rec = null; $('rec').textContent = 'Record pattern changes'; $('rec').classList.remove('on');
     if (r.length) { S.song = r.slice(0, 32); sync('all'); commit(); song(); note(isCap ? 'Reached the 32-part limit and kept your 32 parts. Undo brings the old song back.' : 'Your pattern changes are now the song. Undo brings the old one back.'); }
     else sync('all'); }
@@ -252,26 +258,42 @@ function capMetaText() {
   const len = ui.capLen === 1 ? '1 beat' : ui.capLen === 8 ? '2 bars' : '1 bar';
   return `${len} · ${ui.capSrc === 'all' ? 'mix' : 'patch'}`;
 }
+function aidOf(p) { return p ? (p.aid || p.sid) : null; }
+function padParentAids(p) {
+  if (!p) return [];
+  const s = new Set(p.parentAids || []);
+  const addRef = ref => {
+    if (!ref) return;
+    if (ref.aid) s.add(ref.aid);
+    else if (ref.sid) { const owner = S.pads.find(q => q && q.sid === ref.sid); s.add(owner ? aidOf(owner) : ref.sid); }
+  };
+  if (p.patch?.p?.oscWave === 5) addRef(p.patch.p.oscSrc);
+  if (p.patch?.p?.lfoShape === 4) addRef(p.patch.p.lfoSrc);
+  for (const id of p.parents || []) { const owner = S.pads.find(q => q && q.sid === id); s.add(owner ? aidOf(owner) : id); }
+  return [...s];
+}
 function renderRippleBar() {
   const anc = ui.editingAnc;
-  if (!anc || ui.view !== 'patch') { $('rippleBar').hidden = true; return; }
-  const p = S.pads.find(x => x && x.sid === anc.sid);
-  if (!p || !p.recipe) { ui.editingAnc = null; $('rippleBar').hidden = true; return; }
-  const kids = findDescendants(p.sid).length;
+  if (!anc || ui.view !== 'patch') { $('rippleBar').hidden = true; guide(); return; }
+  const p = S.pads.find(x => x && aidOf(x) === anc.aid);
+  if (!p || !p.recipe) { ui.editingAnc = null; $('rippleBar').hidden = true; guide(); return; }
+  const sibs = S.pads.filter(x => x && aidOf(x) === anc.aid && !x.frozen).length;
+  const kids = findDescendants(anc.aid).length;
+  const tot = sibs + kids;
   $('rippleBar').hidden = false;
   $('rippleBar').replaceChildren(
     el('span', { textContent: `Editing "${p.name}"${kids ? ` (${kids} living descendant${kids > 1 ? 's' : ''})` : ''} — tweak knobs or cables, then Ripple.` }),
-    el('div', { className: 'row' }, btn(kids ? `Ripple (${kids + 1} pads)` : 'Update pad', () => rippleAncestor()), btn('Done', () => { ui.editingAnc = null; renderRippleBar(); }))
+    el('div', { className: 'row' }, btn(tot > 1 ? `Ripple (${tot} pads)` : 'Update pad', () => rippleAncestor()), btn('Done', () => { ui.editingAnc = null; renderRippleBar(); }))
   );
+  guide();
 }
-function findDescendants(rootSid) {
-  const seen = new Set([rootSid]), out = [];
-  for (let pass = 0; pass < 4; pass++) {
+function findDescendants(rootAid) {
+  const seen = new Set([rootAid]), out = [];
+  for (let pass = 0; pass < 6; pass++) {
     let added = false;
     S.pads.forEach((p, idx) => {
-      if (!p || p.frozen || seen.has(p.sid)) return;
-      const refs = [...(p.parents || []), p.patch?.p?.oscSrc?.sid, p.patch?.p?.lfoSrc?.sid].filter(Boolean);
-      if (refs.some(id => seen.has(id))) { seen.add(p.sid); out.push(idx); added = true; }
+      if (!p || p.frozen || seen.has(aidOf(p))) return;
+      if (padParentAids(p).some(a => seen.has(a))) { seen.add(aidOf(p)); out.push(idx); added = true; }
     });
     if (!added) break;
   }
@@ -288,56 +310,86 @@ function regrowOne(rec, patchOverride) {
 }
 function rippleAncestor() {
   const anc = ui.editingAnc; if (!anc) return;
-  const rootIdx = S.pads.findIndex(x => x && x.sid === anc.sid);
-  if (rootIdx < 0) { ui.editingAnc = null; renderRippleBar(); return; }
-  const root = S.pads[rootIdx];
-  if (!root.recipe) { note(`"${root.name}" has no regrow recipe.`); return; }
+  const rootPads = [];
+  S.pads.forEach((p, idx) => { if (p && aidOf(p) === anc.aid && !p.frozen && p.recipe) rootPads.push(idx); });
+  if (!rootPads.length) { ui.editingAnc = null; renderRippleBar(); return; }
+  const root = S.pads[rootPads[0]];
   const rootRes = regrowOne(root.recipe, S.patch);
   if (!rootRes) { note('Updated patch was silent — Ripple canceled.'); return; }
-  const oldRootSid = root.sid, newRootSid = newId();
+  const newRootSid = newId();
   smp[newRootSid] = rootRes;
-  root.sid = newRootSid; root.patch = clone(S.patch); root.recipe.patch = clone(S.patch); root.changed = false;
-  const remap = new Map([[oldRootSid, newRootSid]]);
-  const touched = [rootIdx];
-  for (let pass = 0; pass < 4; pass++) {
-    let any = false;
-    S.pads.forEach((p, idx) => {
-      if (!p || p.frozen || touched.includes(idx) || !p.recipe) return;
-      const refs = [...(p.parents || []), p.patch?.p?.oscSrc?.sid, p.patch?.p?.lfoSrc?.sid].filter(Boolean);
-      if (!refs.some(id => remap.has(id))) return;
-      if (p.patch?.p?.oscSrc && remap.has(p.patch.p.oscSrc.sid)) p.patch.p.oscSrc.sid = remap.get(p.patch.p.oscSrc.sid);
-      if (p.patch?.p?.lfoSrc && remap.has(p.patch.p.lfoSrc.sid)) p.patch.p.lfoSrc.sid = remap.get(p.patch.p.lfoSrc.sid);
-      p.parents = (p.parents || []).map(id => remap.get(id) || id);
-      if (p.recipe.parents) p.recipe.parents = p.recipe.parents.map(id => remap.get(id) || id);
-      const res = regrowOne(p.recipe, p.patch);
-      if (!res) return;
-      const cOld = p.sid, cNew = newId();
-      smp[cNew] = res;
-      p.sid = cNew; p.recipe.patch = clone(p.patch);
-      remap.set(cOld, cNew);
-      touched.push(idx);
-      any = true;
-    });
-    if (!any) break;
+  const aidToSid = new Map();
+  for (const p of S.pads) if (p) aidToSid.set(aidOf(p), p.sid);
+  aidToSid.set(anc.aid, newRootSid);
+  for (const ri of rootPads) {
+    const rp = S.pads[ri];
+    rp.sid = newRootSid; rp.patch = clone(S.patch); rp.recipe.patch = clone(S.patch); rp.changed = false;
   }
-  ui.editingAnc = { sid: newRootSid, name: root.name };
+  // True topological sort of all non-frozen descendants grouped by aid (so chopped siblings stay synced!)
+  const dirtyAids = new Set([anc.aid]);
+  const descIdx = findDescendants(anc.aid);
+  const descAids = [...new Set(descIdx.map(i => aidOf(S.pads[i])))];
+  const pendingAids = new Set(descAids);
+  const touched = [...rootPads];
+  for (let pass = 0; pass < 8 && pendingAids.size; pass++) {
+    let progress = false;
+    for (const daid of [...pendingAids]) {
+      const group = [];
+      S.pads.forEach((p, idx) => { if (p && aidOf(p) === daid && !p.frozen && p.recipe) group.push(idx); });
+      if (!group.length) { pendingAids.delete(daid); continue; }
+      const p0 = S.pads[group[0]];
+      const pAids = padParentAids(p0);
+      // Wait if ANY dirty parent aid hasn't been regrown yet!
+      if (pAids.some(a => pendingAids.has(a))) continue;
+      const trialPatch = clone(p0.patch);
+      if (trialPatch?.p?.oscSrc) {
+        const oa = trialPatch.p.oscSrc.aid || aidOf(S.pads.find(q => q && q.sid === trialPatch.p.oscSrc.sid));
+        if (oa && aidToSid.has(oa)) { trialPatch.p.oscSrc.sid = aidToSid.get(oa); trialPatch.p.oscSrc.aid = oa; }
+      }
+      if (trialPatch?.p?.lfoSrc) {
+        const la = trialPatch.p.lfoSrc.aid || aidOf(S.pads.find(q => q && q.sid === trialPatch.p.lfoSrc.sid));
+        if (la && aidToSid.has(la)) { trialPatch.p.lfoSrc.sid = aidToSid.get(la); trialPatch.p.lfoSrc.aid = la; }
+      }
+      const res = regrowOne(p0.recipe, trialPatch);
+      pendingAids.delete(daid);
+      if (!res) continue; // transactional: leave old audio & patch untouched if silent
+      const cNew = newId();
+      smp[cNew] = res;
+      aidToSid.set(daid, cNew);
+      dirtyAids.add(daid);
+      const newParents = [trialPatch.p.oscWave === 5 && trialPatch.p.oscSrc?.sid, trialPatch.p.lfoShape === 4 && trialPatch.p.lfoSrc?.sid].filter(Boolean);
+      for (const gi of group) {
+        const gp = S.pads[gi];
+        gp.sid = cNew; gp.patch = clone(trialPatch); gp.recipe.patch = clone(trialPatch);
+        gp.parents = [...newParents]; gp.parentAids = pAids;
+        if (gp.recipe.parents) gp.recipe.parents = [...newParents];
+        touched.push(gi);
+      }
+      progress = true;
+    }
+    if (!progress) break;
+  }
   sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar();
   if (!calm) touched.forEach((pi, k) => setTimeout(() => { const b = $('pad' + pi); if (b) { b.classList.add('caught'); setTimeout(() => b.classList.remove('caught'), 320); } }, k * 120));
+  // Audition the first updated descendant (or updated pad) so the player hears the payoff right away!
+  const previewIdx = touched.find(i => !rootPads.includes(i)) ?? touched[0];
+  if (previewIdx != null && ctx) send({ t: 'pad', i: previewIdx });
   note(`Rippled "${root.name}" across ${touched.length} ${touched.length === 1 ? 'pad' : 'pads'}! One Undo reverses the whole ripple.`);
 }
 async function hearLineage(idx) {
   const p = S.pads[idx]; if (!p || !smp[p.sid]) return;
   await audio();
-  const chain = [];
-  const seen = new Set();
-  const collect = sid => {
-    if (!sid || seen.has(sid) || !smp[sid]) return;
-    seen.add(sid);
-    const owner = S.pads.find(q => q && q.sid === sid);
-    if (owner && owner.parents) for (const par of owner.parents) collect(par);
-    chain.push({ sid, name: owner ? owner.name : 'Ancestor', start: owner ? owner.start : 0, end: owner ? owner.end : 1 });
+  const chain = [], seen = new Set();
+  const collect = padObj => {
+    if (!padObj || seen.has(padObj.sid) || !smp[padObj.sid]) return;
+    seen.add(padObj.sid);
+    for (const pa of padParentAids(padObj)) {
+      const par = S.pads.find(q => q && aidOf(q) === pa);
+      if (par) collect(par);
+    }
+    chain.push({ sid: padObj.sid, name: padObj.name, start: padObj.start, end: padObj.end });
   };
-  collect(p.sid);
+  collect(p);
   if (chain.length < 2) { send({ t: 'pad', i: idx }); return; }
   let t = ctx.currentTime + 0.04;
   for (const item of chain) {
@@ -352,29 +404,30 @@ async function hearLineage(idx) {
 function openPadPatch(p) {
   if (!p || !p.patch) return;
   S.patch = clone(p.patch); ui.cable = null;
-  ui.editingAnc = p.recipe ? { sid: p.sid, name: p.name } : null;
+  ui.editingAnc = p.recipe ? { aid: aidOf(p), name: p.name } : null;
   sync('patch'); commit(); controls(); wires(); view('patch'); renderRippleBar();
   note(p.changed ? `Loaded the patch from the start of "${p.name}". Live knob sweeps stay in the audio clip.` : `Restored source patch for "${p.name}" without interrupting playback.`);
 }
 async function capture() {
   if (!S.pads.includes(null)) { note('All eight pads are full. Clear one, or use Rewind → Put on pad to replace one.'); return; }
   ui.goal = target(); await audio();
-  const src = ui.loomActive ? 'all' : ui.capSrc;
+  const src = ui.loomActive ? 'loom' : ui.capSrc;
   send({ t: 'capture', src, beats: ui.capLen, id: src });
 }
 function landed(m, forceIdx) {
-  if (!m.d) { note('Nothing to capture yet. Press Play or hold a key, then Catch.'); return; }
+  if (!m.d) { note(m.id === 'loom' ? 'Scrub or Hold on the Time Loom ribbon first, then press Catch Loom.' : 'Nothing to capture yet. Press Play or hold a key, then Catch.'); return; }
   const i = forceIdx != null ? forceIdx : ui.goal;
   if (i < 0 || (forceIdx == null && S.pads[i])) return;
   const id = newId(); smp[id] = { d: m.d, sr: m.sr };
-  const names = S.pads.map(p => p && p.name); let k = 1; while (names.includes((m.id === 'all' ? 'Mix ' : 'Sound ') + k)) k++;
-  const made = pad(m.id === 'all' ? 'Mix ' + k : 'Sound ' + k, id, m.id === 'all' ? null : JSON.parse(m.patch), m.changed, m.recipe);
+  const labelPrefix = m.id === 'loom' ? 'Loom ' : m.id === 'all' ? 'Mix ' : 'Sound ';
+  const names = S.pads.map(p => p && p.name); let k = 1; while (names.includes(labelPrefix + k)) k++;
+  const made = pad(labelPrefix + k, id, (m.id === 'all' || m.id === 'loom') ? null : JSON.parse(m.patch), m.changed, m.recipe);
   S.pads[i] = made;
   ui.pad = i; sync('all'); did('capture'); commit(); pads(); edit(); pattern(); song(); checkChallenge('capture');
   const pb = $('pad' + i); if (pb && !calm) { pb.classList.add('caught'); setTimeout(() => pb.classList.remove('caught'), 320); }
   const openBtn = made.patch ? [btn(made.changed ? 'Open start patch' : 'Open source patch', () => openPadPatch(made))] : [];
-  note(`Caught ${(m.d.length / m.sr).toFixed(1)}s to Pad ${i + 1}.` + (m.short ? ' Let a full bar play for a clean loop.' : '')
-    + (m.changed && m.id !== 'all' ? ' Snapshot keeps settings from the clip start.' : ''), ...openBtn);
+  note(`Caught ${(m.d.length / m.sr).toFixed(1)}s to Pad ${i + 1}.` + (m.short && m.id !== 'loom' ? ' Let a full bar play for a clean loop.' : '')
+    + (m.changed && m.id !== 'all' && m.id !== 'loom' ? ' Snapshot keeps settings from the clip start.' : ''), ...openBtn);
 }
 
 let past30 = null, pick = -1, span = 1, preview = null;
@@ -399,6 +452,7 @@ function closeRewind() {
   hush(); stopLoom(); cancelPlacement();
   ui.rewind = false; ui.loomMode = false; past30 = null; loomBuf = null; pick = -1;
   $('rewind').hidden = true; $('back').setAttribute('aria-pressed', 'false');
+  guide();
 }
 function setRewindMode(loom) {
   hush(); if (!loom) stopLoom();
@@ -449,6 +503,12 @@ function drawLoom(playPos) {
     g.fillStyle = '#93d1ff';
     g.fillRect(Math.round(playPos * (w - 2)), 0, 3, h);
   }
+  const durSec = (loomB - loomA) * (d.length / loomBuf.sr);
+  const lbl = `${durSec < 0.2 ? Math.round(durSec * 1000) + ' ms' : durSec.toFixed(2) + ' s'} · ${loomRate < 0 ? '−1×' : loomRate + '×'}`;
+  g.font = '700 12px "Familjen Grotesk",system-ui,sans-serif';
+  const tw = g.measureText(lbl).width + 12;
+  g.fillStyle = '#241626cc'; g.fillRect(w - tw - 6, 6, tw, 20);
+  g.fillStyle = ui.loomActive ? COL.time : '#fdf1f0'; g.fillText(lbl, w - tw, 20);
 }
 function sendLoomUpdate(freshStart) {
   if (!loomBuf) return;
@@ -465,14 +525,18 @@ function initLoomEvents() {
   const norm = e => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.y) / r.height))]; };
   const updateFromPtrs = fresh => {
     if (!loomBuf || !loomPtrs.size) return;
+    const totalSec = Math.max(.2, loomBuf.d.length / loomBuf.sr);
+    const minFrac = Math.min(.25, .04 / totalSec); // true 40ms minimum loop!
+    const maxFrac = Math.min(.75, 2.5 / totalSec);
     if (loomPtrs.size >= 2) {
       const xs = [...loomPtrs.values()].map(v => v[0]).sort((a, b) => a - b);
-      loomA = xs[0]; loomB = Math.max(loomA + .015, xs[xs.length - 1]);
+      loomA = xs[0]; loomB = Math.min(1, Math.max(loomA + minFrac, xs[xs.length - 1]));
     } else {
       const [x, y] = [...loomPtrs.values()][0];
-      const half = .012 + y * .16; // drag UP = tight 40ms micro-loop, DOWN = wider phrase!
-      loomA = Math.max(0, Math.min(1 - half * 2, x - half));
-      loomB = Math.min(1, loomA + half * 2);
+      const spanFrac = minFrac + Math.pow(y, 1.4) * Math.max(0, maxFrac - minFrac);
+      const half = spanFrac / 2;
+      loomA = Math.max(0, Math.min(1 - spanFrac, x - half));
+      loomB = Math.min(1, loomA + spanFrac);
     }
     sendLoomUpdate(fresh);
   };
@@ -509,12 +573,13 @@ function initLoomEvents() {
       loomRate = +e.currentTarget.dataset.r;
       for (const k of ['lmRev', 'lmHalf', 'lmNorm', 'lmDbl']) $(k).setAttribute('aria-pressed', k === id);
       if (ui.loomActive) sendLoomUpdate(false);
+      else drawLoom(-1);
     };
   }
   $('loomCatch').onclick = async () => {
     if (!S.pads.includes(null)) { note('All eight pads are full. Clear one first.'); return; }
     ui.goal = target(); await audio();
-    send({ t: 'capture', src: 'all', beats: ui.capLen, id: 'all' });
+    send({ t: 'capture', src: 'loom', beats: ui.capLen, id: 'loom' });
   };
 }
 initLoomEvents();
@@ -522,7 +587,7 @@ async function earlier() {
   if (ui.rewind || ui.placing) { closeRewind(); return; }
   stopProbe(); if (ui.cable) cableNote();
   ui.rewind = true; $('back').setAttribute('aria-pressed', 'true'); $('rewind').hidden = false;
-  setRewindMode(false);
+  setRewindMode(false); guide();
   $('eSay').textContent = 'Reading the last 30 seconds…'; $('eKeep').disabled = true;
   await audio();
   if (!ui.rewind) return;
@@ -602,7 +667,7 @@ const toPos = ([, , lo, hi, log], v) => log ? Math.log(v / lo) / Math.log(hi / l
 const toVal = ([, , lo, hi, log], x) => log ? lo * Math.pow(hi / lo, x / 1000) : lo + (hi - lo) * x / 1000;
 function bindPadTo(kind, idx) {
   const p = S.pads[idx]; if (!p || !smp[p.sid]) { note('Select a pad with a sound first.'); return; }
-  const snap = { sid: p.sid, name: p.name, start: p.start, end: p.end, semi: p.semi, rev: p.rev };
+  const snap = { sid: p.sid, aid: aidOf(p), name: p.name, start: p.start, end: p.end, semi: p.semi, rev: p.rev };
   if (kind === 'osc') {
     S.patch.p.oscSrc = snap; S.patch.p.oscWave = 5;
     sync(); if (!ui.ch) commit(); controls(); view('patch');
@@ -611,7 +676,7 @@ function bindPadTo(kind, idx) {
     S.patch.p.lfoSrc = snap; S.patch.p.lfoShape = 4;
     if (!S.patch.cables.some(c => c.startsWith('lfo.out>'))) S.patch.cables.push('lfo.out>filter.mod');
     sync(); if (!ui.ch) commit(); controls(); wires(); view('patch');
-    note(`"${p.name}"’s rhythm is now the LFO shape! Wire LFO Out to Filter Sweep, Amp Level, or Env Gate.`);
+    note(`"${p.name}"’s shape is now the LFO contour! Wire LFO Out to Filter Sweep, Amp Level, or Env Gate.`);
   }
 }
 function buildMods() {
@@ -829,19 +894,20 @@ function edit() {
   const dur = v => (v * smp[p.sid].d.length / smp[p.sid].sr).toFixed(2) + ' s', trim = () => ['start', 'end'].forEach(k => { const r = $('e-' + k); r.value = p[k]; r.previousSibling.lastChild.textContent = dur(p[k]); });
   const rev = btn('Reverse', () => { p.rev = !p.rev; sync('all'); commit(); edit(); send({ t: 'pad', i: ui.pad }); }); rev.setAttribute('aria-pressed', p.rev);
   const chop = btn('Chop', () => { const free = S.pads.map((q, i) => q ? -1 : i).filter(i => i >= 0); const a = p.start, w = (p.end - a) / 4;
-    if (free.length < 3) return note('Chopping needs three empty pads.'); const base = p.name.slice(0, 13);
-    [ui.pad, ...free.slice(0, 3)].forEach((i, k) => { S.pads[i] = { ...clone(p), name: `${base} ${'abcd'[k]}`, start: a + w * k, end: a + w * (k + 1) }; }); sync('all'); commit(); pads(); edit(); pattern(); song(); });
+    if (free.length < 3) return note('Chopping needs three empty pads.'); const base = p.name.slice(0, 13), sharedAid = aidOf(p);
+    [ui.pad, ...free.slice(0, 3)].forEach((i, k) => { S.pads[i] = { ...clone(p), aid: sharedAid, name: `${base} ${'abcd'[k]}`, start: a + w * k, end: a + w * (k + 1) }; }); sync('all'); commit(); pads(); edit(); pattern(); song(); });
   chop.title = 'Split into four pads';
   const srcLabel = !p.patch ? 'Full mix' : p.changed ? 'Open start patch' : 'Open its patch';
   const src = btn(srcLabel, () => openPadPatch(p));
   src.disabled = !p.patch; if (!p.patch) src.title = 'Captured everything playing — no single patch rebuilds a full mix';
   const toOsc = btn('→ Osc', () => bindPadTo('osc', ui.pad)); toOsc.title = 'Use this pad as Oscillator 6th wave (pitched & FM-able)';
-  const toLfo = btn('→ LFO', () => bindPadTo('lfo', ui.pad)); toLfo.title = 'Use this pad’s rhythm as LFO 5th shape';
-  const frz = btn('Freeze', () => { p.frozen = !p.frozen; commit(); edit(); note(p.frozen ? `"${p.name}" is frozen — parent Ripples will skip it.` : `"${p.name}" unfrozen — parent Ripples will update it.`); });
+  const toLfo = btn('→ LFO', () => bindPadTo('lfo', ui.pad)); toLfo.title = 'Use this pad’s shape as LFO 5th contour';
+  const frz = btn(p.frozen ? 'Unfreeze' : 'Freeze', () => { p.frozen = !p.frozen; commit(); edit(); renderRippleBar(); note(p.frozen ? `"${p.name}" is frozen — parent Ripples will skip it.` : `"${p.name}" unfrozen — parent Ripples will reconnect and update it.`); });
   frz.setAttribute('aria-pressed', !!p.frozen); frz.title = 'Lock pad against ancestor Ripple edits';
-  const lin = p.parents && p.parents.length ? [btn('Lineage', () => hearLineage(ui.pad))] : [];
-  const clr = btn('Clear', () => { S.pads[ui.pad] = null; sync('all'); commit(); pads(); edit(); pattern(); song(); });
-  box.replaceChildren(el('div', { className: 'row' }, name, src, toOsc, toLfo, ...lin, frz, rev, chop, clr), wave, el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct)));
+  const lin = padParentAids(p).length ? [btn('Lineage', () => hearLineage(ui.pad))] : [];
+  const clr = btn('Clear', () => { S.pads[ui.pad] = null; sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar(); });
+  const more = el('details', { className: 'more' }, el('summary', { textContent: '⋯', title: 'More pad actions' }), el('div', { className: 'menu' }, ...lin, frz, rev, clr));
+  box.replaceChildren(el('div', { className: 'row' }, name, src, toOsc, toLfo, chop, more), wave, el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct)));
   drawWave();
 }
 function fit(c) { const d = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * d)) c.width = Math.round(w * d); if (c.height !== Math.round(h * d)) c.height = Math.round(h * d); const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
@@ -994,7 +1060,7 @@ function sanitizePatch(raw) {
     const v = +raw.p[k]; if (Number.isFinite(v)) p[k] = Math.max(lo, Math.min(hi, int ? Math.round(v) : v));
   }
   const cleanSrc = s => s && typeof s === 'object' && typeof s.sid === 'string' ? {
-    sid: s.sid.slice(0, 32), name: String(s.name || 'Pad').slice(0, 16),
+    sid: s.sid.slice(0, 32), aid: String(s.aid || s.sid).slice(0, 32), name: String(s.name || 'Pad').slice(0, 16),
     start: Math.max(0, Math.min(.99, +s.start || 0)), end: Math.max(.01, Math.min(1, s.end == null ? 1 : +s.end)),
     semi: Math.max(-24, Math.min(24, Math.round(+s.semi || 0))), rev: !!s.rev
   } : null;
@@ -1165,6 +1231,7 @@ function guide() {
     }
     return;
   }
+  if (ui.rewind || ui.editingAnc || ui.sharedSnap) { $('guide').hidden = true; $('guide').style.display = 'none'; return; }
   let lastDone = -1;
   STEPS.forEach((s, i) => { if (S.done[s[0]]) lastDone = i; });
   const g = STEPS.slice(lastDone + 1).find(s => !S.done[s[0]]);
@@ -1249,7 +1316,7 @@ function frame() {
 function all() { controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); sync(); }
 buildMods(); dragJacks(); view('patch');
 $('preset').append(el('option', { textContent: 'Presets', value: '' }), ...Object.keys(PRESETS).map(n => el('option', { textContent: n, value: n })));
-$('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if (!n) return; stopProbe(); ui.ch = ui.chSnap = null; S.patch = clone(PRESETS[n]); ui.cable = null; sync('patch'); commit(); controls(); wires(); guide(); note(`Loaded ${n}. Undo returns to your last patch.`); };
+$('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if (!n) return; stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null; S.patch = clone(PRESETS[n]); ui.cable = null; sync('patch'); commit(); controls(); wires(); renderRippleBar(); guide(); note(`Loaded ${n}. Undo returns to your last patch.`); };
 $('nudge').onclick = () => { const a = [...outs].filter(([d]) => !['outVol', 'ampLevel', 'oscTune'].includes(d[0])).sort(() => Math.random() - .5).slice(0, 3);
   for (const [d, r] of a) S.patch.p[d[0]] = toVal(d, Math.max(0, Math.min(1000, +r.value + (Math.random() - .5) * 500))); const i = Math.floor(Math.random() * 8); S.patch.p.notes[i] = Math.floor(Math.random() * 11);
   sync('patch'); commit(); controls(); note(`Changed ${a.map(x => x[0][1]).join(', ')} and note ${i + 1}.`); };
@@ -1268,7 +1335,7 @@ $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart(
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.playPat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
 $('demoSong').onclick = () => { $('songMore').open = false; loadDemo(); };
 $('replayG').onclick = () => { $('songMore').open = false; S.done = {}; ui.ch = ui.chSnap = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); note('Guide reset. Your pads and song are untouched.'); };
-let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; $('songMore').open = false; cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; commit(); all(); };
+let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; $('songMore').open = false; cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; commit(); all(); renderRippleBar(); };
 
 const KEYS = 'asdfghjk', held = new Set();
 async function key(i, on) { const b = $('keys').children[i]; b.classList.toggle('on', on); if (on) { held.add(i); await audio(); if (held.has(i)) send({ t: 'key', deg: i }); } else if (held.delete(i)) { const r = [...held].pop(); send({ t: 'key', deg: r ?? null }); } }
@@ -1277,11 +1344,10 @@ for (let i = 0; i < 8; i++) { const b = el('button', { textContent: NOTES[i] }, 
 addEventListener('keydown', e => {
   if (e.target.matches('input[type=text],select')) return; const k = e.key.toLowerCase();
   if (k === 'escape' && (ui.rewind || ui.placing)) { closeRewind(); return; }
-  if (ui.rewind && !$('rewind').hidden) return;
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? travel(future, past) : travel(past, future); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-  if (k === ' ') { if (e.target.matches('button') && e.target.matches(':focus-visible')) return; e.preventDefault(); $('play').click(); }
-  else if (KEYS.includes(k)) key(KEYS.indexOf(k), true); else if (k >= '1' && k <= '8') hit(k - 1); else if (k === 'escape') { stopProbe(); arm(null); ui.cable = null; wires(); note(); }
+  if (k === ' ') { e.preventDefault(); $('play').click(); return; }
+  if (KEYS.includes(k)) key(KEYS.indexOf(k), true); else if (k >= '1' && k <= '8') hit(k - 1); else if (k === 'escape') { stopProbe(); arm(null); ui.cable = null; wires(); note(); }
   else if ((k === 'delete' || k === 'backspace') && ui.cable) { e.preventDefault(); unplug(ui.cable); }
 });
 addEventListener('keyup', e => { const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0 && held.has(i)) key(i, false); });
@@ -1361,99 +1427,158 @@ if (window.claude?.use) window.claude.use('downloads').then(dl => { if (dl) offe
 else offerWav(browserSave);
 
 function encodeSongPayload() {
-  const skipped = [];
+  const skipped = [], shareableSids = new Set();
+  // First pass: identify which pads can be shared (starter drums + recipe pads whose parents are also shareable)
+  const canShare = Array(8).fill(false);
+  S.pads.forEach((p, i) => { if (p && /^start[012]$/.test(p.sid) && !p.changed) { canShare[i] = true; shareableSids.add(p.sid); } });
+  for (let pass = 0; pass < 5; pass++) {
+    let added = false;
+    S.pads.forEach((p, i) => {
+      if (!p || canShare[i] || !p.recipe) return;
+      const need = [p.patch?.p?.oscWave === 5 && p.patch.p.oscSrc?.sid, p.patch?.p?.lfoShape === 4 && p.patch.p.lfoSrc?.sid].filter(Boolean);
+      if (need.every(id => shareableSids.has(id))) { canShare[i] = true; shareableSids.add(p.sid); added = true; }
+    });
+    if (!added) break;
+  }
   const padsOut = S.pads.map((p, idx) => {
     if (!p) return null;
-    const base = { n: p.name, a: +p.start.toFixed(3), b: +p.end.toFixed(3), s: p.semi, g: +p.gain.toFixed(2), r: p.rev ? 1 : 0 };
+    if (!canShare[idx]) { skipped.push(p.name); return null; }
+    const base = { n: p.name, a: +p.start.toFixed(3), b: +p.end.toFixed(3), s: p.semi, g: +p.gain.toFixed(2), r: p.rev ? 1 : 0, aid: aidOf(p), f: p.frozen ? 1 : 0 };
     if (/^start[012]$/.test(p.sid) && !p.changed) return { ...base, k: 'd', di: +p.sid[5], sid: p.sid };
-    if (p.recipe) {
-      const len = Math.min(44100 * 8, p.recipe.len || Math.round(44100 * 240 / S.bpm));
-      return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, bpm: p.recipe.st?.bpm || S.bpm, rng: p.recipe.st?.rng || 0x12345678, hand: p.recipe.hand ? 1 : 0, da: p.recipe.drumAmp || 0 };
-    }
-    skipped.push(p.name);
-    return null;
+    const sr = p.recipe.sr || 44100;
+    const len = Math.min(sr * 8, p.recipe.len || Math.round(sr * 240 / S.bpm));
+    const ke = (p.recipe.evs || []).filter(e => e.t === 'key').slice(0, 64).map(e => [e.at, e.deg]);
+    const k0 = p.recipe.hand && p.recipe.st && p.recipe.st.key != null ? p.recipe.st.key : 0;
+    return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: p.recipe.st?.bpm || S.bpm, rng: p.recipe.st?.rng || 0x12345678, hand: p.recipe.hand ? 1 : 0, k0, ke, da: p.recipe.drumAmp || 0 };
   });
-  const payload = { v: 1, bpm: S.bpm, pads: padsOut, pats: S.pats, song: S.song.map(b => [b.name, b.pat, b.bars, b.mute]) };
+  const payload = { v: 1, bpm: S.bpm, pads: padsOut, pats: S.pats, song: S.song.map(b => [b.name, b.pat, b.bars, b.mute]), skipped };
   const s = JSON.stringify(payload);
-  if (s.length > 10000) return { err: 'Song recipe is too large for a URL link — use Save as WAV instead.' };
+  if (s.length > 12000) return { err: 'Song recipe is too large for a URL link — use Save as WAV instead.' };
   const code = btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return { code, skipped };
 }
 function decodeSongUrl(hash) {
   try {
-    if (!hash.startsWith('#song=') || hash.length > 14000) return null;
+    if (!hash.startsWith('#song=') || hash.length > 16500) return null;
     let raw = hash.slice(6).replace(/-/g, '+').replace(/_/g, '/');
     raw += '='.repeat((4 - raw.length % 4) % 4);
     const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
     if (!obj || obj.v !== 1 || !Array.isArray(obj.pads) || !Array.isArray(obj.pats) || !Array.isArray(obj.song)) return null;
     const bpm = Math.max(60, Math.min(160, Math.round(+obj.bpm || 100)));
-    const sr = 44100;
     const newPads = Array(8).fill(null);
-    const remap = new Map();
+    const localSmp = {}; // strictly import-local asset table (never leaks recipient's old smp!)
+    const sidRemap = new Map();
+    const aidRemap = new Map();
     const pending = [];
+    const omitted = Array.isArray(obj.skipped) ? obj.skipped.map(x => String(x).slice(0, 16)) : [];
     obj.pads.slice(0, 8).forEach((item, idx) => {
       if (!item || typeof item !== 'object') return;
       if (item.k === 'd' && [0, 1, 2].includes(item.di)) {
         const sp = starterPad(['Kick drum', 'Snare', 'Hi-hat'][item.di], item.di);
         sp.name = String(item.n || sp.name).slice(0, 16);
         sp.start = Math.max(0, Math.min(.99, +item.a || 0)); sp.end = Math.max(sp.start + .01, Math.min(1, item.b == null ? 1 : +item.b));
-        sp.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); sp.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g)); sp.rev = !!item.r;
-        newPads[idx] = sp; if (item.sid) remap.set(item.sid, sp.sid);
+        sp.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); sp.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
+        sp.rev = !!item.r; sp.frozen = !!item.f;
+        newPads[idx] = sp; localSmp[sp.sid] = smp[sp.sid];
+        if (item.sid) sidRemap.set(item.sid, sp.sid);
+        if (item.aid) aidRemap.set(item.aid, sp.aid);
       } else if (item.k === 'r') pending.push({ item, idx });
     });
-    // Render recipe pads in topological passes so children find their regrown parents!
-    for (let pass = 0; pass < 4 && pending.length; pass++) {
+    for (let pass = 0; pass < 6 && pending.length; pass++) {
+      let progress = false;
       for (let k = pending.length - 1; k >= 0; k--) {
         const { item, idx } = pending[k];
         const q = sanitizePatch(item.patch); if (!q) { pending.splice(k, 1); continue; }
         const oSid = q.p.oscWave === 5 && q.p.oscSrc?.sid, lSid = q.p.lfoShape === 4 && q.p.lfoSrc?.sid;
-        if ((oSid && !smp[remap.get(oSid) || oSid] && pending.some(x => x.item.sid === oSid)) ||
-            (lSid && !smp[remap.get(lSid) || lSid] && pending.some(x => x.item.sid === lSid))) continue;
-        if (oSid && remap.has(oSid)) q.p.oscSrc.sid = remap.get(oSid);
-        if (lSid && remap.has(lSid)) q.p.lfoSrc.sid = remap.get(lSid);
+        // Resolve strictly against import-local sidRemap/localSmp!
+        if ((oSid && !sidRemap.has(oSid)) || (lSid && !sidRemap.has(lSid))) continue;
+        if (oSid) { q.p.oscSrc.sid = sidRemap.get(oSid); if (aidRemap.has(q.p.oscSrc.aid)) q.p.oscSrc.aid = aidRemap.get(q.p.oscSrc.aid); }
+        if (lSid) { q.p.lfoSrc.sid = sidRemap.get(lSid); if (aidRemap.has(q.p.lfoSrc.aid)) q.p.lfoSrc.aid = aidRemap.get(q.p.lfoSrc.aid); }
+        // Reuse already-rendered shared sample (e.g. chopped siblings!)
+        let nid = item.sid && sidRemap.get(item.sid);
+        const sr = [44100, 48000].includes(Math.round(+item.sr)) ? Math.round(+item.sr) : 44100;
+        const pbpm = Math.max(60, Math.min(160, Math.round(+item.bpm || bpm)));
+        const len = Math.max(2048, Math.min(sr * 8, Math.round(+item.len || sr * 240 / pbpm)));
         const e = new SongEngine(sr);
-        for (const id of [q.p.oscSrc?.sid, q.p.lfoSrc?.sid]) if (id && smp[id]) e.msg({ t: 'sample', id, ...smp[id] });
+        for (const id of [q.p.oscSrc?.sid, q.p.lfoSrc?.sid]) if (id && localSmp[id]) e.msg({ t: 'sample', id, ...localSmp[id] });
         e.rng = (+item.rng | 0) || 0x12345678;
         e.msg({ t: 'patch', patch: q });
-        const pbpm = Math.max(60, Math.min(160, Math.round(+item.bpm || bpm)));
         e.msg({ t: 'set', v: { bpm: pbpm, pats: [Array(8).fill(0)], song: [], patchOn: true } });
-        if (item.hand) { e.render(new Float32Array(4000), 4000); e.sm.live = 1; e.msg({ t: 'key', deg: 0 }); }
+        e.sm.live = 1; e.sm.cut = q.p.filtCut; e.sm.amp = q.p.ampLevel; e.sm.vol = q.p.outVol;
+        if (item.hand) { e.msg({ t: 'key', deg: Math.max(0, Math.min(10, Math.round(+item.k0 || 0))) }); }
         else e.msg({ t: 'play', mode: 'loop' });
         const st = e.snapshot();
-        const len = Math.max(2048, Math.min(sr * 8, Math.round(+item.len || sr * 240 / pbpm)));
+        const evs = Array.isArray(item.ke) ? item.ke.slice(0, 64).filter(x => Array.isArray(x) && Number.isFinite(+x[0])).map(([at, deg]) => ({ at: Math.max(0, Math.min(len, Math.round(+at))), t: 'key', deg: deg == null ? null : Math.max(0, Math.min(10, Math.round(+deg))) })) : [];
         const parents = [q.p.oscWave === 5 && q.p.oscSrc?.sid, q.p.lfoShape === 4 && q.p.lfoSrc?.sid].filter(Boolean);
-        const rec = { v: 1, len, sr, hand: !!item.hand, patch: clone(q), st, evs: [], parents, drumAmp: +item.da || 0 };
-        const res = regrowOne(rec, q);
-        if (res) {
-          const nid = newId(); smp[nid] = res;
-          const made = pad(String(item.n || 'Sound').slice(0, 16), nid, q, false, rec);
-          made.start = Math.max(0, Math.min(.99, +item.a || 0)); made.end = Math.max(made.start + .01, Math.min(1, item.b == null ? 1 : +item.b));
-          made.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); made.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g)); made.rev = !!item.r;
-          newPads[idx] = made; if (item.sid) remap.set(item.sid, nid);
+        const rec = { v: 1, len, sr, hand: !!item.hand, patch: clone(q), st, evs, parents, drumAmp: +item.da || 0 };
+        if (!nid) {
+          const res = SongEngine.regrow(rec, localSmp, q);
+          if (!res) { pending.splice(k, 1); omitted.push(String(item.n || 'Sound').slice(0, 16)); continue; }
+          if (rec.drumAmp) { let pk = 1e-6; for (const x of res.d) pk = Math.max(pk, Math.abs(x)); for (let j = 0; j < res.d.length; j++) res.d[j] *= rec.drumAmp / pk * Math.min(1, (res.d.length - j) / 800); }
+          nid = newId(); localSmp[nid] = res;
+          if (item.sid) sidRemap.set(item.sid, nid);
         }
+        const naid = (item.aid && aidRemap.get(item.aid)) || nid;
+        if (item.aid && !aidRemap.has(item.aid)) aidRemap.set(item.aid, naid);
+        const made = pad(String(item.n || 'Sound').slice(0, 16), nid, q, false, rec, naid);
+        made.start = Math.max(0, Math.min(.99, +item.a || 0)); made.end = Math.max(made.start + .01, Math.min(1, item.b == null ? 1 : +item.b));
+        made.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); made.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
+        made.rev = !!item.r; made.frozen = !!item.f;
+        newPads[idx] = made;
         pending.splice(k, 1);
+        progress = true;
       }
+      if (!progress) break;
     }
+    for (const { item } of pending) omitted.push(String(item.n || 'Sound').slice(0, 16));
     const pats = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.pats[pi]?.[r] | 0) & 0xffff));
     const songParts = obj.song.slice(0, 32).map((b, i) => mkPart(String(b[0] || 'Part ' + (i + 1)).slice(0, 16), Math.max(0, Math.min(3, b[1] | 0)), Math.max(1, Math.min(16, b[2] | 0)), (b[3] | 0) & 255));
     if (!songParts.length) return null;
     const firstPatch = newPads.find(p => p && p.patch && !/^start/.test(p.sid))?.patch || clone(PRESETS['Rubber bass']);
-    return { v: 1, bpm, patch: clone(firstPatch), pads: newPads, pats, song: songParts, done: S.done };
+    return { data: { v: 1, bpm, patch: clone(firstPatch), pads: newPads, pats, song: songParts, done: S.done }, localSmp, omitted };
   } catch (e) { return null; }
 }
-function loadSharedSong(data) {
+function renderSharedBar() {
+  if (!ui.sharedSnap) { $('sharedBar').hidden = true; guide(); return; }
+  $('sharedBar').hidden = false;
+  $('sharedBar').replaceChildren(
+    el('span', { textContent: 'Previewing a shared song — your saved song is untouched.' }),
+    el('div', { className: 'row' },
+      btn('Keep this song', () => {
+        const prev = ui.sharedSnap; ui.sharedSnap = null;
+        past = [...prev.past, prev.last]; if (past.length > 100) past.shift(); future = [];
+        last = JSON.stringify(S); save(); hist(); renderSharedBar();
+        note('Kept the shared song! Undo still returns to your previous song.');
+      }),
+      btn('Return to mine', () => {
+        if (ui.playing) stop(); stopProbe(); closeRewind(); ui.editingAnc = null;
+        const prev = ui.sharedSnap; ui.sharedSnap = null;
+        S = prev.S; last = prev.last; past = prev.past; future = prev.future;
+        all(); renderSharedBar();
+        note('Returned to your saved song.');
+      })
+    )
+  );
+  guide();
+}
+function loadSharedSong(res) {
+  if (location.hash.startsWith('#song=')) history.replaceState(null, '', location.pathname + location.search);
   if (ui.playing) stop(); stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null;
-  S = data; ui.playPat = ui.editPat = 0; ui.pad = Math.max(0, S.pads.findIndex(Boolean)); ui.live = false; ui.cable = null;
-  commit(); all(); view('song');
-  note('Loaded shared song! Press Play song to hear it, or open any pad’s patch and Ripple it (Undo restores your song).');
+  if (!ui.sharedSnap) ui.sharedSnap = { S: clone(S), last, past: [...past], future: [...future] };
+  Object.assign(smp, res.localSmp);
+  S = res.data; ui.playPat = ui.editPat = 0; ui.pad = Math.max(0, S.pads.findIndex(Boolean)); ui.live = true; ui.cable = null;
+  all(); view('song'); renderSharedBar();
+  const omitMsg = res.omitted.length ? ` (Omitted non-recipe audio: ${res.omitted.join(', ')}.)` : '';
+  note(`Shared song preview ready — press Play song to hear it, or open any pad to Ripple.${omitMsg}`);
 }
 $('shareSong').onclick = async () => {
   const res = encodeSongPayload();
   if (res.err) { note(res.err); return; }
   const url = location.origin + location.pathname + '#song=' + res.code;
-  const skipMsg = res.skipped.length ? ` (Skipped frozen mix: ${res.skipped.join(', ')}.)` : '';
-  try { await navigator.clipboard.writeText(url); note(`Song link copied (${url.length} chars)! Send it to a friend to play and Ripple.${skipMsg}`); }
-  catch (e) { location.hash = 'song=' + res.code; note(`Song link placed in the address bar (${url.length} chars) — copy to share.${skipMsg}`); }
+  const skipMsg = res.skipped.length ? ` Note: skipped non-recipe pads (${res.skipped.join(', ')}) — use Save as WAV for full mixes.` : '';
+  const openA = el('a', { id: 'openSharedLink', href: '#song=' + res.code, textContent: 'Preview link', style: 'color:var(--time);font-weight:700;margin-left:8px' });
+  try { await navigator.clipboard.writeText(url); note(`Song link copied (${url.length} chars)!${skipMsg}`, openA); }
+  catch (e) { location.hash = 'song=' + res.code; note(`Song link placed in the address bar (${url.length} chars).${skipMsg}`, openA); }
 };
 
 window.app = { get S() { return S; }, ui, smp, renderSong, encodeSongPayload, decodeSongUrl };

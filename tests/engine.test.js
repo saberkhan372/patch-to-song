@@ -279,3 +279,125 @@ test('Time Loom voice mixes into master output and take stream, then fades clean
   const takeChunks = events.filter(m => m.t === 'takeChunk');
   assert.ok(takeChunks.some(c => c.d.some(x => Math.abs(x) > 0.2)), 'Time Loom audio should enter live take');
 });
+
+test('odd tempos across 60-160 BPM at 44.1 and 48 kHz always capture valid recipes for 1 beat, 1 bar, and 2 bars', () => {
+  const bpms = [61, 73, 89, 101, 113, 127, 137, 149, 157];
+  const rates = [44100, 48000];
+  for (const rate of rates) {
+    for (const bpm of bpms) {
+      const evs = [];
+      const e = new SongEngine(rate, m => { if (m.t === 'captured') evs.push(m); });
+      e.msg({ t: 'patch', patch: patch() });
+      e.msg({ t: 'set', v: { bpm, pats: [Array(8).fill(0)], song: [] } });
+      e.msg({ t: 'play', mode: 'loop' });
+      const barSmp = Math.ceil(rate * 240 / bpm);
+      const buf = new Float32Array(128);
+      const run = n => { for (let left = n; left > 0; left -= 128) e.render(buf, Math.min(128, left)); };
+      run(barSmp * 2 + 512);
+      for (const beats of [1, 4, 8]) {
+        evs.length = 0;
+        e.msg({ t: 'capture', beats, src: 'patch', id: 'patch' });
+        const cap = evs[0];
+        assert.ok(cap && cap.d && cap.recipe, `missing recipe at ${bpm} BPM / ${rate} Hz / ${beats} beats`);
+        const reg = SongEngine.regrow(cap.recipe, {});
+        assert.ok(reg && reg.d.length > 0 && reg.d.some(x => Math.abs(x) > 0.01), `regrow failed at ${bpm} BPM / ${rate} Hz / ${beats} beats`);
+      }
+    }
+  }
+});
+
+test('hand-played multi-note catch preserves opening note and melody across Ripple patch override', () => {
+  const evs = [];
+  const e = new SongEngine(sr, m => { if (m.t === 'captured') evs.push(m); });
+  const basePatch = {
+    p: {
+      on: 255, notes: Array(8).fill(0), lfoRate: 2, lfoShape: 0,
+      envA: 0.005, envD: 0.15, envS: 0.7, envR: 0.08,
+      oscTune: 0, oscMod: 0, oscWave: 0,
+      filtCut: 1400, filtRes: 0.15, filtMod: 0, filtMode: 0,
+      ampLevel: 0.9, outVol: 0.9
+    },
+    cables: ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>out.in']
+  };
+  e.msg({ t: 'patch', patch: basePatch });
+  e.msg({ t: 'set', v: { bpm: 120, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+  const buf = new Float32Array(128);
+  const run = n => { for (let left = n; left > 0; left -= 128) e.render(buf, Math.min(128, left)); };
+  run(2048); // stopped idle before playing
+  e.msg({ t: 'key', deg: 0 }); run(6000);
+  e.msg({ t: 'key', deg: 5 }); run(6000);
+  e.msg({ t: 'key', deg: 9 }); run(6000);
+  e.msg({ t: 'key', deg: null }); run(4000);
+  e.msg({ t: 'capture', beats: 4, src: 'patch', id: 'patch' });
+  const cap = evs[0];
+  assert.ok(cap && cap.d && cap.recipe, 'hand-played catch must produce a recipe');
+  assert.equal(cap.recipe.hand, true);
+  assert.equal(cap.recipe.st.key, 0, 'opening key must be stored in snapshot');
+  assert.ok(cap.recipe.evs.some(x => x.t === 'key' && x.deg === 5));
+  assert.ok(cap.recipe.evs.some(x => x.t === 'key' && x.deg === 9));
+
+  // Ripple with a modified patch (higher octave + brighter filter) must NOT go silent or flatten notes
+  const brighter = JSON.parse(JSON.stringify(basePatch));
+  brighter.p.oscTune = 12; brighter.p.filtCut = 4000;
+  const rip = SongEngine.regrow(cap.recipe, {}, brighter);
+  assert.ok(rip && rip.d.some(x => Math.abs(x) > 0.1), 'Ripple of hand-played catch must stay audible');
+  // Zero-crossing frequency in 3rd note segment should be much higher than in 1st note segment
+  const zc = (arr, a, b) => { let c = 0; for (let i = a + 1; i < b; i++) if (arr[i - 1] <= 0 && arr[i] > 0) c++; return c; };
+  const f1 = zc(rip.d, 1500, 5000), f3 = zc(rip.d, 13500, 17000);
+  assert.ok(f3 > f1 * 1.8, `3-note melody must preserve pitch rise (f1=${f1}, f3=${f3})`);
+});
+
+test('missing Oscillator Wave 5 sample outputs exact silence instead of white noise', () => {
+  const e = new SongEngine(sr);
+  const broken = patch();
+  broken.p.oscWave = 5;
+  broken.p.oscSrc = { sid: 'does-not-exist', start: 0, end: 1, semi: 0, rev: false };
+  e.msg({ t: 'patch', patch: broken });
+  e.msg({ t: 'set', v: { bpm: 120, pats: [Array(8).fill(0)], song: [] } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const out = new Float32Array(4096);
+  for (let i = 0; i < out.length; i += 128) e.render(out.subarray(i, i + 128), 128);
+  assert.ok(out.every(x => x === 0), 'missing wave-5 parent must output exact silence, never white noise');
+});
+
+test('Time Loom: Catch Loom captures stopped performance, Stop silences Hold, and scrub crossfades cleanly', () => {
+  const { e, run, events } = start('loop');
+  run(bar + 256); // record a pre-stop saw/sine bar
+  e.msg({ t: 'stop' });
+  run(2048);
+
+  // Build a smooth sine buffer for Loom (~500 Hz)
+  const tone = new Float32Array(16384);
+  const w = 2 * Math.PI * 500 / sr;
+  for (let i = 0; i < tone.length; i++) tone[i] = 0.65 * Math.sin(i * w);
+
+  e.msg({ t: 'loom', on: true, d: tone, sr, start: 0, end: 0.4, rate: 1 });
+  run(4096);
+
+  // Scrub abruptly to a different phase/window and verify crossfade prevents giant clicks
+  e.msg({ t: 'loom', start: 0.35, end: 0.7, pos: 0.51 });
+  const transition = run(512);
+  let maxJump = 0;
+  for (let i = 1; i < transition.length; i++) maxJump = Math.max(maxJump, Math.abs(transition[i] - transition[i - 1]));
+  const normalStep = 0.65 * w;
+  assert.ok(maxJump < normalStep * 4, `scrub crossfade should avoid large clicks (maxJump=${maxJump.toFixed(4)}, normalStep=${normalStep.toFixed(4)})`);
+
+  // Catch Loom while transport is STOPPED must capture the Loom sine, not the pre-stop bar
+  events.length = 0;
+  e.msg({ t: 'capture', src: 'loom', beats: 4, id: 'loom' });
+  const cap = events.find(m => m.t === 'captured');
+  assert.ok(cap && cap.id === 'loom' && cap.d && cap.d.length >= 4000, 'Catch Loom must succeed while transport is stopped');
+  assert.ok(cap.d.some(x => Math.abs(x) > 0.2), 'Captured Loom audio must be audible');
+  // Measure zero crossings to confirm it is the ~500 Hz Loom tone (not the 110 Hz pre-stop patch!)
+  let zc = 0;
+  for (let i = 1001; i < 3000; i++) if (cap.d[i - 1] <= 0 && cap.d[i] > 0) zc++;
+  const estHz = zc * sr / 2000;
+  assert.ok(estHz > 380 && estHz < 620, `Catch Loom should match 500 Hz Loom tone (got ~${estHz.toFixed(0)} Hz)`);
+
+  // Stop must silence a held Loom voice cleanly
+  e.msg({ t: 'stop' });
+  run(4096);
+  assert.equal(e.loom, null, 'Stop should silence and release a held Loom voice');
+  const silent = run(1024);
+  assert.ok(silent.every(x => Math.abs(x) < 1e-3), 'output should be silent after Stop kills Loom');
+});

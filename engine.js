@@ -30,10 +30,11 @@ class SongEngine {
     this.ringLen = Math.floor(sr * 30);
     this.ringA = new Float32Array(this.ringLen); // the patch alone
     this.ringB = new Float32Array(this.ringLen); // everything you hear
+    this.ringL = new Float32Array(this.ringLen); // Time Loom output alone
     this.total = 0; this.quiet = 1e9;
     this.hist = []; // which patch was playing, on the same clock as the rings
     this.marks = []; this.snaps = []; this.evLog = []; this.job = null;
-    this.playMark = 0; this.beatMark = 0; this.barMark = 0; this.keyMark = -1;
+    this.playMark = 0; this.beatMark = 0; this.barMark = 0; this.keyMark = -1; this.loomMark = -1;
     this.scA = [...OUTS, 'mix'].map(() => new Float32Array(1024)); this.scI = 0;
     this.scC = OUTS.map(() => new Float32Array(128)); this.scJ = 0; this.dec = 0;
     this.sinceSnap = 0;
@@ -133,10 +134,14 @@ class SongEngine {
         this.playMark = this.beatMark = this.barMark = this.total; this.keyMark = -1;
         this.saveSnap();
         break;
-      case 'stop': this.probe = -1; this.halt(); break;
+      case 'stop': this.probe = -1; if (this.loom) this.loom.off = true; this.halt(); break;
       case 'key':
         if (m.deg == null) { this.key = null; this.sinceKey = 0; }
-        else { if (!this.playing && (this.keyMark < 0 || this.quiet > this.sr / 2)) { this.keyMark = this.total; this.mark('hand'); this.saveSnap(); } this.key = m.deg; this.keyPitch = degToOct(m.deg); this.gateWas = false; }
+        else {
+          const freshHand = !this.playing && (this.keyMark < 0 || this.quiet > this.sr / 2);
+          this.key = m.deg; this.keyPitch = degToOct(m.deg); this.gateWas = false;
+          if (freshHand) { this.keyMark = this.total; this.mark('hand'); this.saveSnap(); }
+        }
         this.logEv({ t: 'key', deg: m.deg });
         break;
       case 'pad': this.hit(m.i); break;
@@ -146,14 +151,20 @@ class SongEngine {
         if (m.d) {
           const n = m.d.length, a = Math.max(0, (m.start || 0) * n), b = Math.min(n, Math.max(a + 64, (m.end ?? 1) * n));
           const r = (m.rate ?? 1) * (m.sr || this.sr) / this.sr;
-          this.loom = { d: m.d, sr: m.sr || this.sr, a, b, pos: r < 0 ? b - 1 : a, rate: r, gain: m.gain ?? 0.95, amt: 0, off: false };
+          this.loomMark = this.total;
+          this.loom = { d: m.d, sr: m.sr || this.sr, a, b, pos: r < 0 ? b - 1 : a, oldPos: 0, xf: 0, rate: r, gain: m.gain ?? 0.95, amt: 0, off: false };
         } else if (this.loom) {
           const n = this.loom.d.length;
           if (m.start != null) this.loom.a = Math.max(0, Math.min(n - 64, m.start * n));
           if (m.end != null) this.loom.b = Math.min(n, Math.max(this.loom.a + 64, m.end * n));
           if (m.rate != null) this.loom.rate = m.rate * this.loom.sr / this.sr;
           if (m.gain != null) this.loom.gain = m.gain;
-          if (m.pos != null) this.loom.pos = Math.max(this.loom.a, Math.min(this.loom.b - 1, m.pos * n));
+          if (m.pos != null) {
+            this.loom.oldPos = Math.max(0, Math.min(n - 2, this.loom.pos));
+            this.loom.xf = 1;
+            this.loom.pos = Math.max(this.loom.a, Math.min(this.loom.b - 1, m.pos * n));
+          }
+          if (this.loom.off) this.loomMark = this.total;
           this.loom.off = false;
         }
         break;
@@ -167,7 +178,7 @@ class SongEngine {
   }
   halt(cut = false) { // cut: the song was shortened under the playhead, so it did not reach its end
     if (!this.playing) return;
-    this.playing = false; this.probe = -1; this.blockId = null; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut, run: this.runId });
+    this.playing = false; this.probe = -1; if (this.loom) this.loom.off = true; this.blockId = null; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut, run: this.runId });
   }
   flushTake(done, cap = false) {
     if (!this.taking) return;
@@ -214,11 +225,15 @@ class SongEngine {
     while (this.marks.length > 1 && this.marks[1].at <= this.total - this.ringLen) this.marks.shift();
   }
   recipeAt(start, len, hand, patchJson) {
-    const sn = this.snaps; let best = null;
-    for (let i = sn.length - 1; i >= 0; i--) if (sn[i].at <= start) { best = sn[i]; break; }
-    if (!best || best.at !== start) return null;
-    const patch = JSON.parse(patchJson);
-    const evs = this.evLog.filter(e => e.at > start && e.at < start + len).map(e => ({ ...e, at: e.at - start }));
+    const sn = this.snaps; let best = null, bestDist = 7;
+    for (let i = sn.length - 1; i >= 0; i--) {
+      const dist = Math.abs(sn[i].at - start);
+      if (dist < bestDist) { best = sn[i]; bestDist = dist; if (dist === 0) break; }
+      if (sn[i].at < start - 6) break;
+    }
+    if (!best) return null;
+    const baseAt = best.at, patch = JSON.parse(patchJson);
+    const evs = this.evLog.filter(e => e.at > baseAt && e.at < baseAt + len).map(e => ({ ...e, at: e.at - baseAt }));
     const parents = [];
     if (patch.p.oscWave === 5 && patch.p.oscSrc && patch.p.oscSrc.sid) parents.push(patch.p.oscSrc.sid);
     if (patch.p.lfoShape === 4 && patch.p.lfoSrc && patch.p.lfoSrc.sid && !parents.includes(patch.p.lfoSrc.sid)) parents.push(patch.p.lfoSrc.sid);
@@ -245,7 +260,7 @@ class SongEngine {
     e.p = startPatch.p;
     e.ins = INS.map(i => startPatch.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
     e.prepSources();
-    const out = new Float32Array(recipe.len), evs = patchOverride ? [] : (recipe.evs || []);
+    const out = new Float32Array(recipe.len), evs = (recipe.evs || []).filter(ev => !patchOverride || ev.t === 'key');
     let pos = 0, ei = 0;
     while (pos < recipe.len) {
       while (ei < evs.length && evs[ei].at <= pos) {
@@ -303,6 +318,19 @@ class SongEngine {
     return { patch: h[k].j, changed };
   }
   capture({ src, beats, id }) {
+    if (src === 'loom') {
+      if (this.loomMark < 0 || this.total <= this.loomMark) { this.emit({ t: 'captured', id: 'loom', d: null }); return; }
+      const want = Math.round(Math.min(Math.max(beats || 4, 1) * 4 * this.stepLen(), this.sr * 8));
+      const avail = Math.min(this.total - this.loomMark, this.ringLen);
+      const len = Math.floor(Math.min(want, avail));
+      const from = Math.floor(this.total - len);
+      let d = new Float32Array(Math.max(0, len));
+      for (let i = 0; i < len; i++) d[i] = this.ringL[(from + i) % this.ringLen];
+      d = SongEngine.clip(d, this.sr, true);
+      if (!d) { this.emit({ t: 'captured', id: 'loom', d: null }); return; }
+      this.emit({ t: 'captured', id: 'loom', d, sr: this.sr, short: len < want, patch: null, changed: false, recipe: null });
+      return;
+    }
     const ring = src === 'all' ? this.ringB : this.ringA;
     let len, end, short = false;
     const hand = !this.playing && this.keyMark >= 0;
@@ -313,7 +341,13 @@ class SongEngine {
       if (len < want) { end = Math.min(this.total, this.playMark + want); len = end - this.playMark; short = len < want; }
     }
     len = Math.floor(Math.min(len, this.ringLen, this.total)); end = Math.floor(end);
-    const from = end - len;
+    let from = end - len;
+    if (!hand && src !== 'all') {
+      for (let k = this.snaps.length - 1; k >= 0; k--) {
+        if (Math.abs(this.snaps[k].at - from) <= 6) { from = this.snaps[k].at; len = Math.max(0, end - from); break; }
+        if (this.snaps[k].at < from - 6) break;
+      }
+    }
     let d = new Float32Array(Math.max(0, len));
     for (let i = 0; i < len; i++) d[i] = ring[(from + i) % this.ringLen];
     const hp = this.heardPatch(from, from + d.length);
@@ -367,27 +401,29 @@ class SongEngine {
       // Oscillator (wave 5 = Pad Sample source, pitched + FM-able + auto level-matched)
       const oct = Math.max(-6, Math.min(7, this.sum(0) + p.oscTune / 12 + this.sum(1) * p.oscMod * 4));
       let o;
-      if (p.oscWave === 5 && p.oscSrc && this.samples[p.oscSrc.sid]) {
-        const s = this.samples[p.oscSrc.sid], d = s.d, nS = d.length, src = p.oscSrc;
-        const a = Math.max(0, Math.floor((src.start || 0) * nS));
-        const b = Math.min(nS, Math.max(a + 32, Math.floor((src.end ?? 1) * nS)));
-        const slen = b - a;
-        const og = v[1] > 0.5;
-        if (og && !this.oscGateWas) this.oscPos = src.rev ? b - 1 : a;
-        this.oscGateWas = og;
-        const rate = Math.pow(2, oct + (src.semi || 0) / 12) * s.sr / sr * (src.rev ? -1 : 1);
-        let pos = this.oscPos;
-        if (pos < a || pos >= b) pos = src.rev ? b - 1 : a;
-        const i0 = Math.floor(pos), fr = pos - i0;
-        const i1 = i0 + 1 < b ? i0 + 1 : a;
-        let smpV = (d[i0] || 0) * (1 - fr) + (d[i1] || 0) * fr;
-        const edge = Math.min(pos - a, b - 1 - pos);
-        if (edge < 16) smpV *= Math.max(0, edge / 16);
-        o = Math.tanh(smpV * this.oscNorm) * 1.12;
-        pos += rate;
-        if (pos >= b) pos = a + ((pos - a) % slen);
-        else if (pos < a) pos = b - 1 - ((a - pos) % slen);
-        this.oscPos = pos;
+      if (p.oscWave === 5) {
+        if (p.oscSrc && this.samples[p.oscSrc.sid]) {
+          const s = this.samples[p.oscSrc.sid], d = s.d, nS = d.length, src = p.oscSrc;
+          const a = Math.max(0, Math.floor((src.start || 0) * nS));
+          const b = Math.min(nS, Math.max(a + 32, Math.floor((src.end ?? 1) * nS)));
+          const slen = b - a;
+          const og = v[1] > 0.5;
+          if (og && !this.oscGateWas) this.oscPos = src.rev ? b - 1 : a;
+          this.oscGateWas = og;
+          const rate = Math.pow(2, oct + (src.semi || 0) / 12) * s.sr / sr * (src.rev ? -1 : 1);
+          let pos = this.oscPos;
+          if (pos < a || pos >= b) pos = src.rev ? b - 1 : a;
+          const i0 = Math.floor(pos), fr = pos - i0;
+          const i1 = i0 + 1 < b ? i0 + 1 : a;
+          let smpV = (d[i0] || 0) * (1 - fr) + (d[i1] || 0) * fr;
+          const edge = Math.min(pos - a, b - 1 - pos);
+          if (edge < 16) smpV *= Math.max(0, edge / 16);
+          o = Math.tanh(smpV * this.oscNorm) * 1.12;
+          pos += rate;
+          if (pos >= b) pos = a + ((pos - a) % slen);
+          else if (pos < a) pos = b - 1 - ((a - pos) % slen);
+          this.oscPos = pos;
+        } else o = 0;
       } else {
         const dt = Math.min(0.45, 110 * Math.pow(2, oct) / sr);
         this.phase += dt; if (this.phase >= 1) this.phase -= 1;
@@ -428,23 +464,34 @@ class SongEngine {
         pads += s * q.gain; q.pos += q.rate;
         if (q.pos >= q.b || q.pos < q.a) this.voices.splice(j, 1);
       }
-      // Time Loom live scrub/loop voice (mixes into live audio, capture, and WAV take!)
+      // Time Loom live scrub/loop voice with click-free crossfade (mixes into live audio, ringL, and WAV take!)
       let loomOut = 0;
       if (this.loom) {
-        const lm = this.loom, slen = Math.max(64, lm.b - lm.a);
+        const lm = this.loom, nL = lm.d.length, slen = Math.max(64, lm.b - lm.a);
         lm.amt += ((lm.off ? 0 : 1) - lm.amt) * 0.005;
         if (lm.off && lm.amt < 1e-4) { this.loom = null; }
         else {
-          if (lm.pos < lm.a || lm.pos >= lm.b) lm.pos = lm.rate < 0 ? lm.b - 1 : lm.a;
+          if (lm.pos < lm.a || lm.pos >= lm.b) {
+            lm.oldPos = Math.max(0, Math.min(nL - 2, lm.pos));
+            lm.xf = 1;
+            lm.pos = lm.rate < 0 ? lm.b - 1 : lm.a;
+          }
           const i0 = Math.floor(lm.pos), fr = lm.pos - i0;
           const i1 = i0 + 1 < lm.b ? i0 + 1 : lm.a;
           let ls = (lm.d[i0] || 0) * (1 - fr) + (lm.d[i1] || 0) * fr;
           const edge = Math.min(lm.pos - lm.a, lm.b - 1 - lm.pos);
           if (edge < 48) ls *= Math.max(0, edge / 48);
+          if (lm.xf > 0) {
+            const oi = Math.max(0, Math.min(nL - 2, Math.floor(lm.oldPos))), ofr = lm.oldPos - oi;
+            const os = (lm.d[oi] || 0) * (1 - ofr) + (lm.d[oi + 1] || 0) * ofr;
+            ls = ls * (1 - lm.xf) + os * lm.xf;
+            lm.oldPos = Math.max(0, Math.min(nL - 2, lm.oldPos + lm.rate));
+            lm.xf = Math.max(0, lm.xf - 1 / 96);
+          }
           loomOut = ls * lm.gain * lm.amt;
           lm.pos += lm.rate;
-          if (lm.pos >= lm.b) lm.pos = lm.a + ((lm.pos - lm.a) % slen);
-          else if (lm.pos < lm.a) lm.pos = lm.b - 1 - ((lm.a - lm.pos) % slen);
+          if (lm.pos >= lm.b) { lm.oldPos = lm.b - 1; lm.xf = 1; lm.pos = lm.a + ((lm.pos - lm.a) % slen); }
+          else if (lm.pos < lm.a) { lm.oldPos = lm.a; lm.xf = 1; lm.pos = lm.b - 1 - ((lm.a - lm.pos) % slen); }
         }
       }
       const mix = Math.tanh(patch * 0.8 + pads + loomOut);
@@ -457,7 +504,7 @@ class SongEngine {
         }
       }
       this.quiet = Math.abs(mix) < 1e-4 ? this.quiet + 1 : 0;
-      if (this.playing || this.quiet < sr) { const w = this.total % this.ringLen; this.ringA[w] = patch; this.ringB[w] = mix; this.total++; }
+      if (this.playing || this.loom || this.quiet < sr) { const w = this.total % this.ringLen; this.ringA[w] = patch; this.ringB[w] = mix; this.ringL[w] = loomOut; this.total++; }
       // Listening to one cable: audio directly, control signals as a tone that rises and falls
       let y = mix;
       this.probeAmt += ((this.probe >= 0 ? 1 : 0) - this.probeAmt) * 0.004;
