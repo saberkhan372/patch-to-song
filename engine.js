@@ -17,7 +17,7 @@ class SongEngine {
     this.ic1 = 0; this.ic2 = 0;
     this.sm = { cut: 800, amp: 0.8, vol: 0.7, live: 0, patch: 1 };
     this.playing = false; this.mode = 'loop'; this.patchOn = true;
-    this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1;
+    this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
     this.pats = []; this.cur = 0; this.queued = null; this.song = [];
     this.pads = []; this.samples = {}; this.voices = [];
     this.key = null; this.keyPitch = 0; this.sinceKey = 1e9;
@@ -39,11 +39,23 @@ class SongEngine {
         this.p = m.patch.p; this.remember(JSON.stringify(m.patch));
         this.ins = INS.map(i => m.patch.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
         break;
-      case 'set': Object.assign(this, m.v); break; // bpm, pats, song, pads, cur, patchOn
+      case 'set':
+        Object.assign(this, m.v); // bpm, pats, song, pads, cur, patchOn
+        if (m.v.song && this.playing && this.mode === 'song' && this.block >= 0) {
+          if (this.blockId != null) {
+            const idx = this.song.findIndex(x => x.id === this.blockId);
+            if (idx < 0 || this.blockBar >= this.song[idx].bars) { this.halt(true); break; }
+            this.block = idx;
+            let before = 0; for (let j = 0; j < idx; j++) before += this.song[j].bars;
+            this.bar = before + this.blockBar; this.cur = this.song[idx].pat;
+          } else if (!this.song[this.block]) { this.halt(true); break; }
+        }
+        break;
       case 'sample': this.samples[m.id] = { d: m.d, sr: m.sr }; break;
       case 'queue': if (this.playing && this.mode === 'loop') this.queued = m.pat; else this.cur = m.pat; break;
       case 'play':
-        this.playing = true; this.mode = m.mode; this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.queued = null;
+        this.runId = m.run ?? ++this.runId;
+        this.playing = true; this.mode = m.mode; this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.queued = null;
         this.playMark = this.beatMark = this.barMark = this.total; this.keyMark = -1; break;
       case 'stop': this.probe = -1; this.halt(); break;
       case 'key':
@@ -58,7 +70,7 @@ class SongEngine {
   }
   halt(cut = false) { // cut: the song was shortened under the playhead, so it did not reach its end
     if (!this.playing) return;
-    this.playing = false; this.probe = -1; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut });
+    this.playing = false; this.probe = -1; this.blockId = null; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut, run: this.runId });
   }
   stepLen() { return this.sr * 60 / this.bpm / 4; }
   tick() {
@@ -70,7 +82,7 @@ class SongEngine {
         let b = this.bar, k = 0;
         while (k < this.song.length && b >= this.song[k].bars) { b -= this.song[k].bars; k++; }
         if (k >= this.song.length) { this.halt(); return; }
-        this.block = k; this.cur = this.song[k].pat;
+        this.block = k; this.blockBar = b; this.blockId = this.song[k].id ?? null; this.cur = this.song[k].pat;
       } else if (this.queued != null) { this.cur = this.queued; this.queued = null; }
       this.barMark = this.total; this.mark('bar', 16 * this.stepLen());
       this.emit({ t: 'bar', pat: this.cur, bar: this.bar });

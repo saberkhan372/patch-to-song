@@ -66,23 +66,60 @@ test('removing the playing final part stops the song once and it can replay', ()
   assert.equal(e.block, 1);
   e.msg({ t: 'set', v: { song: e.song.slice(0, 1) } });
   assert.ok(run(bar).every(Number.isFinite));
-  assert.deepEqual(stops(), [{ t: 'stopped', mode: 'song', cut: true }]);
+  assert.equal(stops().length, 1);
+  assert.equal(stops()[0].cut, true);
   assert.equal(e.playing, false);
 
   events.length = 0;
-  e.msg({ t: 'play', mode: 'song' });
+  e.msg({ t: 'play', mode: 'song', run: 99 });
   run(bar + 128);
   assert.deepEqual(events.map(m => m.t), ['bar', 'stopped']);
   assert.equal(stops()[0].cut, false);
+  assert.equal(stops()[0].run, 99);
 });
 
-test('removing an earlier part while a later one plays does not crash', () => {
+test('removing an earlier part while a later one plays lets the playing part finish cleanly', () => {
   const { e, run, events } = start('song');
-  e.msg({ t: 'set', v: { song: [0, 1, 0].map(pat => ({ pat, bars: 1, mute: 0 })) } });
-  run(bar + 128);
-  e.msg({ t: 'set', v: { song: e.song.slice(1) } });
-  assert.ok(run(bar * 2).every(Number.isFinite));
-  assert.equal(events.filter(m => m.t === 'stopped').length, 1);
+  const parts = [{ id: 'a', pat: 0, bars: 1, mute: 0 }, { id: 'b', pat: 1, bars: 1, mute: 0 }, { id: 'c', pat: 0, bars: 1, mute: 0 }];
+  e.msg({ t: 'set', v: { song: parts } });
+  e.msg({ t: 'play', mode: 'song', run: 2 });
+  run(bar * 2 + 128); // now in part 'c' (index 2)
+  assert.equal(e.blockId, 'c');
+  e.msg({ t: 'set', v: { song: parts.slice(1) } }); // remove 'a'; 'c' shifts to index 1
+  assert.equal(e.playing, true);
+  assert.equal(e.block, 1);
+  assert.ok(run(bar).every(Number.isFinite));
+  const stops = events.filter(m => m.t === 'stopped');
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].cut, false);
+});
+
+test('removing the playing middle part halts immediately with cut=true', () => {
+  const { e, run, events } = start('song');
+  const parts = [{ id: 'a', pat: 0, bars: 1, mute: 0 }, { id: 'b', pat: 1, bars: 1, mute: 0 }, { id: 'c', pat: 0, bars: 1, mute: 0 }];
+  e.msg({ t: 'set', v: { song: parts } });
+  e.msg({ t: 'play', mode: 'song', run: 3 });
+  run(bar + 128); // now in part 'b' (index 1)
+  assert.equal(e.blockId, 'b');
+  e.msg({ t: 'set', v: { song: [parts[0], parts[2]] } }); // remove 'b' while playing
+  assert.equal(e.playing, false);
+  const stops = events.filter(m => m.t === 'stopped');
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].cut, true);
+  assert.ok(run(bar).every(Number.isFinite));
+});
+
+test('shortening the playing part below its current bar halts cleanly with cut=true', () => {
+  const { e, run, events } = start('song');
+  const parts = [{ id: 'a', pat: 0, bars: 2, mute: 0 }, { id: 'b', pat: 1, bars: 1, mute: 0 }];
+  e.msg({ t: 'set', v: { song: parts } });
+  e.msg({ t: 'play', mode: 'song', run: 4 });
+  run(bar + 128); // bar 2 of 'a' (blockBar = 1)
+  e.msg({ t: 'set', v: { song: [{ id: 'a', pat: 0, bars: 1, mute: 0 }, parts[1]] } });
+  assert.equal(e.playing, false);
+  const stops = events.filter(m => m.t === 'stopped');
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].cut, true);
 });
 
 test('cable probe silences cleanly on stop even while stopped', () => {

@@ -41,8 +41,9 @@ const PRESETS = {
 };
 
 /* ---------- state ---------- */
-const smp = {}; let sid = 0;
+const smp = {}; let sid = 0, bid = 0;
 const newId = () => 's' + Date.now().toString(36) + (sid++);
+const mkPart = (name, pat, bars, mute = 0) => ({ id: 'b' + Date.now().toString(36) + (bid++), name, pat, bars, mute });
 const pad = (name, id, patch) => ({ name, sid: id, start: 0, end: 1, semi: 0, gain: .9, rev: false, patch: patch ? clone(patch) : null });
 const bits = s => [...s].reduce((a, c, i) => a | (c === 'x' ? 1 << i : 0), 0);
 function fresh() {
@@ -58,10 +59,10 @@ function fresh() {
   const P = (...r) => [...r.map(bits), ...Array(8 - r.length).fill(0)];
   return { v: 1, bpm: 100, patch: clone(PRESETS['Rubber bass']), pads,
     pats: [P('x.....x.x.......', '....x.......x...', 'x.x.x.x.x.x.x.xx'), P('x.....x.x..x..x.', '....x..x....x.xx', 'x.xxx.x.x.xxx.x.'), P('x...............', '', '..x...x...x...x.'), P('', '', '')],
-    song: [['Intro', 2, 4], ['Build', 0, 4], ['Main', 1, 4], ['Ending', 2, 4]].map(([name, pat, bars]) => ({ name, pat, bars, mute: 0 })), done: {} };
+    song: [['Intro', 2, 4], ['Build', 0, 4], ['Main', 1, 4], ['Ending', 2, 4]].map(([name, pat, bars]) => mkPart(name, pat, bars)), done: {} };
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', playing: false, pat: 0, pad: 0, live: true, armed: null, cable: null, listen: null, rec: null, snap: null };
+const ui = { mode: 'loop', view: 'patch', playing: false, pat: 0, pad: 0, live: true, armed: null, cable: null, listen: null, probing: null, rec: null, snap: null, run: 0, ch: null, chSnap: null };
 
 /* ---------- saving on this device ---------- */
 const idb = () => new Promise((r, j) => { const q = indexedDB.open('patch-to-song', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); });
@@ -76,11 +77,11 @@ function save() {
 }
 async function load() {
   try { const db = await idb(), g = db.transaction('kv').objectStore('kv').get('work'); const r = await new Promise((a, j) => { g.onsuccess = () => a(g.result); g.onerror = j; }); db.close();
-    if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = r.s; last = JSON.stringify(S); } } catch (e) {}
+    if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = r.s; for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); last = JSON.stringify(S); } } catch (e) {}
 }
 function commit() { const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); }
 function hist() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
-function travel(a, b) { if (!a.length) return; stopProbe(); b.push(last); last = a.pop(); const done = S.done; S = JSON.parse(last); S.done = done; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); save(); hist(); }
+function travel(a, b) { if (!a.length) return; stopProbe(); ui.ch = ui.chSnap = null; b.push(last); last = a.pop(); const done = S.done; S = JSON.parse(last); S.done = done; for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); save(); hist(); }
 
 /* ---------- audio ---------- */
 let ctx, node, speaker, send = () => {}, starting;
@@ -115,8 +116,9 @@ function audio() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 
+let probeTok = 0;
 function stopProbe() {
-  if (!ui.listen && !ui.probing) return;
+  probeTok++;
   ui.listen = null; ui.probing = null;
   send({ t: 'probe', out: null });
 }
@@ -124,27 +126,39 @@ function heard(m) {
   if (m.t === 'snap') ui.snap = m;
   else if (m.t === 'bar') { if (ui.mode === 'loop' && m.pat !== ui.pat) { ui.pat = m.pat; pattern(); }
     if (ui.rec) { const r = ui.rec, z = r[r.length - 1];
+      stopProbe();
       if (z && z.pat === m.pat && z.bars < 16) z.bars++;
       else if (r.length >= 32) { stop(true); return; }
-      else r.push({ name: 'Part ' + (r.length + 1), pat: m.pat, bars: 1, mute: 0 });
+      else r.push(mkPart('Part ' + (r.length + 1), m.pat, 1));
       const tot = r.reduce((a, b) => a + b.bars, 0);
       $('rec').textContent = `Stop and keep ${tot} ${tot === 1 ? 'bar' : 'bars'}`;
-      note(`Playing ${'ABCD'[m.pat]} · ${tot} ${tot === 1 ? 'bar' : 'bars'} recorded (${r.length}/32 parts). Tap A–D to queue the next bar.`); } }
-  else if (m.t === 'stopped') { if (m.mode === 'song' && ui.playing) { ui.playing = false; stopProbe(); if (m.cut) note('The song stopped because the part that was playing was removed.'); else did('song'); transport(); } }
+      note(`Playing ${'ABCD'[m.pat]} · ${tot} ${tot === 1 ? 'bar' : 'bars'} recorded (${r.length}/32 parts${r.length === 32 ? ' — last part' : ''}). Tap A–D to queue the next bar.`); } }
+  else if (m.t === 'stopped') {
+    if (m.run != null && m.run !== ui.run) return;
+    if (m.mode === 'song' && ui.playing) {
+      ui.playing = false; stopProbe();
+      if (m.cut) note('The song stopped because the playing part was removed or shortened.');
+      else { did('song'); if (ui.cable) cableNote(); }
+      transport();
+    }
+  }
   else if (m.t === 'captured') landed(m);
   else if (m.t === 'recent') { past30 = { ...m, d: new Float32Array(m.len) }; if (!m.len) showEarlier(); }
   else if (m.t === 'piece' && past30) { past30.d.set(m.d, m.at); if (m.done) showEarlier(); }
 }
 async function play(mode) {
   if (mode) ui.mode = mode;
-  ui.playing = true; transport(); await audio(); if (!ui.playing) return;
+  const run = ++ui.run;
+  ui.playing = true; transport(); await audio(); if (!ui.playing || ui.run !== run) return;
   sync(); if (ui.mode === 'loop') send({ t: 'queue', pat: ui.pat }), send({ t: 'set', v: { cur: ui.pat } });
-  send({ t: 'play', mode: ui.mode }); did('play');
+  send({ t: 'play', mode: ui.mode, run }); did('play');
 }
-function stop(capped = false) {
+function stop(capped) {
+  const isCap = capped === true;
   ui.playing = false; stopProbe(); send({ t: 'stop' });
-  if (ui.rec) { const r = ui.rec; ui.rec = null; $('rec').textContent = 'Record pattern changes'; $('rec').classList.remove('on'); sync('all');
-    if (r.length) { S.song = r.slice(0, 32); commit(); song(); note(capped ? 'Reached the 32-part limit and kept your 32 parts. Undo brings the old song back.' : 'Your pattern changes are now the song. Undo brings the old one back.'); } }
+  if (ui.rec) { const r = ui.rec; ui.rec = null; $('rec').textContent = 'Record pattern changes'; $('rec').classList.remove('on');
+    if (r.length) { S.song = r.slice(0, 32); sync('all'); commit(); song(); note(isCap ? 'Reached the 32-part limit and kept your 32 parts. Undo brings the old song back.' : 'Your pattern changes are now the song. Undo brings the old one back.'); }
+    else sync('all'); }
   else if (ui.cable) cableNote();
   transport();
 }
@@ -173,14 +187,14 @@ function landed(m) {
   const id = newId(); smp[id] = { d: m.d, sr: m.sr };
   const names = S.pads.map(p => p && p.name); let k = 1; while (names.includes('Sound ' + k)) k++;
   S.pads[i] = pad(m.id === 'all' ? 'Mix ' + k : 'Sound ' + k, id, m.id === 'all' ? null : JSON.parse(m.patch)); // the patch that made this sound, even if it has changed since
-  ui.pad = i; sync('all'); did('capture'); commit(); pads(); edit(); pattern(); song();
+  ui.pad = i; sync('all'); did('capture'); commit(); pads(); edit(); pattern(); song(); checkChallenge('capture');
   note(`Captured ${(m.d.length / m.sr).toFixed(1)} seconds to pad ${i + 1}.` + (m.short ? ' That was all there was so far; let a full bar play for a clean loop.' : ' Turn the patch off to hear it on its own.')
     + (m.changed && m.id !== 'all' ? ' You changed the patch during this clip, so the pad keeps the settings from its start.' : ''));
 }
 
 /* ---------- reaching further back ---------- */
 let past30 = null, pick = -1, span = 1, preview = null;
-async function earlier() { await audio(); past30 = null; send({ t: 'recent', src: $('capSrc').value }); }
+async function earlier() { stopProbe(); if (ui.cable) cableNote(); await audio(); past30 = null; send({ t: 'recent', src: $('capSrc').value }); }
 function clipAt(i) { // one bar, or two joined bars, from the frozen copy
   const g = past30.segs, joined = (a, b) => g[a] && g[b] && !g[a].hand && !g[b].hand && g[a].b === g[b].a;
   let a = i, b = i; if (span === 2) { if (joined(i, i + 1)) b = i + 1; else if (joined(i - 1, i)) a = i - 1; }
@@ -233,11 +247,11 @@ function buildMods() {
         b.onclick = () => { S.patch.p.on ^= 1 << i; sync('patch'); commit(); controls(); }; st.append(el('div', {}, r, b)); }
       box.append(st); }
     if (m.scope) { const c = el('canvas', { height: 42 }); c.setAttribute('aria-hidden', 'true'); scopes.push([c, m.scope === 'mix' ? 7 : OUTS.indexOf(m.scope)]); box.append(c); }
-    if (m.pick) { const [k, names] = m.pick, w = el('div', { className: 'waves' }); names.forEach((n, i) => { const b = el('button', { title: n }); b.setAttribute('aria-label', n); if (ICON[n]) b.innerHTML = `<svg viewBox="0 0 24 16"><path d="${ICON[n]}"/></svg>`; else b.textContent = n; b.dataset.k = k; b.dataset.i = i; b.onclick = () => { S.patch.p[k] = i; sync('patch'); commit(); controls(); }; w.append(b); }); box.append(w); }
+    if (m.pick) { const [k, names] = m.pick, w = el('div', { className: 'waves' }); names.forEach((n, i) => { const b = el('button', { title: n }); b.setAttribute('aria-label', n); if (ICON[n]) b.innerHTML = `<svg viewBox="0 0 24 16"><path d="${ICON[n]}"/></svg>`; else b.textContent = n; b.dataset.k = k; b.dataset.i = i; b.onclick = () => { S.patch.p[k] = i; sync('patch'); if (!ui.ch) commit(); controls(); }; w.append(b); }); box.append(w); }
     if (m.params) { const w = el('div', { className: 'params' });
       for (const d of m.params) { const o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, id: 'p-' + d[0] });
         r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
-        r.onchange = commit; w.append(el('label', { className: 'p' }, el('span', {}, d[1], o), r)); outs.push([d, r, o]); }
+        r.onchange = () => { if (!ui.ch) commit(); }; w.append(el('label', { className: 'p' }, el('span', {}, d[1], o), r)); outs.push([d, r, o]); }
       box.append(w); }
         const js = el('div', { className: 'jacks' });
     for (const dir of ['ins', 'outs']) for (const k in m[dir] || {}) { const id = m.id + '.' + k, b = el('button', { className: 'jack' }, el('i'), m[dir][k]); b.dataset.d = dir.slice(0, -1); b.dataset.j = id; b.setAttribute('aria-label', `${portName(id)}, ${dir === 'ins' ? 'input' : 'output'}`); jacks[id] = b; js.append(b); }
@@ -273,16 +287,17 @@ function wires(ghost) {
   const add = (d, c, s) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); svg.append(p); return p; };
   for (const { c, d } of lanes()) { const a = c.split('>')[0];
     add(d, 'back' + (ui.cable === c ? ' sel' : '')); add(d, '', COL[modOf(a).role]); flows.push([add(d, 'flow'), OUTS.indexOf(a), 0]);
-    const h = add(d, 'hit'); h.onpointerdown = async e => { e.preventDefault(); if (ui.armed) arm(null); ui.cable = c; h.setPointerCapture(e.pointerId); const up = () => { off = true; ui.probing = null; if (!ui.listen) send({ t: 'probe', out: null }); }; let off = false; h.onpointerup = h.onpointercancel = up;
-      document.querySelectorAll('#wires .back').forEach((q, i) => q.classList.toggle('sel', S.patch.cables[i] === c)); ui.listen = null; ui.probing = a; cableNote(); await audio(); if (!off) send({ t: 'probe', out: a }); }; }
+    const h = add(d, 'hit'); h.onpointerdown = async e => { e.preventDefault(); if (ui.armed) arm(null); stopProbe(); ui.cable = c; const tok = ++probeTok; ui.probing = a; h.setPointerCapture(e.pointerId);
+      const up = () => { if (tok === probeTok) stopProbe(); }; h.onpointerup = h.onpointercancel = h.onlostpointercapture = up;
+      document.querySelectorAll('#wires .back').forEach((q, i) => q.classList.toggle('sel', S.patch.cables[i] === c)); cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a }); }; }
   if (ghost) add(`M${ghost[0].x} ${ghost[0].y}L${ghost[1].x} ${ghost[1].y}`, '', '#fff');
 }
 function connect(a, b) {
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
-  if (!S.patch.cables.includes(c)) { S.patch.cables.push(c); if (c === 'lfo.out>filter.mod') did('cable'); sync('patch'); commit(); checkChallenge(); }
+  if (!S.patch.cables.includes(c)) { S.patch.cables.push(c); if (c === 'lfo.out>filter.mod') did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
   arm(null); ui.cable = c; wires(); cableNote();
 }
-function unplug(c) { S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); commit(); wires(); checkChallenge(); note(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
+function unplug(c) { S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); note(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
 const fits = (a, b) => a !== b && OUTS.includes(a) !== OUTS.includes(b);
 function arm(id) {
   ui.armed = id; if (id) { ui.cable = null; stopProbe(); }
@@ -294,7 +309,10 @@ function note(t, ...b) { $('note').replaceChildren(el('span', { textContent: t |
 function cableNote() {
   const c = ui.cable; if (!c) return note(); const [a, b] = c.split('>'), idx = OUTS.indexOf(a), ctl = idx < 4;
   const sc = el('canvas', { id: 'probeScope', width: 96, height: 28 }); sc.dataset.out = idx; sc.setAttribute('aria-hidden', 'true');
-  const l = btn(ui.listen ? 'Stop listening' : 'Listen', async () => { ui.listen = ui.listen ? null : a; await audio(); send({ t: 'probe', out: ui.listen }); cableNote(); });
+  const l = btn(ui.listen ? 'Stop listening' : 'Listen', async () => {
+    if (ui.listen) { stopProbe(); cableNote(); return; }
+    stopProbe(); const tok = ++probeTok; ui.listen = a; cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a });
+  });
   note(`${portName(a)} to ${portName(b)}.` + (ctl ? ' Control signal: blue trace + rising/falling tone.' : ''), sc, l, btn('Unplug', () => unplug(c)));
 }
 function dragJacks() {
@@ -384,25 +402,25 @@ const STEPS = [
  ['song', 'Hear the whole thing.', 'Open Song and play it to the end. Then add parts until it passes one minute.', 'play', 'song'],
 ];
 const CHALLENGES = [
- { title: 'Challenge 1/3 · Filter Sweep', preset: 'Rubber bass',
+ { title: 'Challenge 1/3 · Filter Sweep', preset: 'Rubber bass', captureStep: true,
    predict: 'If we plug LFO Out into Filter Sweep, what changes?',
    choices: [['Notes change pitch', false], ['Tone gets brighter & darker', true]],
    apply() { if (!S.patch.cables.includes('lfo.out>filter.mod')) S.patch.cables.push('lfo.out>filter.mod'); },
    sayRight: 'Right — Sweep moves filter brightness up and down, not pitch.',
    sayWrong: 'Listen — pitch stayed steady; Sweep moves brightness up and down.',
-   repairPrompt: 'Repair: unplug LFO Out from Filter Sweep so the bass is steady again (or capture both versions first).',
-   fixed: () => !S.patch.cables.includes('lfo.out>filter.mod') && S.patch.cables.includes('osc.out>filter.in') && S.patch.cables.includes('filter.out>amp.in'),
-   doneSay: 'Clean! Capture a steady bar and a sweeping bar to play both side by side.' },
+   capturePrompt: 'Press Capture to save a sweeping bar onto a pad (so you can compare it with the steady bass).',
+   repairPrompt: 'Repair: unplug LFO Out from Filter Sweep to make the bass steady again.',
+   fixed: () => !S.patch.cables.includes('lfo.out>filter.mod') && S.patch.cables.includes('osc.out>filter.in') && S.patch.cables.includes('filter.out>amp.in') && S.patch.cables.includes('amp.out>out.in'),
+   doneSay: 'Clean! Capture this steady bar too to alternate both versions in your song.' },
  { title: 'Challenge 2/3 · Broken Wire', preset: 'Glass bell', showWorkingFirst: true,
-   workingPrompt: 'Hear Glass bell working first. When ready, break one wire.',
-   breakIt() { S.patch.cables = S.patch.cables.filter(c => c !== 'filter.out>amp.in'); },
-   predict: 'We unplugged Filter Out from Amp In. What happens now?',
+   workingPrompt: 'Hear Glass bell working first. Next, predict what happens if we unplug Filter Out from Amp In.',
+   predict: 'If we unplug Filter Out from Amp In, what will you hear?',
    choices: [['Total silence', true], ['Raw unfiltered sound', false]],
-   apply() {},
+   apply() { S.patch.cables = S.patch.cables.filter(c => c !== 'filter.out>amp.in'); },
    sayRight: 'Right — without that cable, sound never reaches the Amp.',
    sayWrong: 'Listen — total silence, because the sound never reaches the Amp.',
    repairPrompt: 'Repair: reconnect Filter Out to Amp In to bring Glass bell back.',
-   fixed: () => S.patch.cables.includes('filter.out>amp.in'),
+   fixed: () => S.patch.cables.includes('filter.out>amp.in') && S.patch.cables.includes('amp.out>out.in'),
    doneSay: 'Fixed! You traced a silent signal path and restored it.' },
  { title: 'Challenge 3/3 · Pluck vs. Sing', preset: 'Rubber bass',
    predict: 'If we pull Envelope Decay and Sustain all the way down, how will the notes feel?',
@@ -410,22 +428,34 @@ const CHALLENGES = [
    apply() { S.patch.p.envD = .04; S.patch.p.envS = 0; },
    sayRight: 'Right — low Decay and Sustain shut each note off fast.',
    sayWrong: 'Listen — low Decay and Sustain turn each note into a short pluck.',
-   repairPrompt: 'Repair: make it sing again by raising Sustain past 50% or Decay past 0.6s.',
-   fixed: () => S.patch.p.envS >= .5 || S.patch.p.envD >= .6,
-   doneSay: 'Nice — you can shift any synth voice from pluck to lead with just Decay and Sustain.' },
+   repairPrompt: 'Repair: raise Envelope Sustain past 50% so each note holds and sings.',
+   fixed: () => S.patch.p.envS >= .5 && S.patch.cables.includes('osc.out>filter.in') && S.patch.cables.includes('filter.out>amp.in') && S.patch.cables.includes('amp.out>out.in'),
+   doneSay: 'Nice — Sustain controls whether a synth voice plucks or holds.' },
 ];
 function loadChallenge(i) {
   const ch = CHALLENGES[i];
+  if (!ui.ch) ui.chSnap = { patch: clone(S.patch), live: ui.live };
   stopProbe(); view('patch');
   S.patch = clone(PRESETS[ch.preset]); ui.cable = null; ui.live = true;
-  sync('patch'); sync('all'); commit(); controls(); wires(); transport();
+  sync('patch'); sync('all'); controls(); wires(); transport();
   ui.ch = { i, step: ch.showWorkingFirst ? 'working' : 'predict', right: null };
-  if (!ui.playing) play('loop');
+  if (!ui.playing || ui.mode !== 'loop') play('loop');
   guide();
 }
-function checkChallenge() {
-  if (!ui.ch || ui.ch.step !== 'repair') return;
-  if (CHALLENGES[ui.ch.i].fixed()) { ui.ch.step = 'done'; guide(); }
+function exitChallenge(restore) {
+  const snap = ui.chSnap;
+  ui.ch = null; ui.chSnap = null;
+  if (restore && snap) {
+    stopProbe(); S.patch = clone(snap.patch); ui.live = snap.live; ui.cable = null;
+    sync('patch'); sync('all'); controls(); wires(); transport(); note('Restored your earlier patch. Any pads you captured were kept.');
+  } else if (!restore) { commit(); }
+  guide();
+}
+function checkChallenge(ev) {
+  if (!ui.ch) return;
+  const ch = CHALLENGES[ui.ch.i];
+  if (ui.ch.step === 'capture' && ev === 'capture') { ui.ch.step = 'repair'; guide(); return; }
+  if (ui.ch.step === 'repair' && ch.fixed()) { ui.ch.step = 'done'; guide(); }
 }
 function spotlight() {
   if (!ui.g) return;
@@ -437,21 +467,24 @@ function guide() {
   const acts = $('gActs');
   document.body.classList.toggle('ear', !!(ui.ch && ui.ch.step === 'predict'));
   if (ui.ch) {
-    const ch = CHALLENGES[ui.ch.i], close = el('button', { className: 'quiet', textContent: 'Exit', onclick: () => { ui.ch = null; guide(); } });
+    const ch = CHALLENGES[ui.ch.i], close = el('button', { className: 'quiet', textContent: 'Exit', onclick: () => exitChallenge(true) });
     $('guide').hidden = false; $('guide').style.display = '';
     if (ui.ch.step === 'working') {
       $('gText').replaceChildren(el('b', { textContent: ch.title + ': ' }), ch.workingPrompt);
-      acts.replaceChildren(btn('Break one wire', () => { ch.breakIt(); sync('patch'); commit(); controls(); wires(); ui.ch.step = 'predict'; guide(); }), close);
+      acts.replaceChildren(btn('Ready to predict', () => { ui.ch.step = 'predict'; guide(); }), close);
     } else if (ui.ch.step === 'predict') {
       $('gText').replaceChildren(el('b', { textContent: ch.title + ' (Predict): ' }), ch.predict);
-      acts.replaceChildren(...ch.choices.map(([label, ok]) => btn(label, () => { ch.apply(); sync('patch'); commit(); controls(); wires(); if (!ui.playing) play('loop'); ui.ch.right = ok; ui.ch.step = 'repair'; guide(); })), close);
+      acts.replaceChildren(...ch.choices.map(([label, ok]) => btn(label, () => { ch.apply(); sync('patch'); controls(); wires(); if (!ui.playing || ui.mode !== 'loop') play('loop'); ui.ch.right = ok; ui.ch.step = ch.captureStep && S.pads.includes(null) ? 'capture' : 'repair'; guide(); })), close);
+    } else if (ui.ch.step === 'capture') {
+      $('gText').replaceChildren(el('b', { textContent: (ui.ch.right ? ch.sayRight : ch.sayWrong) + ' ' }), ch.capturePrompt);
+      acts.replaceChildren(btn('Skip to repair', () => { ui.ch.step = 'repair'; guide(); }), close);
     } else if (ui.ch.step === 'repair') {
-      $('gText').replaceChildren(el('b', { textContent: (ui.ch.right ? ch.sayRight : ch.sayWrong) + ' ' }), ch.repairPrompt);
+      $('gText').replaceChildren(el('b', { textContent: ch.captureStep ? '' : (ui.ch.right ? ch.sayRight : ch.sayWrong) + ' ' }), ch.repairPrompt);
       acts.replaceChildren(close);
     } else {
-      const next = ui.ch.i + 1 < CHALLENGES.length ? btn('Next challenge', () => loadChallenge(ui.ch.i + 1)) : btn('Back to guide', () => { ui.ch = null; guide(); });
+      const next = ui.ch.i + 1 < CHALLENGES.length ? btn('Next challenge', () => loadChallenge(ui.ch.i + 1)) : null;
       $('gText').replaceChildren(el('b', { textContent: ch.title + ' solved! ' }), ch.doneSay);
-      acts.replaceChildren(next, close);
+      acts.replaceChildren(...(next ? [next] : []), btn('Keep this patch', () => exitChallenge(false)), el('button', { className: 'quiet', textContent: 'Return to my patch', onclick: () => exitChallenge(true) }));
     }
     return;
   }
@@ -482,7 +515,7 @@ function frame() {
   requestAnimationFrame(frame); const n = ui.snap;
   if (!n) { if (ui.dirty) { ui.dirty = 0; for (const [c, i] of scopes) if (c.clientWidth) { const [g, w, h] = fit(c); line(c, i, [g, rest(i, w, h)], true); } } return; }
   if (n !== frame.n) { frame.n = n;
-    for (const [c, i] of scopes) { if (!c.clientWidth) continue; const [g, w, h] = fit(c), d = n.scopes[i], ctl = i < 4; if (!n.playing && i !== 2 && i !== 7 && n.quiet) { line(c, i, [g, rest(i, w, h)], true); continue; } let a = 0, len = ctl ? 128 : 480; if (!ctl) while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++;
+    for (const [c, i] of scopes) { if (!c.clientWidth) continue; const [g, w, h] = fit(c), d = n.scopes[i], ctl = i < 4; if (!n.playing && i !== 2 && i !== 7 && n.quiet) { line(c, i, [g, rest(i, w, h)], true); continue; } let a = 0, len = ctl ? 128 : 480; if (!ctl) { while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++; if (a >= 500) a = 0; }
       const uni = i === 3; g.beginPath(); for (let k = 0; k < len; k++) { const y = uni ? h - 5 - d[k] * (h - 10) : h / 2 - Math.max(-1, Math.min(1, d[a + k])) * (h / 2 - 4); g.lineTo(k / (len - 1) * w, y); } g.strokeStyle = ctl ? COL.modu : COL.sound; g.lineWidth = 2.5; g.stroke(); }
     const st = n.playing ? n.step % 16 : -1;
     if (st !== lastStep) { lastStep = st; document.querySelectorAll('#grid button').forEach(b => b.classList.toggle('now', +b.dataset.s === st)); [...$('steps').children].forEach((d, i) => d.classList.toggle('now', st >= 0 && n.mode === 'loop' && i === st >> 1)); }
@@ -493,7 +526,7 @@ function frame() {
     const ps = $('probeScope');
     if (ps && ps.clientWidth) {
       const i = +ps.dataset.out, [g, w, h] = fit(ps), d = n.scopes[i], ctl = i < 4;
-      let a = 0, len = ctl ? 128 : 480; if (!ctl) while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++;
+      let a = 0, len = ctl ? 128 : 480; if (!ctl) { while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++; if (a >= 500) a = 0; }
       g.beginPath(); for (let k = 0; k < len; k++) {
         const s = d[a + k];
         const y = i === 0 ? h - 4 - Math.max(0, Math.min(1, s / 2)) * (h - 8) : (i === 1 || i === 3) ? h - 4 - Math.max(0, Math.min(1, s)) * (h - 8) : h / 2 - Math.max(-1, Math.min(1, s)) * (h / 2 - 3);
@@ -509,7 +542,7 @@ function frame() {
 function all() { controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); sync(); }
 buildMods(); dragJacks(); view('patch');
 $('preset').append(el('option', { textContent: 'Load a patch', value: '' }), ...Object.keys(PRESETS).map(n => el('option', { textContent: n, value: n })));
-$('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if (!n) return; stopProbe(); S.patch = clone(PRESETS[n]); ui.cable = null; sync('patch'); commit(); controls(); wires(); note(`Loaded ${n}. Undo returns to your last patch.`); };
+$('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if (!n) return; stopProbe(); ui.ch = ui.chSnap = null; S.patch = clone(PRESETS[n]); ui.cable = null; sync('patch'); commit(); controls(); wires(); guide(); note(`Loaded ${n}. Undo returns to your last patch.`); };
 $('nudge').onclick = () => { const a = [...outs].filter(([d]) => !['outVol', 'ampLevel', 'oscTune'].includes(d[0])).sort(() => Math.random() - .5).slice(0, 3);
   for (const [d, r] of a) S.patch.p[d[0]] = toVal(d, Math.max(0, Math.min(1000, +r.value + (Math.random() - .5) * 500))); const i = Math.floor(Math.random() * 8); S.patch.p.notes[i] = Math.floor(Math.random() * 11);
   sync('patch'); commit(); controls(); note(`Changed ${a.map(x => x[0][1]).join(', ')} and note ${i + 1}.`); };
@@ -522,10 +555,10 @@ $('bpm').onchange = () => { commit(); if (S.pads.some(p => p && smp[p.sid].d.len
 $('capture').onclick = capture; $('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past);
 $('copyP').onclick = () => { const t = (ui.pat + 1) % 4; S.pats[t] = [...S.pats[ui.pat]]; sync('all'); commit(); song(); note(`Pattern ${'ABCD'[t]} is now a copy of ${'ABCD'[ui.pat]}.`); };
 $('clearP').onclick = () => { S.pats[ui.pat] = Array(8).fill(0); sync('all'); commit(); pattern(); song(); };
-$('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push({ name: 'Part ' + (S.song.length + 1), pat: ui.pat, bars: 4, mute: 0 }); sync('all'); commit(); song(); };
-$('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.pat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
-$('replayG').onclick = () => { S.done = {}; ui.ch = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); note('Guide reset. Your pads and song are untouched.'); };
-let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; if (ui.playing) stop(); stopProbe(); ui.ch = null; S = fresh(); ui.pat = ui.pad = 0; commit(); all(); };
+$('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart('Part ' + (S.song.length + 1), ui.pat, 4)); sync('all'); commit(); song(); };
+$('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.pat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
+$('replayG').onclick = () => { S.done = {}; ui.ch = ui.chSnap = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); note('Guide reset. Your pads and song are untouched.'); };
+let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; S = fresh(); ui.pat = ui.pad = 0; commit(); all(); };
 
 const KEYS = 'asdfghjk', held = new Set();
 async function key(i, on) { const b = $('keys').children[i]; b.classList.toggle('on', on); if (on) { held.add(i); await audio(); if (held.has(i)) send({ t: 'key', deg: i }); } else if (held.delete(i)) { const r = [...held].pop(); send({ t: 'key', deg: r ?? null }); } }
