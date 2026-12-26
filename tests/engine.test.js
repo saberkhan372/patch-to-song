@@ -196,3 +196,86 @@ test('live take automatically flushes with cap=true when reaching takeMax', () =
   assert.equal(chunks.reduce((a, c) => a + c.d.length, 0), 5000);
   assert.equal(e.taking, false);
 });
+
+test('regrow reproduces a Noise + Random LFO + Filter feedback bar bit-for-bit', () => {
+  const events = [];
+  const e = new SongEngine(sr, m => { if (m.t !== 'snap') events.push(m); });
+  const chaotic = {
+    p: {
+      notes: [0, 2, 5, 3, 7, 1, 4, 0], on: 0b11011101,
+      oscWave: 4, oscTune: 0, oscMod: 0.25,
+      lfoRate: 7, lfoShape: 3,
+      envA: 0.005, envD: 0.25, envS: 0.4, envR: 0.15,
+      filtMode: 0, filtCut: 900, filtRes: 0.72, filtMod: 0.5,
+      ampLevel: 0.85, outVol: 0.8
+    },
+    cables: ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>out.in', 'lfo.out>filter.mod', 'filter.out>osc.mod']
+  };
+  e.msg({ t: 'patch', patch: chaotic });
+  e.msg({ t: 'set', v: { bpm: 120, pats: [Array(8).fill(0)], song: [] } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const run = n => { const b = new Float32Array(128); for (let left = n; left > 0; left -= 128) e.render(b, Math.min(128, left)); };
+  run(bar * 2 + 256);
+  e.msg({ t: 'capture', beats: 4, src: 'patch', id: 'patch' });
+  const cap = events.find(m => m.t === 'captured');
+  assert.ok(cap && cap.d && cap.recipe, 'capture should include a recipe');
+  const regrown = SongEngine.regrow(cap.recipe, {});
+  assert.ok(regrown && regrown.d.length === cap.d.length);
+  let maxDiff = 0;
+  for (let i = 0; i < cap.d.length; i++) maxDiff = Math.max(maxDiff, Math.abs(cap.d[i] - regrown.d[i]));
+  assert.equal(maxDiff, 0, `expected bit-exact regrow (maxDiff=${maxDiff})`);
+});
+
+test('Oscillator 6th wave auto level-matches across generations and LFO 5th shape extracts [0..1] contour', () => {
+  const e = new SongEngine(sr);
+  // Build a quiet rhythmic pulse sample (peak only 0.08)
+  const pulse = new Float32Array(sr);
+  for (let i = 0; i < sr; i++) {
+    const beat = (i % (sr / 4)) < (sr / 16);
+    pulse[i] = beat ? 0.08 * Math.sin(i * 0.05) : 0;
+  }
+  e.msg({ t: 'sample', id: 'quiet1', d: pulse, sr });
+  const p = {
+    p: {
+      notes: Array(8).fill(0), on: 255,
+      oscWave: 5, oscSrc: { sid: 'quiet1', start: 0, end: 1, semi: 0, rev: false }, oscTune: 0, oscMod: 0,
+      lfoRate: 2, lfoShape: 4, lfoSrc: { sid: 'quiet1', start: 0, end: 1, semi: 0, rev: false },
+      envA: 0.002, envD: 0.3, envS: 0.8, envR: 0.1,
+      filtMode: 0, filtCut: 4000, filtRes: 0.1, filtMod: 0.5,
+      ampLevel: 0.9, outVol: 0.9
+    },
+    cables: ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>out.in', 'lfo.out>filter.mod']
+  };
+  e.msg({ t: 'patch', patch: p });
+  e.msg({ t: 'set', v: { bpm: 120, pats: [Array(8).fill(0)], song: [] } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const out = new Float32Array(sr / 2);
+  let lfoMin = 9, lfoMax = -9;
+  for (let i = 0; i < out.length; i += 128) {
+    const ch = out.subarray(i, i + 128);
+    e.render(ch, ch.length);
+    lfoMin = Math.min(lfoMin, e.v[2]);
+    lfoMax = Math.max(lfoMax, e.v[2]);
+  }
+  const peak = out.reduce((a, b) => Math.max(a, Math.abs(b)), 0);
+  assert.ok(peak > 0.35, `auto level-match should lift quiet sample (peak=${peak})`);
+  assert.ok(lfoMin >= 0 && lfoMin < 0.15 && lfoMax > 0.7, `LFO shape contour should span [0..1] (got ${lfoMin}..${lfoMax})`);
+});
+
+test('Time Loom voice mixes into master output and take stream, then fades cleanly off', () => {
+  const { e, run, events } = start('loop');
+  const tone = new Float32Array(4096);
+  for (let i = 0; i < tone.length; i++) tone[i] = 0.6 * Math.sin(i * 0.1);
+  e.msg({ t: 'set', v: { patchOn: false } });
+  e.msg({ t: 'take', on: true });
+  e.msg({ t: 'loom', on: true, d: tone, sr, start: 0, end: 0.5, rate: -1 });
+  const out = run(4096);
+  assert.ok(out.every(Number.isFinite));
+  assert.ok(out.some(x => Math.abs(x) > 0.2), 'Time Loom should be audible in master mix');
+  e.msg({ t: 'loom', on: false });
+  run(4096);
+  assert.equal(e.loom, null, 'Time Loom should clean up after fade out');
+  e.msg({ t: 'take', on: false });
+  const takeChunks = events.filter(m => m.t === 'takeChunk');
+  assert.ok(takeChunks.some(c => c.d.some(x => Math.abs(x) > 0.2)), 'Time Loom audio should enter live take');
+});

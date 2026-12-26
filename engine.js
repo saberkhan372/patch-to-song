@@ -1,5 +1,5 @@
 // Sound engine. One class, used three ways: inside an AudioWorklet, inside a
-// fallback processor, and offline (starter drums, song export, tests).
+// fallback processor, and offline (starter drums, song export, regrow, tests).
 // Every signal is computed one sample at a time, so any output can feed any input.
 const OUTS = ['seq.pitch', 'seq.gate', 'lfo.out', 'env.out', 'osc.out', 'filter.out', 'amp.out'];
 const INS = ['osc.pitch', 'osc.mod', 'lfo.rate', 'env.gate', 'filter.in', 'filter.mod', 'amp.in', 'amp.mod', 'out.in'];
@@ -13,13 +13,17 @@ class SongEngine {
     this.ins = INS.map(() => []);
     this.p = null; this.bpm = 100;
     this.phase = 0; this.lfoPhase = 0; this.hold = 0;
+    this.oscPos = 0; this.oscGateWas = false; this.oscNorm = 1;
+    this.lfoEnv = null; this.lfoSliceDur = 1;
     this.env = 0; this.envUp = false; this.gateWas = false;
     this.ic1 = 0; this.ic2 = 0;
     this.sm = { cut: 800, amp: 0.8, vol: 0.7, live: 0, patch: 1 };
+    this.rng = 0x12345678;
     this.playing = false; this.mode = 'loop'; this.patchOn = true;
     this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
     this.pats = []; this.cur = 0; this.queued = null; this.song = [];
     this.pads = []; this.samples = {}; this.voices = [];
+    this.loom = null;
     this.key = null; this.keyPitch = 0; this.sinceKey = 1e9;
     this.probe = -1; this.probePhase = 0; this.probeAmt = 0;
     this.taking = false; this.takeBuf = null; this.takeAt = 0; this.takeMax = Math.floor(sr * 180); this.takeTotal = 0;
@@ -28,17 +32,86 @@ class SongEngine {
     this.ringB = new Float32Array(this.ringLen); // everything you hear
     this.total = 0; this.quiet = 1e9;
     this.hist = []; // which patch was playing, on the same clock as the rings
-    this.marks = []; this.job = null; // where bars and hand-played phrases began; a copy of the past being sent out
+    this.marks = []; this.snaps = []; this.evLog = []; this.job = null;
     this.playMark = 0; this.beatMark = 0; this.barMark = 0; this.keyMark = -1;
     this.scA = [...OUTS, 'mix'].map(() => new Float32Array(1024)); this.scI = 0;
     this.scC = OUTS.map(() => new Float32Array(128)); this.scJ = 0; this.dec = 0;
     this.sinceSnap = 0;
+  }
+  rand() {
+    let x = this.rng | 0;
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+    this.rng = x || 1;
+    return ((x >>> 0) / 2147483648) - 1;
+  }
+  prepSources() {
+    const p = this.p; if (!p) return;
+    // Auto level-match bound Oscillator sample source so multi-generation catches never fade out
+    this.oscNorm = 1;
+    if (p.oscSrc && this.samples[p.oscSrc.sid]) {
+      const s = this.samples[p.oscSrc.sid], d = s.d, n = d.length;
+      const a = Math.max(0, Math.floor((p.oscSrc.start || 0) * n));
+      const b = Math.min(n, Math.max(a + 32, Math.floor((p.oscSrc.end ?? 1) * n)));
+      let pk = 0; for (let i = a; i < b; i += 2) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
+      this.oscNorm = Math.min(16, 1.35 / Math.max(0.015, pk));
+      if (this.oscPos < a || this.oscPos >= b) this.oscPos = p.oscSrc.rev ? b - 1 : a;
+    }
+    // Precompute normalized smoothed amplitude contour [0..1] for LFO 5th shape (Pad Shape)
+    this.lfoEnv = null; this.lfoSliceDur = 1;
+    if (p.lfoSrc && this.samples[p.lfoSrc.sid]) {
+      const s = this.samples[p.lfoSrc.sid], d = s.d, n = d.length;
+      const a = Math.max(0, Math.floor((p.lfoSrc.start || 0) * n));
+      const b = Math.min(n, Math.max(a + 32, Math.floor((p.lfoSrc.end ?? 1) * n)));
+      const slen = b - a, M = 512, env = new Float32Array(M);
+      const rev = !!p.lfoSrc.rev, semi = p.lfoSrc.semi || 0;
+      this.lfoSliceDur = Math.max(0.05, (slen / s.sr) / Math.pow(2, semi / 12));
+      let e = 0, pk = 0;
+      const kA = 0.35, kR = 0.08;
+      for (let i = 0; i < M; i++) {
+        const u0 = i / M, u1 = (i + 1) / M;
+        const i0 = Math.floor(rev ? b - u1 * slen : a + u0 * slen);
+        const i1 = Math.max(i0 + 1, Math.floor(rev ? b - u0 * slen : a + u1 * slen));
+        let m = 0;
+        for (let j = i0; j < i1; j++) { const v = Math.abs(d[j] || 0); if (v > m) m = v; }
+        e += (m - e) * (m > e ? kA : kR);
+        env[i] = e; if (e > pk) pk = e;
+      }
+      const sc = pk > 0.002 ? 1 / pk : 0;
+      for (let i = 0; i < M; i++) env[i] *= sc;
+      this.lfoEnv = env;
+    }
+  }
+  snapshot() {
+    return {
+      sr: this.sr, bpm: this.bpm, mode: this.mode, cur: this.cur, patchOn: this.patchOn,
+      playing: this.playing, step: this.step, toNext: this.toNext, bar: this.bar,
+      phase: this.phase, lfoPhase: this.lfoPhase, hold: this.hold,
+      oscPos: this.oscPos, oscGateWas: this.oscGateWas,
+      env: this.env, envUp: this.envUp, gateWas: this.gateWas,
+      ic1: this.ic1, ic2: this.ic2,
+      sm: { ...this.sm }, rng: this.rng,
+      v: Array.from(this.v),
+      key: this.key, keyPitch: this.keyPitch, sinceKey: this.sinceKey
+    };
+  }
+  saveSnap(at = this.total) {
+    const s = this.snaps, z = s[s.length - 1], st = this.snapshot();
+    if (z && z.at === at) z.st = st; else s.push({ at, st });
+    let k = 0; while (k + 1 < s.length && s[k + 1].at <= this.total - this.ringLen) k++;
+    if (k) s.splice(0, k);
+  }
+  logEv(ev) {
+    this.evLog.push({ at: this.total, ...ev });
+    let k = 0; while (k < this.evLog.length && this.evLog[k].at < this.total - this.ringLen) k++;
+    if (k) this.evLog.splice(0, k);
   }
   msg(m) {
     switch (m.t) {
       case 'patch':
         this.p = m.patch.p; this.remember(JSON.stringify(m.patch));
         this.ins = INS.map(i => m.patch.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
+        this.prepSources();
+        this.logEv({ t: 'patch', patch: JSON.stringify(m.patch) });
         break;
       case 'set':
         Object.assign(this, m.v); // bpm, pats, song, pads, cur, patchOn
@@ -52,19 +125,38 @@ class SongEngine {
           } else if (!this.song[this.block]) { this.halt(true); break; }
         }
         break;
-      case 'sample': this.samples[m.id] = { d: m.d, sr: m.sr }; break;
+      case 'sample': this.samples[m.id] = { d: m.d, sr: m.sr }; this.prepSources(); break;
       case 'queue': if (this.playing && this.mode === 'loop') this.queued = m.pat; else this.cur = m.pat; break;
       case 'play':
         this.runId = m.run ?? ++this.runId;
         this.playing = true; this.mode = m.mode; this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.queued = null;
-        this.playMark = this.beatMark = this.barMark = this.total; this.keyMark = -1; break;
+        this.playMark = this.beatMark = this.barMark = this.total; this.keyMark = -1;
+        this.saveSnap();
+        break;
       case 'stop': this.probe = -1; this.halt(); break;
       case 'key':
         if (m.deg == null) { this.key = null; this.sinceKey = 0; }
-        else { if (!this.playing && (this.keyMark < 0 || this.quiet > this.sr / 2)) { this.keyMark = this.total; this.mark('hand'); } this.key = m.deg; this.keyPitch = degToOct(m.deg); this.gateWas = false; }
+        else { if (!this.playing && (this.keyMark < 0 || this.quiet > this.sr / 2)) { this.keyMark = this.total; this.mark('hand'); this.saveSnap(); } this.key = m.deg; this.keyPitch = degToOct(m.deg); this.gateWas = false; }
+        this.logEv({ t: 'key', deg: m.deg });
         break;
       case 'pad': this.hit(m.i); break;
       case 'probe': this.probe = m.out == null ? -1 : OUTS.indexOf(m.out); break;
+      case 'loom':
+        if (m.on === false) { if (this.loom) this.loom.off = true; break; }
+        if (m.d) {
+          const n = m.d.length, a = Math.max(0, (m.start || 0) * n), b = Math.min(n, Math.max(a + 64, (m.end ?? 1) * n));
+          const r = (m.rate ?? 1) * (m.sr || this.sr) / this.sr;
+          this.loom = { d: m.d, sr: m.sr || this.sr, a, b, pos: r < 0 ? b - 1 : a, rate: r, gain: m.gain ?? 0.95, amt: 0, off: false };
+        } else if (this.loom) {
+          const n = this.loom.d.length;
+          if (m.start != null) this.loom.a = Math.max(0, Math.min(n - 64, m.start * n));
+          if (m.end != null) this.loom.b = Math.min(n, Math.max(this.loom.a + 64, m.end * n));
+          if (m.rate != null) this.loom.rate = m.rate * this.loom.sr / this.sr;
+          if (m.gain != null) this.loom.gain = m.gain;
+          if (m.pos != null) this.loom.pos = Math.max(this.loom.a, Math.min(this.loom.b - 1, m.pos * n));
+          this.loom.off = false;
+        }
+        break;
       case 'take':
         if (m.on) { this.taking = true; this.takeBuf = new Float32Array(4096); this.takeAt = 0; this.takeTotal = 0; }
         else this.flushTake(true);
@@ -121,10 +213,73 @@ class SongEngine {
     this.marks.push({ at: this.total, kind, len });
     while (this.marks.length > 1 && this.marks[1].at <= this.total - this.ringLen) this.marks.shift();
   }
+  recipeAt(start, len, hand, patchJson) {
+    const sn = this.snaps; let best = null;
+    for (let i = sn.length - 1; i >= 0; i--) if (sn[i].at <= start) { best = sn[i]; break; }
+    if (!best || best.at !== start) return null;
+    const patch = JSON.parse(patchJson);
+    const evs = this.evLog.filter(e => e.at > start && e.at < start + len).map(e => ({ ...e, at: e.at - start }));
+    const parents = [];
+    if (patch.p.oscWave === 5 && patch.p.oscSrc && patch.p.oscSrc.sid) parents.push(patch.p.oscSrc.sid);
+    if (patch.p.lfoShape === 4 && patch.p.lfoSrc && patch.p.lfoSrc.sid && !parents.includes(patch.p.lfoSrc.sid)) parents.push(patch.p.lfoSrc.sid);
+    return { v: 1, len, sr: this.sr, hand: !!hand, patch, st: best.st, evs, parents };
+  }
+  static regrow(recipe, samples, patchOverride) {
+    if (!recipe || !recipe.st) return null;
+    const e = new SongEngine(recipe.sr || 44100);
+    if (samples) for (const [id, s] of Object.entries(samples)) if (s && s.d) e.samples[id] = { d: s.d, sr: s.sr };
+    const st = recipe.st;
+    Object.assign(e, {
+      bpm: st.bpm, mode: st.mode, cur: st.cur, patchOn: st.patchOn,
+      playing: st.playing, step: st.step, toNext: st.toNext, bar: st.bar,
+      phase: st.phase, lfoPhase: st.lfoPhase, hold: st.hold,
+      oscPos: st.oscPos || 0, oscGateWas: !!st.oscGateWas,
+      env: st.env, envUp: st.envUp, gateWas: st.gateWas,
+      ic1: st.ic1, ic2: st.ic2, rng: st.rng,
+      key: st.key, keyPitch: st.keyPitch, sinceKey: st.sinceKey
+    });
+    e.sm = { ...st.sm };
+    e.v.set(st.v);
+    e.pats = [Array(8).fill(0), Array(8).fill(0), Array(8).fill(0), Array(8).fill(0)];
+    const startPatch = patchOverride || recipe.patch;
+    e.p = startPatch.p;
+    e.ins = INS.map(i => startPatch.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
+    e.prepSources();
+    const out = new Float32Array(recipe.len), evs = patchOverride ? [] : (recipe.evs || []);
+    let pos = 0, ei = 0;
+    while (pos < recipe.len) {
+      while (ei < evs.length && evs[ei].at <= pos) {
+        const ev = evs[ei++];
+        if (ev.t === 'patch') {
+          const q = JSON.parse(ev.patch);
+          e.p = q.p;
+          e.ins = INS.map(i => q.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
+          e.prepSources();
+        } else if (ev.t === 'key') {
+          if (ev.deg == null) { e.key = null; e.sinceKey = 0; }
+          else { e.key = ev.deg; e.keyPitch = degToOct(ev.deg); e.gateWas = false; }
+        }
+      }
+      const nextAt = ei < evs.length ? Math.min(recipe.len, evs[ei].at) : recipe.len;
+      const k = Math.min(128, nextAt - pos);
+      const tmp = new Float32Array(k);
+      const before = e.total;
+      e.render(tmp, k);
+      for (let j = 0; j < k; j++) out[pos + j] = e.ringA[(before + j) % e.ringLen];
+      pos += k;
+    }
+    const clipped = SongEngine.clip(out, e.sr, recipe.hand);
+    return clipped ? { d: clipped, sr: e.sr } : null;
+  }
   recent({ src }) { // describe the bars still in the ring, then send their sound in small pieces so playback never stalls
     const end = this.total, start = Math.max(0, end - this.ringLen + Math.floor(this.sr / 2)), segs = [];
     this.marks.forEach((m, i) => { const b = this.marks[i + 1] ? this.marks[i + 1].at : end;
-      if (m.kind !== 'end' && m.at >= start && b > m.at) segs.push({ a: m.at - start, b: b - start, hand: m.kind === 'hand', short: b - m.at < m.len * 0.98, ...this.heardPatch(m.at, b) }); });
+      if (m.kind !== 'end' && m.at >= start && b > m.at) {
+        const hp = this.heardPatch(m.at, b);
+        const rec = src === 'all' ? null : this.recipeAt(m.at, b - m.at, m.kind === 'hand', hp.patch);
+        segs.push({ a: m.at - start, b: b - start, hand: m.kind === 'hand', short: b - m.at < m.len * 0.98, ...hp, recipe: rec });
+      }
+    });
     this.emit({ t: 'recent', src, sr: this.sr, len: end - start, segs });
     this.job = { ring: src === 'all' ? this.ringB : this.ringA, at: start, start, end };
   }
@@ -150,7 +305,8 @@ class SongEngine {
   capture({ src, beats, id }) {
     const ring = src === 'all' ? this.ringB : this.ringA;
     let len, end, short = false;
-    if (!this.playing && this.keyMark >= 0) { end = this.total; len = end - this.keyMark; }
+    const hand = !this.playing && this.keyMark >= 0;
+    if (hand) { end = this.total; len = end - this.keyMark; }
     else {
       const want = Math.round(beats * 4 * this.stepLen());
       end = beats < 4 ? this.beatMark : this.barMark; len = Math.min(want, end - this.playMark);
@@ -160,9 +316,11 @@ class SongEngine {
     const from = end - len;
     let d = new Float32Array(Math.max(0, len));
     for (let i = 0; i < len; i++) d[i] = ring[(from + i) % this.ringLen];
-    d = SongEngine.clip(d, this.sr, !this.playing && this.keyMark >= 0);
+    const hp = this.heardPatch(from, from + d.length);
+    const recipe = src === 'all' ? null : this.recipeAt(from, d.length, hand, hp.patch);
+    d = SongEngine.clip(d, this.sr, hand);
     if (!d) { this.emit({ t: 'captured', id, d }); return; }
-    this.emit({ t: 'captured', id, d, sr: this.sr, short, ...this.heardPatch(from, from + d.length) });
+    this.emit({ t: 'captured', id, d, sr: this.sr, short, ...hp, recipe });
   }
   sum(k) { const a = this.ins[k]; let s = 0; for (let i = 0; i < a.length; i++) s += this.v[a[i]]; return s; }
   render(out, n) {
@@ -171,19 +329,32 @@ class SongEngine {
     const aAtt = 1 / Math.max(1, p.envA * sr), kD = 1 - Math.exp(-4 / (p.envD * sr)), kR = 1 - Math.exp(-4 / (p.envR * sr));
     const seqLen = this.stepLen();
     for (let i = 0; i < n; i++) {
-      if (this.playing) { if (this.toNext <= 0) { this.tick(); this.toNext += seqLen; } this.toNext--; }
+      if (this.playing && this.toNext <= 0 && (this.step + 1) % 4 === 0) this.saveSnap();
+      if (this.playing) {
+        if (this.toNext <= 0) { this.tick(); this.toNext += seqLen; }
+        this.toNext--;
+      }
       // Sequencer: eight notes per bar, two pattern steps each
       if (this.key != null) { v[0] = this.keyPitch; v[1] = 1; }
       else if (this.playing && this.step >= 0) {
         const st = (this.step >> 1) % 8, frac = ((this.step & 1) + 1 - this.toNext / seqLen) / 2;
         if (p.on >> st & 1) { v[0] = degToOct(p.notes[st]); v[1] = frac < 0.6 ? 1 : 0; } else v[1] = 0;
       } else v[1] = 0;
-      // LFO
-      const lr = Math.min(60, p.lfoRate * Math.pow(2, Math.max(-4, Math.min(4, this.sum(2) * 2))));
-      this.lfoPhase += lr / sr;
-      if (this.lfoPhase >= 1) { this.lfoPhase -= 1; this.hold = Math.random() * 2 - 1; }
-      const lp = this.lfoPhase;
-      v[2] = p.lfoShape === 0 ? Math.sin(lp * 6.283185) : p.lfoShape === 1 ? (lp < 0.5 ? 1 : -1) : p.lfoShape === 2 ? 1 - 2 * lp : this.hold;
+      // LFO (shape 4 = Pad Shape smoothed amplitude contour [0..1])
+      const modRate = Math.pow(2, Math.max(-4, Math.min(4, this.sum(2) * 2)));
+      if (p.lfoShape === 4 && this.lfoEnv) {
+        const lr = Math.min(30, (p.lfoRate / 2) / this.lfoSliceDur * modRate);
+        this.lfoPhase += lr / sr;
+        if (this.lfoPhase >= 1) this.lfoPhase -= Math.floor(this.lfoPhase);
+        const fidx = this.lfoPhase * (this.lfoEnv.length - 1), i0 = Math.floor(fidx), fr = fidx - i0;
+        v[2] = this.lfoEnv[i0] * (1 - fr) + (this.lfoEnv[i0 + 1] ?? this.lfoEnv[0]) * fr;
+      } else {
+        const lr = Math.min(60, p.lfoRate * modRate);
+        this.lfoPhase += lr / sr;
+        if (this.lfoPhase >= 1) { this.lfoPhase -= 1; this.hold = this.rand(); }
+        const lp = this.lfoPhase;
+        v[2] = p.lfoShape === 0 ? Math.sin(lp * 6.283185) : p.lfoShape === 1 ? (lp < 0.5 ? 1 : -1) : p.lfoShape === 2 ? 1 - 2 * lp : this.hold;
+      }
       // Envelope
       const g = this.sum(3) > 0.5;
       if (g && !this.gateWas) this.envUp = true;
@@ -193,16 +364,40 @@ class SongEngine {
         else this.env += (p.envS - this.env) * kD;
       } else { this.envUp = false; this.env -= this.env * kR; }
       v[3] = this.env;
-      // Oscillator
+      // Oscillator (wave 5 = Pad Sample source, pitched + FM-able + auto level-matched)
       const oct = Math.max(-6, Math.min(7, this.sum(0) + p.oscTune / 12 + this.sum(1) * p.oscMod * 4));
-      const dt = Math.min(0.45, 110 * Math.pow(2, oct) / sr);
-      this.phase += dt; if (this.phase >= 1) this.phase -= 1;
-      const ph = this.phase; let o;
-      if (p.oscWave === 0) o = Math.sin(ph * 6.283185);
-      else if (p.oscWave === 1) o = 1 - 4 * Math.abs(ph - 0.5);
-      else if (p.oscWave === 2) o = 2 * ph - 1 - blep(ph, dt);
-      else if (p.oscWave === 3) o = (ph < 0.5 ? 1 : -1) + blep(ph, dt) - blep((ph + 0.5) % 1, dt);
-      else o = Math.random() * 2 - 1;
+      let o;
+      if (p.oscWave === 5 && p.oscSrc && this.samples[p.oscSrc.sid]) {
+        const s = this.samples[p.oscSrc.sid], d = s.d, nS = d.length, src = p.oscSrc;
+        const a = Math.max(0, Math.floor((src.start || 0) * nS));
+        const b = Math.min(nS, Math.max(a + 32, Math.floor((src.end ?? 1) * nS)));
+        const slen = b - a;
+        const og = v[1] > 0.5;
+        if (og && !this.oscGateWas) this.oscPos = src.rev ? b - 1 : a;
+        this.oscGateWas = og;
+        const rate = Math.pow(2, oct + (src.semi || 0) / 12) * s.sr / sr * (src.rev ? -1 : 1);
+        let pos = this.oscPos;
+        if (pos < a || pos >= b) pos = src.rev ? b - 1 : a;
+        const i0 = Math.floor(pos), fr = pos - i0;
+        const i1 = i0 + 1 < b ? i0 + 1 : a;
+        let smpV = (d[i0] || 0) * (1 - fr) + (d[i1] || 0) * fr;
+        const edge = Math.min(pos - a, b - 1 - pos);
+        if (edge < 16) smpV *= Math.max(0, edge / 16);
+        o = Math.tanh(smpV * this.oscNorm) * 1.12;
+        pos += rate;
+        if (pos >= b) pos = a + ((pos - a) % slen);
+        else if (pos < a) pos = b - 1 - ((a - pos) % slen);
+        this.oscPos = pos;
+      } else {
+        const dt = Math.min(0.45, 110 * Math.pow(2, oct) / sr);
+        this.phase += dt; if (this.phase >= 1) this.phase -= 1;
+        const ph = this.phase;
+        if (p.oscWave === 0) o = Math.sin(ph * 6.283185);
+        else if (p.oscWave === 1) o = 1 - 4 * Math.abs(ph - 0.5);
+        else if (p.oscWave === 2) o = 2 * ph - 1 - blep(ph, dt);
+        else if (p.oscWave === 3) o = (ph < 0.5 ? 1 : -1) + blep(ph, dt) - blep((ph + 0.5) % 1, dt);
+        else o = this.rand();
+      }
       v[4] = o * 0.8;
       // Filter
       sm.cut += (p.filtCut - sm.cut) * 0.002;
@@ -233,7 +428,26 @@ class SongEngine {
         pads += s * q.gain; q.pos += q.rate;
         if (q.pos >= q.b || q.pos < q.a) this.voices.splice(j, 1);
       }
-      const mix = Math.tanh(patch * 0.8 + pads);
+      // Time Loom live scrub/loop voice (mixes into live audio, capture, and WAV take!)
+      let loomOut = 0;
+      if (this.loom) {
+        const lm = this.loom, slen = Math.max(64, lm.b - lm.a);
+        lm.amt += ((lm.off ? 0 : 1) - lm.amt) * 0.005;
+        if (lm.off && lm.amt < 1e-4) { this.loom = null; }
+        else {
+          if (lm.pos < lm.a || lm.pos >= lm.b) lm.pos = lm.rate < 0 ? lm.b - 1 : lm.a;
+          const i0 = Math.floor(lm.pos), fr = lm.pos - i0;
+          const i1 = i0 + 1 < lm.b ? i0 + 1 : lm.a;
+          let ls = (lm.d[i0] || 0) * (1 - fr) + (lm.d[i1] || 0) * fr;
+          const edge = Math.min(lm.pos - lm.a, lm.b - 1 - lm.pos);
+          if (edge < 48) ls *= Math.max(0, edge / 48);
+          loomOut = ls * lm.gain * lm.amt;
+          lm.pos += lm.rate;
+          if (lm.pos >= lm.b) lm.pos = lm.a + ((lm.pos - lm.a) % slen);
+          else if (lm.pos < lm.a) lm.pos = lm.b - 1 - ((lm.a - lm.pos) % slen);
+        }
+      }
+      const mix = Math.tanh(patch * 0.8 + pads + loomOut);
       if (this.taking) {
         this.takeBuf[this.takeAt++] = mix; this.takeTotal++;
         if (this.takeTotal >= this.takeMax) this.flushTake(true, true);
@@ -266,7 +480,10 @@ class SongEngine {
       this.sinceSnap = 0;
       const roll = (r, k) => { const o = new Float32Array(r.length); o.set(r.subarray(k)); o.set(r.subarray(0, k), r.length - k); return o; };
       this.emit({ t: 'snap', playing: this.playing, quiet: this.quiet > this.sr / 10, mode: this.mode, step: this.step, bar: this.bar, block: this.block, cur: this.cur, queued: this.queued,
-        v: Array.from(v), hits: this.voices.filter(q => q.age < sr / 10).map(q => q.pad), scopes: this.scA.map((_, c) => c < 4 ? roll(this.scC[c], this.scJ) : roll(this.scA[c], this.scI)) });
+        v: Array.from(v), hits: this.voices.filter(q => q.age < sr / 10).map(q => q.pad),
+        padPos: this.voices.reduce((m, q) => { const sl = Math.max(1, q.b - q.a); m[q.pad] = Math.max(0, Math.min(1, (q.pos - q.a) / sl)); return m; }, {}),
+        loomPos: this.loom ? this.loom.pos / Math.max(1, this.loom.d.length) : -1,
+        scopes: this.scA.map((_, c) => c < 4 ? roll(this.scC[c], this.scJ) : roll(this.scA[c], this.scI)) });
     }
   }
 }
