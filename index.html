@@ -92,16 +92,17 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
 .blk .top{height:124px;background:var(--panel);border-radius:10px;padding:4px 6px;font-weight:700;overflow:hidden}
 .blk .top .row{flex-wrap:nowrap;gap:3px}.blk .top button,.blk .top select{background:none;padding:0 6px;min-width:36px;min-height:38px}.blk .top select option{color:#241626;background:#fff}.blk .top .row span{white-space:nowrap}
 .cell{min-height:0;padding:0;border-radius:5px;background:var(--sound)}.cell.off{background:none;box-shadow:inset 0 0 0 2px var(--line)}.cell:disabled{background:#2d1c30;opacity:1}
-.dim{color:var(--soft)}#rec.on{background:#ff4d5e;color:#fff}
+.dim{color:var(--soft)}#rec.on,#take.on{background:#ff4d5e;color:#fff}
 #rule{background:var(--panel);border-radius:10px;padding:10px 14px}#rule b{color:var(--sound)}
 #back{background:none;padding-inline:10px}
 #earlier{width:min(980px,calc(100vw - 32px));max-width:none;border:0;border-radius:14px;background:var(--panel);color:var(--ink);padding:16px}#earlier::backdrop{background:#120a14b0}
 #earlier[open]{display:grid;gap:12px}#earlier button{background:var(--bg)}#earlier .seg{background:var(--bg)}#earlier [aria-pressed=true],#earlier #eKeep{background:var(--ink);color:var(--dark)}#eKeep{font-weight:700}
 #eBars{display:flex;gap:4px;overflow-x:auto;padding:4px}#eBars button{flex:1 0 46px;padding:6px 4px;display:grid;gap:4px;justify-items:center}#eBars canvas{width:100%;height:72px;display:block;pointer-events:none}#eBars small{font-size:13px}
-#launch{display:none}#rec.on~#launch{display:flex}
+#launch,#cue{display:none}#rec.on~#launch{display:flex}
 @media(max-height:840px){#mods{row-gap:70px}.mod canvas{height:30px;flex-basis:30px}.mod{gap:4px}main>div{padding-block:6px}#note{min-height:46px;padding-block:1px}}
-@media(max-width:1240px){main{grid-template-columns:minmax(0,1fr)}h1{display:none}#tPads{display:block}
+@media(max-width:1240px){main{grid-template-columns:minmax(0,1fr)}h1{display:none}#tPads{display:block}[data-view=patch] #cue{display:flex}#cue button{padding:0 11px;min-width:40px}
  [data-view=pads] #stage>section{display:none}[data-view=pads] #stage{flex:none;overflow:visible;padding-bottom:0}[data-view=pads] main{grid-template-rows:auto minmax(0,1fr)}body:not([data-view=pads]) #right{display:none}.pad{height:76px}}
+@media(max-width:1120px){header{gap:6px}header button,#stage>.row button,#preset{padding:0 10px}#capture{padding-inline:12px}.tempo input{width:72px}#stage>.row{gap:6px}#keys{flex-basis:220px}#cue button{padding:0 9px;min-width:38px}}
 @media(max-width:560px){#edit .row{flex-wrap:wrap}#edit .params{grid-template-columns:repeat(2,minmax(0,1fr))}header .grow{display:none}.cap{flex-wrap:wrap}.cap select{flex:1}#capture{flex:1 0 100%}#preset,#nudge,#tryCh{flex:1 1 auto;padding-inline:10px}}
 @media(prefers-reduced-motion:reduce){.point{animation:none;outline:4px solid #fff}}
 </style></head><body>
@@ -110,7 +111,7 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
  <button id="play">Play loop</button>
  <button id="live" title="Hear the patch along with the pads">Patch on</button>
  <label class="tempo">Tempo <input type="range" id="bpm" min="60" max="160"><output id="bpmO"></output></label>
- <button id="undo">Undo</button><button id="redo">Redo</button>
+ <button id="undo">Undo</button><button id="redo">Redo</button><button id="take" aria-pressed="false" aria-label="Record live audio to WAV" title="Record everything you play live to a WAV file">Rec take</button>
  <span class="grow"></span>
  <div class="cap" role="group" aria-label="Capture">
   <select id="capLen" aria-label="How much to capture"><option value="1">1 beat</option><option value="4" selected>1 bar</option><option value="8">2 bars</option></select>
@@ -122,7 +123,7 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
 <div id="guide"><p id="gText" aria-live="polite"></p><div class="acts" id="gActs"></div></div>
 <main>
  <div id="stage">
-  <div class="row"><div class="seg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pads</button><button id="tSong">Song</button></div>
+  <div class="row"><div class="seg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pads</button><button id="tSong">Song</button></div><div class="seg" id="cue" role="group" aria-label="Queue pattern"></div>
    <div id="keys" role="group" aria-label="Play the patch by hand"></div><span id="len" class="dim"></span>
    <select id="preset" aria-label="Load a patch"></select><button id="nudge" title="Make small random changes to this patch">Surprise me</button><button id="tryCh" title="Short predict-and-repair synth challenges">Challenges</button></div>
   <section id="patch" aria-label="Patch">

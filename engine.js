@@ -22,6 +22,7 @@ class SongEngine {
     this.pads = []; this.samples = {}; this.voices = [];
     this.key = null; this.keyPitch = 0; this.sinceKey = 1e9;
     this.probe = -1; this.probePhase = 0; this.probeAmt = 0;
+    this.taking = false; this.takeBuf = null; this.takeAt = 0; this.takeMax = Math.floor(sr * 180); this.takeTotal = 0;
     this.ringLen = Math.floor(sr * 30);
     this.ringA = new Float32Array(this.ringLen); // the patch alone
     this.ringB = new Float32Array(this.ringLen); // everything you hear
@@ -64,6 +65,10 @@ class SongEngine {
         break;
       case 'pad': this.hit(m.i); break;
       case 'probe': this.probe = m.out == null ? -1 : OUTS.indexOf(m.out); break;
+      case 'take':
+        if (m.on) { this.taking = true; this.takeBuf = new Float32Array(4096); this.takeAt = 0; this.takeTotal = 0; }
+        else this.flushTake(true);
+        break;
       case 'capture': this.capture(m); break;
       case 'recent': this.recent(m); break;
     }
@@ -71,6 +76,12 @@ class SongEngine {
   halt(cut = false) { // cut: the song was shortened under the playhead, so it did not reach its end
     if (!this.playing) return;
     this.playing = false; this.probe = -1; this.blockId = null; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut, run: this.runId });
+  }
+  flushTake(done, cap = false) {
+    if (!this.taking) return;
+    const d = this.takeAt ? this.takeBuf.subarray(0, this.takeAt).slice() : new Float32Array(0);
+    this.taking = false; this.takeBuf = null; this.takeAt = 0;
+    this.emit({ t: 'takeChunk', d, sr: this.sr, done, cap });
   }
   stepLen() { return this.sr * 60 / this.bpm / 4; }
   tick() {
@@ -223,6 +234,14 @@ class SongEngine {
         if (q.pos >= q.b || q.pos < q.a) this.voices.splice(j, 1);
       }
       const mix = Math.tanh(patch * 0.8 + pads);
+      if (this.taking) {
+        this.takeBuf[this.takeAt++] = mix; this.takeTotal++;
+        if (this.takeTotal >= this.takeMax) this.flushTake(true, true);
+        else if (this.takeAt >= this.takeBuf.length) {
+          this.emit({ t: 'takeChunk', d: this.takeBuf, sr: this.sr, done: false, cap: false });
+          this.takeBuf = new Float32Array(4096); this.takeAt = 0;
+        }
+      }
       this.quiet = Math.abs(mix) < 1e-4 ? this.quiet + 1 : 0;
       if (this.playing || this.quiet < sr) { const w = this.total % this.ringLen; this.ringA[w] = patch; this.ringB[w] = mix; this.total++; }
       // Listening to one cable: audio directly, control signals as a tone that rises and falls

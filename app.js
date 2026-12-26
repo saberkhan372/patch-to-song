@@ -98,7 +98,8 @@ function loadDemo() {
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', playing: false, pat: 0, pad: 0, live: true, armed: null, cable: null, listen: null, probing: null, rec: null, snap: null, run: 0, ch: null, chSnap: null };
+const ui = { mode: 'loop', view: 'patch', playing: false, pat: 0, pad: 0, live: true, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null };
+const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
 const idb = () => new Promise((r, j) => { const q = indexedDB.open('patch-to-song', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); });
@@ -181,6 +182,7 @@ function heard(m) {
     }
   }
   else if (m.t === 'captured') landed(m);
+  else if (m.t === 'takeChunk') gotTake(m);
   else if (m.t === 'recent') { past30 = { ...m, d: new Float32Array(m.len) }; if (!m.len) showEarlier(); }
   else if (m.t === 'piece' && past30) { past30.d.set(m.d, m.at); if (m.done) showEarlier(); }
 }
@@ -405,6 +407,7 @@ function drawWave() {
 function pattern() {
   $('tabs').replaceChildren(...'ABCD'.split('').map((n, i) => { const b = btn(n, () => { if (ui.playing && ui.mode === 'loop') { send({ t: 'queue', pat: i }); if (ui.rec) { note(`Playing ${'ABCD'[ui.pat]} · ${'ABCD'[i]} next bar.`); return; } } ui.pat = i; pattern(); }); b.id = 'tab' + i; b.setAttribute('aria-pressed', i === ui.pat); return b; }));
   $('launch').replaceChildren(...'ABCD'.split('').map((n, i) => { const b = btn(n, () => $('tab' + i).click()); b.id = 'go' + i; b.setAttribute('aria-pressed', i === ui.pat); return b; }));
+  $('cue').replaceChildren(...'ABCD'.split('').map((n, i) => { const b = btn(n, () => { if (ui.playing && ui.mode === 'loop') { send({ t: 'queue', pat: i }); note(`Playing ${'ABCD'[ui.pat]} · ${'ABCD'[i]} next bar.`); } else { ui.pat = i; pattern(); } }); b.id = 'cue' + i; b.setAttribute('aria-pressed', i === ui.pat); b.setAttribute('aria-label', `Pattern ${n}`); return b; }));
   $('copyP').textContent = 'Copy to ' + 'ABCD'[(ui.pat + 1) % 4];
   const k = [];
   for (let r = 0; r < 8; r++) { k.push(el('span', { textContent: S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1), className: S.pads[r] ? '' : 'dim' }));
@@ -559,7 +562,7 @@ function frame() {
     if (st !== lastStep) { lastStep = st; document.querySelectorAll('#grid button').forEach(b => b.classList.toggle('now', +b.dataset.s === st)); [...$('steps').children].forEach((d, i) => d.classList.toggle('now', st >= 0 && n.mode === 'loop' && i === st >> 1)); }
     const bk = n.playing && n.mode === 'song' ? n.block : -1; if (bk !== lastBlk) { lastBlk = bk; } S.song.forEach((_, i) => $('blk' + i)?.classList.toggle('now', i === bk));
     const hs = n.hits.join(); if (hs !== lastHits) { lastHits = hs; for (let i = 0; i < 8; i++) $('pad' + i).classList.toggle('hit', n.hits.includes(i)); }
-    for (let i = 0; i < 4; i++) $('tab' + i).style.outline = $('go' + i).style.outline = n.queued === i ? '3px dashed #fff' : '';
+    for (let i = 0; i < 4; i++) $('tab' + i).style.outline = $('go' + i).style.outline = $('cue' + i).style.outline = n.queued === i ? '3px dashed #fff' : '';
     for (const f of flows) { let v = f[1] < 4 ? Math.abs(n.v[f[1]]) : 0; if (f[1] >= 4) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); } f[3] = Math.min(1, v); f[0].style.opacity = f[3]; }
     const ps = $('probeScope');
     if (ps && ps.clientWidth) {
@@ -591,13 +594,14 @@ $('live').onclick = () => { ui.live = !ui.live; sync('all'); transport(); };
 $('bpm').oninput = e => { S.bpm = +e.target.value; $('bpmO').textContent = S.bpm; sync('all'); song(); };
 $('bpm').onchange = () => { commit(); if (S.pads.some(p => p && smp[p.sid].d.length / smp[p.sid].sr > 1)) note('Captured loops keep their old speed. Capture them again at the new tempo to stay in time.'); };
 $('capture').onclick = capture; $('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past);
+$('take').onclick = toggleTake;
 $('copyP').onclick = () => { const t = (ui.pat + 1) % 4; S.pats[t] = [...S.pats[ui.pat]]; sync('all'); commit(); song(); note(`Pattern ${'ABCD'[t]} is now a copy of ${'ABCD'[ui.pat]}.`); };
 $('clearP').onclick = () => { S.pats[ui.pat] = Array(8).fill(0); sync('all'); commit(); pattern(); song(); };
 $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart('Part ' + (S.song.length + 1), ui.pat, 4)); sync('all'); commit(); song(); };
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.pat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
 $('demoSong').onclick = loadDemo;
 $('replayG').onclick = () => { S.done = {}; ui.ch = ui.chSnap = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); note('Guide reset. Your pads and song are untouched.'); };
-let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; S = fresh(); ui.pat = ui.pad = 0; commit(); all(); };
+let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; cancelTake(); if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; S = fresh(); ui.pat = ui.pad = 0; commit(); all(); };
 
 const KEYS = 'asdfghjk', held = new Set();
 async function key(i, on) { const b = $('keys').children[i]; b.classList.toggle('on', on); if (on) { held.add(i); await audio(); if (held.has(i)) send({ t: 'key', deg: i }); } else if (held.delete(i)) { const r = [...held].pop(); send({ t: 'key', deg: r ?? null }); } }
@@ -614,16 +618,59 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0 && held.has(i)) key(i, false); });
 addEventListener('blur', () => { for (const i of [...held]) key(i, false); });
 
-/* ---------- export ---------- */
+/* ---------- export & live take ---------- */
+function encodeWav(parts, sr) {
+  const n = parts.reduce((a, b) => a + b.length, 0), v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  let off = 44;
+  for (const b of parts) for (let j = 0; j < b.length; j++, off += 2) v.setInt16(off, Math.max(-1, Math.min(1, b[j])) * 32767, true);
+  return new Blob([v.buffer], { type: 'audio/wav' });
+}
+function resetTakeBtn() {
+  const b = $('take'); b.disabled = false; b.classList.remove('on'); b.textContent = 'Rec take'; b.setAttribute('aria-pressed', 'false');
+}
+function cancelTake() {
+  if (!ui.take) return;
+  const started = ui.take.started; ui.take = null; resetTakeBtn();
+  if (started) send({ t: 'take', on: false });
+}
+async function toggleTake() {
+  if (ui.take) {
+    if (!ui.take.started) { cancelTake(); note('Recording canceled.'); return; }
+    if (ui.take.stopping) return;
+    ui.take.stopping = true; $('take').disabled = true; $('take').textContent = 'Saving…';
+    send({ t: 'take', on: false });
+    return;
+  }
+  const t = { chunks: [], len: 0, sr: 44100, peak: 0, stopping: false, started: false, label: 'Stop 0:00' };
+  ui.take = t; $('take').classList.add('on'); $('take').textContent = t.label; $('take').setAttribute('aria-pressed', 'true');
+  await audio();
+  if (ui.take !== t) return;
+  t.sr = ctx.sampleRate; t.started = true; send({ t: 'take', on: true });
+  note('Recording live audio (up to 3:00). Play loops, ride knobs, or press keys — click Stop to save WAV.');
+}
+function gotTake(m) {
+  const t = ui.take; if (!t) return;
+  if (m.d && m.d.length) {
+    t.chunks.push(m.d); t.len += m.d.length; t.sr = m.sr;
+    for (let i = 0; i < m.d.length; i += 4) t.peak = Math.max(t.peak, Math.abs(m.d[i]));
+  }
+  if (!m.done) {
+    const lbl = 'Stop ' + fmtTime(t.len / t.sr);
+    if (lbl !== t.label) { t.label = lbl; $('take').textContent = lbl; }
+    return;
+  }
+  ui.take = null; resetTakeBtn();
+  if (t.len < t.sr * .05 || t.peak < 1e-4) { note('Take was silent, so no WAV was saved. Press Play or play keys while recording.'); return; }
+  const dur = fmtTime(t.len / t.sr), blob = encodeWav(t.chunks, t.sr);
+  Promise.resolve(saveFile({ filename: 'live-take.wav', data: blob })).then(() => note(m.cap ? `Reached the 3:00 limit and saved live-take.wav (${dur}).` : `Saved live take (${dur}) as live-take.wav.`)).catch(() => note('The live take WAV could not be saved.'));
+}
 async function renderSong() {
   const sr = 44100, e = new SongEngine(sr); let done = false; e.emit = m => { if (m.t === 'stopped') done = true; };
   e.msg({ t: 'patch', patch: S.patch }); for (const p of S.pads) if (p) e.msg({ t: 'sample', id: p.sid, ...smp[p.sid] });
   e.msg({ t: 'set', v: { bpm: S.bpm, pads: S.pads, pats: S.pats, song: S.song } }); e.msg({ t: 'play', mode: 'song' });
   const parts = []; while (!done && parts.length < 4000) { const b = new Float32Array(8192); e.render(b, 8192); parts.push(b); if (parts.length % 40 === 0) await new Promise(r => setTimeout(r)); }
-  const n = parts.length * 8192, v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
-  parts.forEach((b, i) => b.forEach((x, j) => v.setInt16(44 + (i * 8192 + j) * 2, Math.max(-1, Math.min(1, x)) * 32767, true)));
-  return new Blob([v.buffer], { type: 'audio/wav' });
+  return encodeWav(parts, sr);
 }
 // Save the song: claude.ai's download feature when it is there, a normal browser download everywhere else.
 function browserSave({ filename, data }) {
@@ -631,7 +678,9 @@ function browserSave({ filename, data }) {
   a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+let saveFile = browserSave;
 function offerWav(save) {
+  saveFile = save;
   $('wav').hidden = false;
   $('wav').onclick = async () => {
     $('wav').disabled = true; $('wav').textContent = 'Preparing';

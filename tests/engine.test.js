@@ -162,3 +162,37 @@ test('offline song render with pad sample produces finite non-silent audio', () 
   assert.ok(out.some(x => Math.abs(x) > .1));
   assert.equal(events.filter(m => m.t === 'stopped').length, 1);
 });
+
+test('live take streams master mix chunks cleanly, excludes probe tone, and flushes on stop', () => {
+  const { e, run, events } = start('loop');
+  e.msg({ t: 'take', on: true });
+  run(5000);
+  // Probe a control cable mid-take; mix should remain live music, not probe sine
+  e.msg({ t: 'probe', out: 'lfo.out' });
+  run(2000);
+  e.msg({ t: 'probe', out: null });
+  e.msg({ t: 'take', on: false });
+  run(512); // should emit no further chunks after stop
+  const chunks = events.filter(m => m.t === 'takeChunk');
+  assert.equal(chunks.length, 2); // 4096 + 2904
+  assert.equal(chunks[0].done, false);
+  assert.equal(chunks[1].done, true);
+  assert.equal(chunks[1].cap, false);
+  const total = chunks.reduce((a, c) => a + c.d.length, 0);
+  assert.equal(total, 7000);
+  assert.ok(chunks.every(c => c.d.every(Number.isFinite)));
+  assert.ok(chunks[0].d.some(x => Math.abs(x) > .05));
+});
+
+test('live take automatically flushes with cap=true when reaching takeMax', () => {
+  const { e, run, events } = start('loop');
+  e.takeMax = 5000;
+  e.msg({ t: 'take', on: true });
+  run(6000);
+  const chunks = events.filter(m => m.t === 'takeChunk');
+  assert.equal(chunks.length, 2); // 4096 + 904
+  assert.equal(chunks.at(-1).done, true);
+  assert.equal(chunks.at(-1).cap, true);
+  assert.equal(chunks.reduce((a, c) => a + c.d.length, 0), 5000);
+  assert.equal(e.taking, false);
+});
