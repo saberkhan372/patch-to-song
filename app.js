@@ -424,10 +424,12 @@ function song() {
   $('lanes').replaceChildren(names, ...S.song.map((b, i) => {
     const ch = f => () => { f(); sync('all'); commit(); song(); };
     const sel = el('select', {}, ...'ABCD'.split('').map((n, v) => el('option', { textContent: 'Pattern ' + n, value: v }))); sel.value = b.pat; sel.setAttribute('aria-label', b.name + ' pattern'); sel.onchange = ch(() => { b.pat = +sel.value; });
+    const nm = el('input', { type: 'text', className: 'bname', value: b.name, maxLength: 16 }); nm.setAttribute('aria-label', 'Part name');
+    nm.onchange = () => { b.name = nm.value.trim() || 'Part ' + (i + 1); commit(); song(); };
     const less = btn('−', ch(() => { b.bars = Math.max(1, b.bars - 1); })), more = btn('+', ch(() => { b.bars = Math.min(16, b.bars + 1); })), x = btn('×', ch(() => { S.song.splice(i, 1); }));
     less.setAttribute('aria-label', 'Shorter'); more.setAttribute('aria-label', 'Longer'); x.setAttribute('aria-label', 'Remove ' + b.name); x.disabled = S.song.length < 2; less.disabled = b.bars < 2;
-    const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, el('span', { textContent: b.name }), el('span', { className: 'grow' }), x), sel, el('div', { className: 'row' }, less, el('span', { textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
-    box.style.flex = `${b.bars} 1 0`;
+    const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, x), sel, el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
+    box.style.flex = `0 0 ${Math.max(132, b.bars * 36)}px`;
     for (let r = 0; r < 8; r++) { const has = S.pats[b.pat][r] && S.pads[r], off = b.mute >> r & 1, c = btn('', ch(() => { b.mute ^= 1 << r; if (b.mute >> r & 1) did('mute'); })); c.className = 'cell' + (off ? ' off' : ''); c.disabled = !has; c.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)} in ${b.name}, ${off ? 'silent' : 'playing'}`); box.append(c); }
     return box; }));
 }
@@ -529,7 +531,9 @@ function guide() {
     }
     return;
   }
-  const g = STEPS.find(s => !S.done[s[0]]);
+  let lastDone = -1;
+  STEPS.forEach((s, i) => { if (S.done[s[0]]) lastDone = i; });
+  const g = STEPS.slice(lastDone + 1).find(s => !S.done[s[0]]);
   $('guide').hidden = !g; $('guide').style.display = g ? '' : 'none'; ui.g = g;
   if (g) {
     $('gText').replaceChildren(el('b', { textContent: g[1] + ' ' }), g[2]);
@@ -684,7 +688,7 @@ function offerWav(save) {
   $('wav').hidden = false;
   $('wav').onclick = async () => {
     $('wav').disabled = true; $('wav').textContent = 'Preparing';
-    try { await save({ filename: 'my-song.wav', data: await renderSong() }); } catch (e) { note('The file was not saved.'); }
+    try { await save({ filename: 'my-song.wav', data: await renderSong() }); note('Saved your song as my-song.wav.'); } catch (e) { note('The file was not saved.'); }
     $('wav').disabled = false; $('wav').textContent = 'Save as WAV';
   };
 }
