@@ -402,7 +402,7 @@ function wires(ghost) {
 }
 function connect(a, b) {
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
-  if (!S.patch.cables.includes(c)) { S.patch.cables.push(c); if (c === 'lfo.out>filter.mod') did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
+  if (!S.patch.cables.includes(c)) { S.patch.cables.push(c); did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
   arm(null); ui.cable = c; wires(); cableNote();
 }
 function unplug(c) { S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); note(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
@@ -481,6 +481,7 @@ function pads() {
       el('div', { className: 'pbot' }, el('small', { textContent: i + 1 }), padGlyph(p)));
     b.onpointerdown = e => { e.preventDefault(); hit(i); }; b.onclick = e => { if (e.detail === 0) { hit(i); $('pad' + i).focus(); } }; return b;
   }));
+  document.querySelectorAll('#grid .rname').forEach((b, idx) => b.classList.toggle('sel', idx === ui.pad));
 }
 let wave;
 function edit() {
@@ -537,9 +538,12 @@ function pattern() {
   if (mismatch) $('patWarn').replaceChildren(`Hearing ${'ABCD'[ui.playPat]}`, btn(`Play ${'ABCD'[ui.editPat]}`, () => launchPat(ui.editPat)));
   $('copyP').textContent = 'Copy to ' + 'ABCD'[(ui.editPat + 1) % 4];
   const k = [];
-  for (let r = 0; r < 8; r++) { k.push(el('span', { textContent: S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1), className: S.pads[r] ? '' : 'dim' }));
+  for (let r = 0; r < 8; r++) {
+    const rn = el('button', { textContent: S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1), className: 'rname' + (S.pads[r] ? '' : ' dim') + (r === ui.pad ? ' sel' : ''), title: `Select pad ${r + 1}` });
+    rn.onclick = () => hit(r);
+    k.push(rn);
     for (let s = 0; s < 16; s++) { const b = el('button', { className: s % 8 < 4 ? 'b' : '' }); const on = () => S.pats[ui.editPat][r] >> s & 1; b.dataset.s = s; b.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)}, step ${s + 1}`); b.setAttribute('aria-pressed', !!on());
-      b.onclick = () => { S.pats[ui.editPat][r] ^= 1 << s; b.setAttribute('aria-pressed', !!on()); sync('all'); if (!ui.live && r > 2 && on() && S.pads[r]) did('step'); commit(); song(); }; k.push(b); } }
+      b.onclick = () => { S.pats[ui.editPat][r] ^= 1 << s; b.setAttribute('aria-pressed', !!on()); sync('all'); if (r > 2 && on() && S.pads[r]) did('step'); commit(); song(); }; k.push(b); } }
   $('grid').replaceChildren(...k);
 }
 const bars = () => S.song.reduce((a, b) => a + b.bars, 0);
@@ -595,7 +599,7 @@ const STEPS = [
  ['cable', 'Make it move.', 'Drag a cable from LFO Out to Filter Sweep. The slow wave now opens and closes the Filter.', 'm-lfo', 'patch'],
  ['shape', 'Shape the note.', 'Move Decay and Sustain in the Envelope. Low values pluck; high values sing.', 'm-env', 'patch'],
  ['capture', 'Keep it.', 'When you like a bar, press Capture. You are always being recorded, so you can decide afterward.', 'capture', 'patch'],
- ['step', 'Play it back.', 'Turn the patch off, then switch on step 1 in your new sound’s row of the pattern.', 'grid', 'pads'],
+ ['step', 'Play it back.', 'Switch on a step in your new sound’s row of the pattern (turn Patch off anytime to hear it solo).', 'grid', 'pads'],
  ['mute', 'Take something away.', 'In the song, silence a sound in one part. What you remove makes its return matter.', 'lanes', 'song'],
  ['song', 'Hear the whole thing.', 'Open Song and play it to the end. Then add parts until it passes one minute.', 'play', 'song'],
 ];
@@ -851,7 +855,7 @@ function frame() {
       const uni = i === 3; g.beginPath(); for (let k = 0; k < len; k++) { const y = uni ? h - 5 - d[k] * (h - 10) : h / 2 - Math.max(-1, Math.min(1, d[a + k])) * (h / 2 - 4); g.lineTo(k / (len - 1) * w, y); } g.strokeStyle = ctl ? COL.modu : COL.sound; g.lineWidth = 2.5; g.stroke(); }
     const st = n.playing ? n.step % 16 : -1;
     const gridSt = n.playing && n.cur === ui.editPat ? st : -1;
-    if (st !== lastStep || gridSt !== frame.gst) { lastStep = st; frame.gst = gridSt; document.querySelectorAll('#grid button').forEach(b => b.classList.toggle('now', +b.dataset.s === gridSt)); [...$('steps').children].forEach((d, i) => d.classList.toggle('now', st >= 0 && n.mode === 'loop' && i === st >> 1)); }
+    if (st !== lastStep || gridSt !== frame.gst) { lastStep = st; frame.gst = gridSt; document.querySelectorAll('#grid button[data-s]').forEach(b => b.classList.toggle('now', +b.dataset.s === gridSt)); [...$('steps').children].forEach((d, i) => d.classList.toggle('now', st >= 0 && n.mode === 'loop' && i === st >> 1)); }
     const bk = n.playing && n.mode === 'song' ? n.block : -1; if (bk !== lastBlk) { lastBlk = bk; } S.song.forEach((_, i) => $('blk' + i)?.classList.toggle('now', i === bk));
     const hs = n.hits.join(); if (hs !== lastHits) { lastHits = hs; for (let i = 0; i < 8; i++) $('pad' + i).classList.toggle('hit', n.hits.includes(i)); }
     for (let i = 0; i < 4; i++) $('go' + i).style.outline = $('cue' + i).style.outline = n.queued === i ? '3px dashed #fff' : '';
@@ -886,7 +890,7 @@ function frame() {
 /* ---------- wiring up ---------- */
 function all() { controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); sync(); }
 buildMods(); dragJacks(); view('patch');
-$('preset').append(el('option', { textContent: 'Load a patch', value: '' }), ...Object.keys(PRESETS).map(n => el('option', { textContent: n, value: n })));
+$('preset').append(el('option', { textContent: 'Presets', value: '' }), ...Object.keys(PRESETS).map(n => el('option', { textContent: n, value: n })));
 $('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if (!n) return; stopProbe(); ui.ch = ui.chSnap = null; S.patch = clone(PRESETS[n]); ui.cable = null; sync('patch'); commit(); controls(); wires(); guide(); note(`Loaded ${n}. Undo returns to your last patch.`); };
 $('nudge').onclick = () => { const a = [...outs].filter(([d]) => !['outVol', 'ampLevel', 'oscTune'].includes(d[0])).sort(() => Math.random() - .5).slice(0, 3);
   for (const [d, r] of a) S.patch.p[d[0]] = toVal(d, Math.max(0, Math.min(1000, +r.value + (Math.random() - .5) * 500))); const i = Math.floor(Math.random() * 8); S.patch.p.notes[i] = Math.floor(Math.random() * 11);

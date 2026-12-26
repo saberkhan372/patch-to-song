@@ -71,7 +71,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .steps input{writing-mode:vertical-lr;direction:rtl;width:28px;height:100%;min-height:62px;contain:size;touch-action:none}
 .steps input::-webkit-slider-runnable-track{width:6px;height:100%}.steps input::-webkit-slider-thumb{margin:0 0 0 -8px}
 .steps button{min-height:34px;width:100%;padding:0;font-size:13px;background:none}.steps [aria-pressed=true]{background:var(--dark);color:var(--ink);border-radius:7px}
-body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 190px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;}
+body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 240px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;}
+#stage>.row{gap:6px}#stage>.row>button,#stage>.row .seg button,#preset{padding:0 10px}
 #keys button{background:var(--ink);color:var(--dark);min-height:44px;padding:0;line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none}#keys button.on{background:var(--time)}#keys small{display:block;font-size:13px;opacity:.7}
 #pads{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
 .pad{height:56px;min-height:44px;background:var(--sound);color:var(--dark);text-align:left;padding:5px 7px;display:flex;flex-direction:column;justify-content:space-between;font-weight:700;font-size:14px;line-height:1.05;touch-action:manipulation;overflow:hidden}
@@ -102,8 +103,9 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 190px;display:grid
 #edit input[type=text]{font:inherit;font-weight:700;color:inherit;background:var(--bg);border:0;border-radius:10px;height:44px;padding:0 10px;flex:1 1 70px;width:70px}
 .scroll{overflow-x:auto;padding:3px}
 .fill{flex:1 0 230px;max-height:350px;display:grid}#grid{display:grid;grid-auto-rows:minmax(24px,1fr);grid-template-columns:72px repeat(16,minmax(15px,1fr));gap:3px;min-width:370px}
-#grid span{font-size:14px;align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#grid button{min-height:0;padding:0;border-radius:5px;background:#4b3450}#grid button.b{background:#5f4565}#grid button[aria-pressed=true]{background:var(--sound)}#grid button.now{box-shadow:inset 0 -5px #fff}
+#grid .rname{min-height:0;padding:0 5px;border-radius:6px;background:none;font-size:14px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch}
+#grid .rname:hover{background:var(--panel)}#grid .rname.sel{background:var(--panel);color:var(--ink);font-weight:700;box-shadow:inset 3px 0 var(--sound)}
+#grid button[data-s]{min-height:0;padding:0;border-radius:5px;background:#4b3450}#grid button[data-s].b{background:#5f4565}#grid button[data-s][aria-pressed=true]{background:var(--sound)}#grid button[data-s].now{box-shadow:inset 0 -5px #fff}
 .tall{flex:1 0 356px;max-height:540px;display:grid}#lanes{display:flex;gap:5px}#lanes .names span:first-child{height:124px}#lanes .names{flex:0 0 78px;display:grid;grid-template-rows:124px repeat(8,minmax(24px,1fr));gap:3px;font-size:14px}
 #lanes .names span{align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blk{display:grid;grid-template-rows:124px repeat(8,minmax(24px,1fr));gap:3px;min-width:132px;border-radius:10px}
@@ -138,7 +140,7 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 190px;display:grid
  <div id="stage">
   <div class="row"><div class="seg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button></div><div class="seg" id="cue" role="group" aria-label="Play or queue pattern"></div>
    <div id="keys" role="group" aria-label="Play the patch by hand"></div><span id="len" class="dim"></span>
-   <select id="preset" aria-label="Load a patch"></select><button id="nudge" title="Make small random changes to this patch">Surprise me</button><button id="tryCh" title="Short predict-and-repair synth challenges">Challenges</button></div>
+   <select id="preset" aria-label="Load a patch"></select><button id="nudge" title="Make small random changes to this patch">Surprise</button><button id="tryCh" title="Short predict-and-repair synth challenges">Challenges</button></div>
   <section id="patch" aria-label="Patch">
    <div class="pan"><div id="mods"></div></div>
   </section>
