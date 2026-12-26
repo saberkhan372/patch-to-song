@@ -27,7 +27,10 @@ header h1{margin-right:6px}
 #guide{background:var(--time);color:var(--dark);padding:4px max(16px,1.5vw);display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap}
 #guide p{flex:1 1 300px;line-height:1.25}#guide .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#guide button{background:var(--dark);color:var(--ink);min-height:36px}
 #guide button.quiet{background:none;color:inherit;text-decoration:underline;padding:0 6px}
-body.ear .mod canvas{opacity:.18}
+body.ear .mod canvas,body.ear #wires .flow,body.ear .mdot{opacity:0;pointer-events:none}
+body.hidevals .mod input[type=range],body.hidevals .mod output,body.hidevals .waves,body.hidevals #wires{opacity:0;pointer-events:none}
+.sl{position:relative;display:block}
+.mdot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--mod);border:2px solid var(--dark);pointer-events:none;box-shadow:0 0 0 2px #fff8;z-index:2}
 #probeScope{width:96px;height:28px;background:var(--panel);border-radius:6px;flex:none;display:block}
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:0 24px;padding:0 max(16px,1.5vw)}
 main>div{overflow:auto;padding:8px 5px;display:flex;flex-direction:column;gap:9px}
@@ -76,6 +79,8 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
 .pad{height:58px;background:var(--sound);color:var(--dark);text-align:left;padding:7px 8px;display:flex;flex-direction:column;justify-content:space-between;font-weight:700;line-height:1.05;touch-action:manipulation;overflow:hidden}
 .pad.empty{background:var(--panel);color:var(--soft);font-weight:500}.pad.next{outline:3px dashed var(--time);outline-offset:-3px;color:var(--time)}.pad.sel{outline:3px solid #fff;outline-offset:2px}.pad.hit{background:#fff}
 .pad small{font-size:13px;font-weight:500}
+.pbot{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%}
+.pglyph{width:28px;height:12px;flex:none;display:block;overflow:visible}
 #edit{background:var(--panel);border-radius:14px;padding:10px;display:grid;gap:8px}
 #edit .row{gap:6px;flex-wrap:nowrap}#edit .row button{padding:0 8px;font-size:15px;white-space:nowrap}#edit .params{grid-template-columns:repeat(4,minmax(0,1fr))}
 #edit canvas{width:100%;height:56px;background:var(--bg);border-radius:8px;touch-action:none;cursor:ew-resize;display:block}
@@ -90,8 +95,8 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
 .blk{display:grid;grid-template-rows:124px repeat(8,minmax(24px,1fr));gap:3px;min-width:132px;border-radius:10px}
 .blk.now .top{background:var(--ink);color:var(--dark)}
 .blk .top{height:124px;background:var(--panel);border-radius:10px;padding:4px 6px;font-weight:700;overflow:hidden}
-.blk .top .row{flex-wrap:nowrap;gap:3px}.blk .top button,.blk .top select{background:none;padding:0 6px;min-width:36px;min-height:38px}.blk .top select option{color:#241626;background:#fff}.blk .top .row span{white-space:nowrap}.blk .top .bars{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}.blk .top .bname{font:inherit;font-weight:700;color:inherit;background:none;border:0;border-radius:6px;padding:0 4px;height:36px;flex:1 1 50px;min-width:0}.blk .top .bname:hover,.blk .top .bname:focus{background:#ffffff18}.blk.now .top .bname:hover,.blk.now .top .bname:focus{background:#24162618}
-.cell{min-height:0;padding:0;border-radius:5px;background:var(--sound)}.cell.off{background:none;box-shadow:inset 0 0 0 2px var(--line)}.cell:disabled{background:#2d1c30;opacity:1}
+.blk .top .row{flex-wrap:nowrap;gap:3px}.blk .top button,.blk .top select{background:none;padding:0 4px;min-width:30px;min-height:38px}.blk .top select option{color:#241626;background:#fff}.blk .top .row span{white-space:nowrap}.blk .top .bars{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}.blk .top .bname{font:inherit;font-weight:700;color:inherit;background:none;border:0;border-radius:6px;padding:0 4px;height:36px;flex:1 1 50px;min-width:0}.blk .top .bname:hover,.blk .top .bname:focus{background:#ffffff18}.blk.now .top .bname:hover,.blk.now .top .bname:focus{background:#24162618}
+.cell{min-height:0;padding:0;border-radius:5px;background:var(--sound);touch-action:none}.cell.off{background:none;box-shadow:inset 0 0 0 2px var(--line)}.cell:disabled{background:#2d1c30;opacity:1}
 .dim{color:var(--soft)}#rec.on,#take.on{background:#ff4d5e;color:#fff}
 #rule{background:var(--panel);border-radius:10px;padding:10px 14px}#rule b{color:var(--sound)}
 #back{background:none;padding-inline:10px}
@@ -111,7 +116,7 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
  <button id="play">Play loop</button>
  <button id="live" title="Hear the patch along with the pads">Patch on</button>
  <label class="tempo">Tempo <input type="range" id="bpm" min="60" max="160"><output id="bpmO"></output></label>
- <button id="undo">Undo</button><button id="redo">Redo</button><button id="take" aria-pressed="false" aria-label="Record live audio to WAV" title="Record everything you play live to a WAV file">Rec take</button>
+ <button id="undo">Undo</button><button id="redo">Redo</button><button id="take" aria-pressed="false" aria-label="Record live audio to WAV" title="Record everything you play live to a WAV file">Rec take</button><button id="earBtn" aria-pressed="false" title="Hide scopes and animations to focus by ear">Ear</button>
  <span class="grow"></span>
  <div class="cap" role="group" aria-label="Capture">
   <select id="capLen" aria-label="How much to capture"><option value="1">1 beat</option><option value="4" selected>1 bar</option><option value="8">2 bars</option></select>

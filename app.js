@@ -44,7 +44,7 @@ const PRESETS = {
 const smp = {}; let sid = 0, bid = 0;
 const newId = () => 's' + Date.now().toString(36) + (sid++);
 const mkPart = (name, pat, bars, mute = 0) => ({ id: 'b' + Date.now().toString(36) + (bid++), name, pat, bars, mute });
-const pad = (name, id, patch) => ({ name, sid: id, start: 0, end: 1, semi: 0, gain: .9, rev: false, patch: patch ? clone(patch) : null });
+const pad = (name, id, patch, changed = false) => ({ name, sid: id, start: 0, end: 1, semi: 0, gain: .9, rev: false, patch: patch ? clone(patch) : null, changed: !!changed });
 const bits = s => [...s].reduce((a, c, i) => a | (c === 'x' ? 1 << i : 0), 0);
 function fresh() {
   const pads = Array(8).fill(null);
@@ -98,7 +98,7 @@ function loadDemo() {
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', playing: false, pat: 0, pad: 0, live: true, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null };
+const ui = { mode: 'loop', view: 'patch', playing: false, pat: 0, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
@@ -226,7 +226,7 @@ function landed(m) {
   const i = ui.goal; if (i < 0 || S.pads[i]) return;
   const id = newId(); smp[id] = { d: m.d, sr: m.sr };
   const names = S.pads.map(p => p && p.name); let k = 1; while (names.includes('Sound ' + k)) k++;
-  S.pads[i] = pad(m.id === 'all' ? 'Mix ' + k : 'Sound ' + k, id, m.id === 'all' ? null : JSON.parse(m.patch)); // the patch that made this sound, even if it has changed since
+  S.pads[i] = pad(m.id === 'all' ? 'Mix ' + k : 'Sound ' + k, id, m.id === 'all' ? null : JSON.parse(m.patch), m.changed); // the patch that made this sound, even if it has changed since
   ui.pad = i; sync('all'); did('capture'); commit(); pads(); edit(); pattern(); song(); checkChallenge('capture');
   note(`Captured ${(m.d.length / m.sr).toFixed(1)} seconds to pad ${i + 1}.` + (m.short ? ' That was all there was so far; let a full bar play for a clean loop.' : ' Turn the patch off to hear it on its own.')
     + (m.changed && m.id !== 'all' ? ' You changed the patch during this clip, so the pad keeps the settings from its start.' : ''));
@@ -274,7 +274,8 @@ $('earlier').onclose = () => { hush(); past30 = null; speaker.gain.setTargetAtTi
 addEventListener('resize', () => { if ($('earlier').open && past30) drawEarlier(); });
 
 /* ---------- drawing the patch ---------- */
-const jacks = {}, scopes = [], outs = [];
+const jacks = {}, scopes = [], outs = [], mdots = {};
+const MOD_MAP = { filtCut: 'filter.mod', oscTune: 'osc.mod', ampLevel: 'amp.mod', lfoRate: 'lfo.rate' };
 const toPos = ([, , lo, hi, log], v) => log ? Math.log(v / lo) / Math.log(hi / lo) * 1000 : (v - lo) / (hi - lo) * 1000;
 const toVal = ([, , lo, hi, log], x) => log ? lo * Math.pow(hi / lo, x / 1000) : lo + (hi - lo) * x / 1000;
 function buildMods() {
@@ -291,7 +292,10 @@ function buildMods() {
     if (m.params) { const w = el('div', { className: 'params' });
       for (const d of m.params) { const o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, id: 'p-' + d[0] });
         r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
-        r.onchange = () => { if (!ui.ch) commit(); }; w.append(el('label', { className: 'p' }, el('span', {}, d[1], o), r)); outs.push([d, r, o]); }
+        r.onchange = () => { if (!ui.ch) commit(); };
+        const wrap = el('span', { className: 'sl' }, r);
+        if (MOD_MAP[d[0]]) { const dot = el('i', { className: 'mdot', hidden: true }); wrap.append(dot); mdots[d[0]] = [dot, d, MOD_MAP[d[0]]]; }
+        w.append(el('label', { className: 'p' }, el('span', {}, d[1], o), wrap)); outs.push([d, r, o]); }
       box.append(w); }
         const js = el('div', { className: 'jacks' });
     for (const dir of ['ins', 'outs']) for (const k in m[dir] || {}) { const id = m.id + '.' + k, b = el('button', { className: 'jack' }, el('i'), m[dir][k]); b.dataset.d = dir.slice(0, -1); b.dataset.j = id; b.setAttribute('aria-label', `${portName(id)}, ${dir === 'ins' ? 'input' : 'output'}`); jacks[id] = b; js.append(b); }
@@ -371,9 +375,28 @@ function dragJacks() {
 
 /* ---------- pads, editor, pattern, song ---------- */
 async function hit(i) { ui.pad = i; pads(); edit(); if (!S.pads[i]) return; await audio(); send({ t: 'pad', i }); }
+const GPOS = { seq: [4, 2], env: [14, 2], lfo: [24, 2], osc: [4, 10], filter: [12, 10], amp: [20, 10], out: [26, 10] };
+function padGlyph(p) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 28 12'); s.setAttribute('class', 'pglyph'); s.setAttribute('aria-hidden', 'true');
+  if (!p) return s;
+  if (!p.patch) {
+    s.innerHTML = '<rect x="4" y="4" width="3" height="6" rx="1" fill="currentColor" opacity=".7"/><rect x="10" y="2" width="3" height="8" rx="1" fill="currentColor"/><rect x="16" y="5" width="3" height="5" rx="1" fill="currentColor" opacity=".7"/><rect x="22" y="3" width="3" height="7" rx="1" fill="currentColor"/>';
+    return s;
+  }
+  const lines = (p.patch.cables || []).slice(0, 8).map(c => {
+    const [a, b] = c.split('>').map(x => x.split('.')[0]), pa = GPOS[a], pb = GPOS[b];
+    if (!pa || !pb) return '';
+    const m = modOf(c.split('>')[0]), stroke = m && m.role === 'modu' ? '#241626' : '#241626';
+    const op = m && m.role === 'modu' ? 1 : .55, dash = m && m.role === 'modu' ? ' stroke-dasharray="2 1.5"' : '';
+    return `<line x1="${pa[0]}" y1="${pa[1]}" x2="${pb[0]}" y2="${pb[1]}" stroke="${stroke}" stroke-width="1.4" stroke-linecap="round" opacity="${op}"${dash}/>`;
+  }).join('');
+  const dots = Object.values(GPOS).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.3" fill="#241626" opacity=".45"/>`).join('');
+  s.innerHTML = lines + dots;
+  return s;
+}
 function pads() {
   const t = target(); $('capture').textContent = t < 0 ? 'Pads are full' : `Capture to pad ${t + 1}`;
-  $('pads').replaceChildren(...S.pads.map((p, i) => { const b = el('button', { className: 'pad' + (p ? '' : ' empty') + (i === t ? ' next' : '') + (i === ui.pad ? ' sel' : ''), id: 'pad' + i }, el('span', { textContent: p ? p.name : i === t ? 'Next' : 'Empty' }), el('small', { textContent: i + 1 }));
+  $('pads').replaceChildren(...S.pads.map((p, i) => { const b = el('button', { className: 'pad' + (p ? '' : ' empty') + (i === t ? ' next' : '') + (i === ui.pad ? ' sel' : ''), id: 'pad' + i }, el('span', { textContent: p ? p.name : i === t ? 'Next' : 'Empty' }), el('div', { className: 'pbot' }, el('small', { textContent: i + 1 }), padGlyph(p)));
     b.onpointerdown = e => { e.preventDefault(); hit(i); }; b.onclick = e => { if (e.detail === 0) { hit(i); $('pad' + i).focus(); } }; return b; }));
 }
 let wave;
@@ -393,7 +416,10 @@ function edit() {
   const chop = btn('Chop', () => { const free = S.pads.map((q, i) => q ? -1 : i).filter(i => i >= 0); const a = p.start, w = (p.end - a) / 4;
     if (free.length < 3) return note('Chopping needs three empty pads.'); const base = p.name.slice(0, 13);
     [ui.pad, ...free.slice(0, 3)].forEach((i, k) => { S.pads[i] = { ...clone(p), name: `${base} ${'abcd'[k]}`, start: a + w * k, end: a + w * (k + 1) }; }); sync('all'); commit(); pads(); edit(); pattern(); song(); });
-  chop.title = 'Split into four pads'; const src = btn('Open its patch', () => { S.patch = clone(p.patch); sync('patch'); commit(); controls(); wires(); view('patch'); note(`This is how "${p.name}" was made. Change it and capture a new version.`); }); src.disabled = !p.patch;
+  chop.title = 'Split into four pads';
+  const srcLabel = !p.patch ? 'Full mix' : p.changed ? 'Open start patch' : 'Open its patch';
+  const src = btn(srcLabel, () => { S.patch = clone(p.patch); sync('patch'); commit(); controls(); wires(); view('patch'); note(p.changed ? `Loaded the patch from the start of "${p.name}". Live knob sweeps stay in the audio clip.` : `This is how "${p.name}" was made. Change it and capture a new version.`); });
+  src.disabled = !p.patch; if (!p.patch) src.title = 'Captured everything playing — no single patch rebuilds a full mix';
   const clr = btn('Clear', () => { S.pads[ui.pad] = null; sync('all'); commit(); pads(); edit(); pattern(); song(); });
   box.replaceChildren(el('div', { className: 'row' }, name, src, rev, chop, clr), wave, el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct)));
   drawWave();
@@ -416,21 +442,49 @@ function pattern() {
   $('grid').replaceChildren(...k);
 }
 const bars = () => S.song.reduce((a, b) => a + b.bars, 0);
+let paint = null;
+function setMuteCell(c, i, r, val) {
+  const b = S.song[i]; if (!b) return;
+  const cur = !!(b.mute >> r & 1);
+  if (cur === val) return;
+  b.mute ^= 1 << r;
+  c.classList.toggle('off', val);
+  c.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)} in ${b.name}, ${val ? 'silent' : 'playing'}`);
+  if (paint) paint.changed = true;
+  sync('all');
+}
+addEventListener('pointermove', e => {
+  if (!paint) return;
+  const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cell');
+  if (c && !c.disabled && c.dataset.bi != null) setMuteCell(c, +c.dataset.bi, +c.dataset.r, paint.mute);
+});
+addEventListener('pointerup', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) { if (p.mute) did('mute'); commit(); } });
+addEventListener('pointercancel', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) commit(); });
 function song() {
   const b = bars(), t = Math.round(b * 240 / S.bpm); $('len').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} / 1:00 · ${b === 1 ? '1 bar' : b + ' bars'}${t >= 60 ? ' ✓' : ''}`;
   const mine = S.pads.some(p => p && !p.sid.startsWith('start'));
-  $('rule').replaceChildren('The song plays only your pads. ', mine ? 'Capture anything else you want to keep from the patch.' : el('b', { textContent: 'Your patch is not on a pad yet, so capture it first or it will be missing here.' }));
+  $('rule').replaceChildren('The song plays only your pads. ', mine ? 'Tap or drag across blocks to mute. ' : el('b', { textContent: 'Your patch is not on a pad yet, so capture it first or it will be missing here.' }));
   const names = el('div', { className: 'names' }, el('span'), ...S.pads.map((p, i) => el('span', { textContent: p ? p.name : 'Pad ' + (i + 1), className: p ? '' : 'dim' })));
   $('lanes').replaceChildren(names, ...S.song.map((b, i) => {
     const ch = f => () => { f(); sync('all'); commit(); song(); };
     const sel = el('select', {}, ...'ABCD'.split('').map((n, v) => el('option', { textContent: 'Pattern ' + n, value: v }))); sel.value = b.pat; sel.setAttribute('aria-label', b.name + ' pattern'); sel.onchange = ch(() => { b.pat = +sel.value; });
     const nm = el('input', { type: 'text', className: 'bname', value: b.name, maxLength: 16 }); nm.setAttribute('aria-label', 'Part name');
     nm.onchange = () => { b.name = nm.value.trim() || 'Part ' + (i + 1); commit(); song(); };
+    const dup = btn('⧉', ch(() => { if (S.song.length >= 32) return; S.song.splice(i + 1, 0, { ...clone(b), id: 'b' + Date.now().toString(36) + (bid++), name: (b.name + ' 2').slice(0, 16) }); }));
+    dup.setAttribute('aria-label', 'Duplicate ' + b.name); dup.title = 'Duplicate part'; dup.disabled = S.song.length >= 32;
     const less = btn('−', ch(() => { b.bars = Math.max(1, b.bars - 1); })), more = btn('+', ch(() => { b.bars = Math.min(16, b.bars + 1); })), x = btn('×', ch(() => { S.song.splice(i, 1); }));
     less.setAttribute('aria-label', 'Shorter'); more.setAttribute('aria-label', 'Longer'); x.setAttribute('aria-label', 'Remove ' + b.name); x.disabled = S.song.length < 2; less.disabled = b.bars < 2;
-    const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, x), sel, el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
+    const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, dup, x), sel, el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
     box.style.flex = `0 0 ${Math.max(132, b.bars * 36)}px`;
-    for (let r = 0; r < 8; r++) { const has = S.pats[b.pat][r] && S.pads[r], off = b.mute >> r & 1, c = btn('', ch(() => { b.mute ^= 1 << r; if (b.mute >> r & 1) did('mute'); })); c.className = 'cell' + (off ? ' off' : ''); c.disabled = !has; c.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)} in ${b.name}, ${off ? 'silent' : 'playing'}`); box.append(c); }
+    for (let r = 0; r < 8; r++) {
+      const has = S.pats[b.pat][r] && S.pads[r], off = b.mute >> r & 1;
+      const c = el('button', { className: 'cell' + (off ? ' off' : ''), disabled: !has });
+      c.dataset.bi = i; c.dataset.r = r;
+      c.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)} in ${b.name}, ${off ? 'silent' : 'playing'}`);
+      c.onpointerdown = e => { if (c.disabled || e.button > 0) return; e.preventDefault(); paint = { mute: !(S.song[i].mute >> r & 1), changed: false }; setMuteCell(c, i, r, paint.mute); };
+      c.onclick = e => { if (e.detail === 0 && !c.disabled) { const val = !(S.song[i].mute >> r & 1); setMuteCell(c, i, r, val); if (val) did('mute'); commit(); } };
+      box.append(c);
+    }
     return box; }));
 }
 
@@ -445,7 +499,7 @@ const STEPS = [
  ['song', 'Hear the whole thing.', 'Open Song and play it to the end. Then add parts until it passes one minute.', 'play', 'song'],
 ];
 const CHALLENGES = [
- { title: 'Challenge 1/3 · Filter Sweep', preset: 'Rubber bass', captureStep: true,
+ { title: 'Challenge 1/5 · Filter Sweep', preset: 'Rubber bass', captureStep: true,
    predict: 'If we plug LFO Out into Filter Sweep, what changes?',
    choices: [['Notes change pitch', false], ['Tone gets brighter & darker', true]],
    apply() { if (!S.patch.cables.includes('lfo.out>filter.mod')) S.patch.cables.push('lfo.out>filter.mod'); },
@@ -455,7 +509,7 @@ const CHALLENGES = [
    repairPrompt: 'Repair: unplug LFO Out from Filter Sweep to make the bass steady again.',
    fixed: () => !S.patch.cables.includes('lfo.out>filter.mod') && S.patch.cables.includes('osc.out>filter.in') && S.patch.cables.includes('filter.out>amp.in') && S.patch.cables.includes('amp.out>out.in'),
    doneSay: 'Clean! Capture this steady bar too to alternate both versions in your song.' },
- { title: 'Challenge 2/3 · Broken Wire', preset: 'Glass bell', showWorkingFirst: true,
+ { title: 'Challenge 2/5 · Broken Wire', preset: 'Glass bell', showWorkingFirst: true,
    workingPrompt: 'Hear Glass bell working first. Next, predict what happens if we unplug Filter Out from Amp In.',
    predict: 'If we unplug Filter Out from Amp In, what will you hear?',
    choices: [['Total silence', true], ['Raw unfiltered sound', false]],
@@ -465,7 +519,7 @@ const CHALLENGES = [
    repairPrompt: 'Repair: reconnect Filter Out to Amp In to bring Glass bell back.',
    fixed: () => S.patch.cables.includes('filter.out>amp.in') && S.patch.cables.includes('amp.out>out.in'),
    doneSay: 'Fixed! You traced a silent signal path and restored it.' },
- { title: 'Challenge 3/3 · Pluck vs. Sing', preset: 'Rubber bass',
+ { title: 'Challenge 3/5 · Pluck vs. Sing', preset: 'Rubber bass',
    predict: 'If we pull Envelope Decay and Sustain all the way down, how will the notes feel?',
    choices: [['Short, sharp plucks', true], ['Long, smooth notes', false]],
    apply() { S.patch.p.envD = .04; S.patch.p.envS = 0; },
@@ -474,20 +528,93 @@ const CHALLENGES = [
    repairPrompt: 'Repair: raise Envelope Sustain past 50% so each note holds and sings.',
    fixed: () => S.patch.p.envS >= .5 && S.patch.cables.includes('osc.out>filter.in') && S.patch.cables.includes('filter.out>amp.in') && S.patch.cables.includes('amp.out>out.in'),
    doneSay: 'Nice — Sustain controls whether a synth voice plucks or holds.' },
+ { title: 'Challenge 4/5 · Same Rhythm, Different Wire', kind: 'wire',
+   base: () => mk({ notes: [0, 0, 3, 0, 5, 3, 1, 2], on: 255, oscWave: 2, filtCut: 950, filtRes: .45, filtMod: .45, lfoRate: 2.5, lfoShape: 0, envA: .005, envD: .4, envS: .75, envR: .25, ampLevel: .8 }, ['lfo.out>filter.mod']),
+   ampPatch: () => mk({ notes: [0, 0, 3, 0, 5, 3, 1, 2], on: 255, oscWave: 2, filtCut: 1600, filtRes: .2, filtMod: 0, lfoRate: 2.5, lfoShape: 0, envA: .005, envD: .4, envS: .75, envR: .25, ampLevel: .9 }, ['lfo.out>amp.mod']),
+   fixed: () => S.patch.cables.includes('lfo.out>amp.mod') && !S.patch.cables.includes('lfo.out>filter.mod') && S.patch.cables.includes('amp.out>out.in'),
+   doneSay: 'Hear the difference? Same LFO rhythm — Filter sweeps brightness; Amp pumps volume.' },
+ { title: 'Challenge 5/5 · What Moved?', kind: 'moved',
+   base: () => mk({ notes: [0, 0, 3, 0, 5, 3, 1, 2], on: 0b11111011, oscWave: 2, filtCut: 1600, filtRes: .25, filtMod: .4, lfoRate: 4.5, lfoShape: 0, envA: .004, envD: .35, envS: .4, envR: .25 }),
+   trials: [
+     { id: 'Filter', say: 'Filter Cutoff dropped from 1600 Hz to 320 Hz.', apply: p => { p.p.filtCut = 320; p.p.filtRes = .6; } },
+     { id: 'Oscillator', say: 'Oscillator wave switched from bright Saw to smooth Sine.', apply: p => { p.p.oscWave = 0; } },
+     { id: 'LFO', say: 'LFO Out was patched into Filter Sweep (4.5 Hz wobble).', apply: p => { if (!p.cables.includes('lfo.out>filter.mod')) p.cables.push('lfo.out>filter.mod'); } },
+     { id: 'Nothing', say: 'Nothing changed! Good catch — trust your ears, not the bar flip.', apply: () => {} },
+   ] },
 ];
-function loadChallenge(i) {
-  const ch = CHALLENGES[i];
+const CLAMP = { oscWave: [0, 4, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 3, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], ampLevel: [0, 1], outVol: [0, 1] };
+function sanitizePatch(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.p || !Array.isArray(raw.cables)) return null;
+  const base = mk({});
+  const p = { ...base.p };
+  if (Array.isArray(raw.p.notes) && raw.p.notes.length === 8) p.notes = raw.p.notes.map(x => Math.max(0, Math.min(10, Math.round(+x || 0))));
+  if (typeof raw.p.on === 'number') p.on = (raw.p.on | 0) & 255;
+  for (const [k, [lo, hi, int]] of Object.entries(CLAMP)) {
+    const v = +raw.p[k]; if (Number.isFinite(v)) p[k] = Math.max(lo, Math.min(hi, int ? Math.round(v) : v));
+  }
+  const cables = [...new Set(raw.cables.filter(c => typeof c === 'string' && c.includes('>')).map(c => c.split('>')).filter(([o, i]) => OUTS.includes(o) && INS.includes(i)).map(([o, i]) => o + '>' + i))].slice(0, 18);
+  return { p, cables };
+}
+function encodePuzzle(obj) {
+  const s = JSON.stringify(obj); if (s.length > 1800) return null;
+  return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodePuzzle(hash) {
+  try {
+    if (!hash.startsWith('#puzzle=') || hash.length > 2600) return null;
+    let raw = hash.slice(8).replace(/-/g, '+').replace(/_/g, '/');
+    raw += '='.repeat((4 - raw.length % 4) % 4);
+    const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    if (!obj || obj.v !== 1) return null;
+    const ok = sanitizePatch(obj.ok), bad = sanitizePatch(obj.bad);
+    return ok && bad ? { ok, bad } : null;
+  } catch (e) { return null; }
+}
+function startMakePuzzle() {
+  if (!ui.ch) ui.chSnap = { patch: clone(S.patch), live: ui.live };
+  stopProbe(); view('patch'); ui.live = true; sync('all'); transport();
+  ui.ch = { kind: 'makePuzzle', ok: clone(S.patch) };
+  guide();
+}
+function openFriendPuzzle(pz) {
   if (!ui.ch) ui.chSnap = { patch: clone(S.patch), live: ui.live };
   stopProbe(); view('patch');
-  S.patch = clone(PRESETS[ch.preset]); ui.cable = null; ui.live = true;
+  S.patch = clone(pz.bad); ui.cable = null; ui.live = true;
   sync('patch'); sync('all'); controls(); wires(); transport();
-  ui.ch = { i, step: ch.showWorkingFirst ? 'working' : 'predict', right: null };
+  ui.ch = { kind: 'friendPuzzle', ok: pz.ok, bad: pz.bad, hearing: 'mine', savedMine: clone(pz.bad) };
+  if (!ui.playing || ui.mode !== 'loop') play('loop');
+  guide();
+}
+function applyEar() {
+  const blind = !!(ui.ch && (ui.ch.step === 'predict' || ui.ch.blind));
+  const hide = !!(ui.ch && ui.ch.hidevals);
+  document.body.classList.toggle('ear', ui.ear || blind);
+  document.body.classList.toggle('hidevals', hide);
+  $('earBtn').setAttribute('aria-pressed', ui.ear);
+}
+function loadChallenge(i, trialIdx) {
+  const ch = CHALLENGES[i];
+  if (!ui.ch) ui.chSnap = { patch: clone(S.patch), live: ui.live };
+  stopProbe(); view('patch'); ui.cable = null; ui.live = true;
+  if (ch.kind === 'wire') {
+    S.patch = ch.base();
+    ui.ch = { i, kind: 'wire', step: 'guess', blind: true, hidevals: true, right: null };
+  } else if (ch.kind === 'moved') {
+    const ti = trialIdx != null ? trialIdx % ch.trials.length : Math.floor(Math.random() * ch.trials.length);
+    S.patch = ch.base();
+    ui.ch = { i, kind: 'moved', step: 'listen', trial: ti, blind: false, hidevals: false, right: null };
+  } else {
+    S.patch = clone(PRESETS[ch.preset]);
+    ui.ch = { i, step: ch.showWorkingFirst ? 'working' : 'predict', right: null };
+  }
+  sync('patch'); sync('all'); controls(); wires(); transport();
   if (!ui.playing || ui.mode !== 'loop') play('loop');
   guide();
 }
 function exitChallenge(restore) {
   const snap = ui.chSnap;
   ui.ch = null; ui.chSnap = null;
+  if (location.hash.startsWith('#puzzle=')) history.replaceState(null, '', location.pathname + location.search);
   if (restore && snap) {
     stopProbe(); S.patch = clone(snap.patch); ui.live = snap.live; ui.cable = null;
     sync('patch'); sync('all'); controls(); wires(); transport(); note('Restored your earlier patch. Any pads you captured were kept.');
@@ -495,10 +622,10 @@ function exitChallenge(restore) {
   guide();
 }
 function checkChallenge(ev) {
-  if (!ui.ch) return;
+  if (!ui.ch || ui.ch.kind === 'makePuzzle' || ui.ch.kind === 'friendPuzzle') return;
   const ch = CHALLENGES[ui.ch.i];
   if (ui.ch.step === 'capture' && ev === 'capture') { ui.ch.step = 'repair'; guide(); return; }
-  if (ui.ch.step === 'repair' && ch.fixed()) { ui.ch.step = 'done'; guide(); }
+  if (ui.ch.step === 'repair' && ch.fixed && ch.fixed()) { ui.ch.step = 'done'; guide(); }
 }
 function spotlight() {
   if (!ui.g) return;
@@ -508,10 +635,69 @@ function spotlight() {
 }
 function guide() {
   const acts = $('gActs');
-  document.body.classList.toggle('ear', !!(ui.ch && ui.ch.step === 'predict'));
+  applyEar();
   if (ui.ch) {
-    const ch = CHALLENGES[ui.ch.i], close = el('button', { className: 'quiet', textContent: 'Exit', onclick: () => exitChallenge(true) });
+    const close = el('button', { className: 'quiet', textContent: 'Exit', onclick: () => exitChallenge(true) });
     $('guide').hidden = false; $('guide').style.display = '';
+    if (ui.ch.kind === 'makePuzzle') {
+      $('gText').replaceChildren(el('b', { textContent: 'Break it for a friend: ' }), 'Unplug 1 cable or wreck 1–2 knobs, then copy the link. Your friend hears the working target first.');
+      acts.replaceChildren(btn('Copy puzzle link', async () => {
+        const code = encodePuzzle({ v: 1, ok: ui.ch.ok, bad: S.patch });
+        if (!code) { note('Patch too large for a URL puzzle.'); return; }
+        const url = location.origin + location.pathname + '#puzzle=' + code;
+        let msg = 'Puzzle link placed in the address bar — copy it to share.';
+        try { await navigator.clipboard.writeText(url); msg = 'Puzzle link copied! Send it to a friend to solve by ear.'; }
+        catch (e) { location.hash = 'puzzle=' + code; }
+        exitChallenge(true);
+        note(msg);
+      }), close);
+      return;
+    }
+    if (ui.ch.kind === 'friendPuzzle') {
+      const f = ui.ch;
+      const toggleTarget = () => {
+        if (f.hearing === 'mine') { f.savedMine = clone(S.patch); f.hearing = 'target'; S.patch = clone(f.ok); f.blind = f.hidevals = true; }
+        else { f.hearing = 'mine'; S.patch = clone(f.savedMine); f.blind = f.hidevals = false; }
+        sync('patch'); controls(); wires(); guide();
+      };
+      $('gText').replaceChildren(el('b', { textContent: 'Friend puzzle: ' }), f.hearing === 'target' ? 'Listening to the working target (controls hidden). Flip back to repair.' : 'Match the target by ear! Flip to Hear target anytime, then keep or exit.');
+      acts.replaceChildren(btn(f.hearing === 'target' ? 'Back to my fix' : 'Hear target', toggleTarget), btn('Keep my fix', () => { if (f.hearing === 'target') S.patch = clone(f.savedMine); sync('patch'); controls(); wires(); exitChallenge(false); }), close);
+      return;
+    }
+    const ch = CHALLENGES[ui.ch.i];
+    const shareBtn = el('button', { className: 'quiet', textContent: 'Share puzzle', onclick: () => { exitChallenge(true); startMakePuzzle(); } });
+    if (ch.kind === 'wire') {
+      if (ui.ch.step === 'guess') {
+        $('gText').replaceChildren(el('b', { textContent: ch.title + ' (Listen): ' }), 'The LFO is pulsing at 2.5 Hz. Is it pulsing Volume or Brightness?');
+        acts.replaceChildren(...[['Volume (Amp)', false], ['Brightness (Filter)', true]].map(([lbl, ok]) => btn(lbl, () => {
+          ui.ch.right = ok; ui.ch.step = 'repair'; ui.ch.blind = false; ui.ch.hidevals = false; guide();
+        })), close);
+      } else if (ui.ch.step === 'repair') {
+        $('gText').replaceChildren(el('b', { textContent: ui.ch.right ? 'Right — LFO is plugged into Filter Sweep. ' : 'Listen — LFO is sweeping Filter brightness, not volume. ' }), 'Now move LFO Out from Filter Sweep to Amp Level to hear volume pulsing.');
+        acts.replaceChildren(btn('Preview Amp pulse', () => { S.patch = ch.ampPatch(); sync('patch'); controls(); wires(); checkChallenge(); }), close);
+      } else {
+        const next = btn('Next challenge', () => loadChallenge(ui.ch.i + 1));
+        $('gText').replaceChildren(el('b', { textContent: ch.title + ' solved! ' }), ch.doneSay);
+        acts.replaceChildren(next, btn('Keep this patch', () => exitChallenge(false)), el('button', { className: 'quiet', textContent: 'Return to my patch', onclick: () => exitChallenge(true) }));
+      }
+      return;
+    }
+    if (ch.kind === 'moved') {
+      const tr = ch.trials[ui.ch.trial];
+      if (ui.ch.step === 'listen') {
+        $('gText').replaceChildren(el('b', { textContent: ch.title + ': ' }), 'Hear the starting loop first, then press Apply change and listen closely.');
+        acts.replaceChildren(btn('Apply change', () => { tr.apply(S.patch); sync('patch'); controls(); wires(); ui.ch.step = 'guess'; ui.ch.blind = true; ui.ch.hidevals = true; guide(); }), close);
+      } else if (ui.ch.step === 'guess') {
+        $('gText').replaceChildren(el('b', { textContent: ch.title + ' (Ear test): ' }), 'Which module moved — or did nothing change?');
+        acts.replaceChildren(...['Oscillator', 'Filter', 'LFO', 'Nothing'].map(name => btn(name === 'Nothing' ? 'Nothing changed' : name, () => {
+          ui.ch.right = name === tr.id; ui.ch.step = 'done'; ui.ch.blind = false; ui.ch.hidevals = false; guide();
+        })), close);
+      } else {
+        $('gText').replaceChildren(el('b', { textContent: (ui.ch.right ? 'Spot on! ' : `It was ${tr.id === 'Nothing' ? 'Nothing changed' : tr.id}. `) }), tr.say);
+        acts.replaceChildren(btn('Another round', () => loadChallenge(ui.ch.i, ui.ch.trial + 1)), shareBtn, btn('Keep this patch', () => exitChallenge(false)), el('button', { className: 'quiet', textContent: 'Return to my patch', onclick: () => exitChallenge(true) }));
+      }
+      return;
+    }
     if (ui.ch.step === 'working') {
       $('gText').replaceChildren(el('b', { textContent: ch.title + ': ' }), ch.workingPrompt);
       acts.replaceChildren(btn('Ready to predict', () => { ui.ch.step = 'predict'; guide(); }), close);
@@ -527,7 +713,7 @@ function guide() {
     } else {
       const next = ui.ch.i + 1 < CHALLENGES.length ? btn('Next challenge', () => loadChallenge(ui.ch.i + 1)) : null;
       $('gText').replaceChildren(el('b', { textContent: ch.title + ' solved! ' }), ch.doneSay);
-      acts.replaceChildren(...(next ? [next] : []), btn('Keep this patch', () => exitChallenge(false)), el('button', { className: 'quiet', textContent: 'Return to my patch', onclick: () => exitChallenge(true) }));
+      acts.replaceChildren(...(next ? [next] : []), shareBtn, btn('Keep this patch', () => exitChallenge(false)), el('button', { className: 'quiet', textContent: 'Return to my patch', onclick: () => exitChallenge(true) }));
     }
     return;
   }
@@ -568,6 +754,18 @@ function frame() {
     const hs = n.hits.join(); if (hs !== lastHits) { lastHits = hs; for (let i = 0; i < 8; i++) $('pad' + i).classList.toggle('hit', n.hits.includes(i)); }
     for (let i = 0; i < 4; i++) $('tab' + i).style.outline = $('go' + i).style.outline = $('cue' + i).style.outline = n.queued === i ? '3px dashed #fff' : '';
     for (const f of flows) { let v = f[1] < 4 ? Math.abs(n.v[f[1]]) : 0; if (f[1] >= 4) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); } f[3] = Math.min(1, v); f[0].style.opacity = f[3]; }
+    const p = S.patch.p, cs = S.patch.cables;
+    for (const [key, [dot, d, jack]] of Object.entries(mdots)) {
+      let sum = 0, has = false;
+      for (const c of cs) if (c.endsWith('>' + jack)) { const oi = OUTS.indexOf(c.split('>')[0]); if (oi >= 0) { sum += n.v[oi]; has = true; } }
+      if (!has || (!n.playing && n.quiet)) { dot.hidden = true; continue; }
+      let v = p[key];
+      if (key === 'filtCut') v = Math.max(40, Math.min(14000, p.filtCut * Math.pow(2, Math.max(-9, Math.min(9, sum * p.filtMod * 5)))));
+      else if (key === 'oscTune') v = Math.max(-24, Math.min(24, p.oscTune + sum * p.oscMod * 48));
+      else if (key === 'lfoRate') v = Math.max(.05, Math.min(30, p.lfoRate * Math.pow(2, Math.max(-4, Math.min(4, sum * 2)))));
+      else if (key === 'ampLevel') v = Math.max(0, Math.min(1, p.ampLevel * Math.max(0, Math.min(1.5, sum))));
+      dot.hidden = false; dot.style.left = Math.max(3, Math.min(97, toPos(d, v) / 10)) + '%';
+    }
     const ps = $('probeScope');
     if (ps && ps.clientWidth) {
       const i = +ps.dataset.out, [g, w, h] = fit(ps), d = n.scopes[i], ctl = i < 4;
@@ -591,7 +789,8 @@ $('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if 
 $('nudge').onclick = () => { const a = [...outs].filter(([d]) => !['outVol', 'ampLevel', 'oscTune'].includes(d[0])).sort(() => Math.random() - .5).slice(0, 3);
   for (const [d, r] of a) S.patch.p[d[0]] = toVal(d, Math.max(0, Math.min(1000, +r.value + (Math.random() - .5) * 500))); const i = Math.floor(Math.random() * 8); S.patch.p.notes[i] = Math.floor(Math.random() * 11);
   sync('patch'); commit(); controls(); note(`Changed ${a.map(x => x[0][1]).join(', ')} and note ${i + 1}.`); };
-$('tryCh').onclick = () => loadChallenge(ui.ch ? (ui.ch.i + 1) % CHALLENGES.length : 0);
+$('tryCh').onclick = () => loadChallenge(ui.ch && ui.ch.i != null ? (ui.ch.i + 1) % CHALLENGES.length : 0);
+$('earBtn').onclick = () => { ui.ear = !ui.ear; applyEar(); note(ui.ear ? 'Ear view on — scopes and signal motion hidden so you can listen first.' : 'Ear view off.'); };
 $('play').onclick = () => ui.playing ? stop() : play(ui.view === 'song' ? 'song' : 'loop');
 $('tPatch').onclick = () => view('patch'); $('tPads').onclick = () => view('pads'); $('tSong').onclick = () => view('song');
 $('live').onclick = () => { ui.live = !ui.live; sync('all'); transport(); };
@@ -698,5 +897,12 @@ else offerWav(browserSave);
 window.app = { get S() { return S; }, ui, smp, renderSong };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); }); ro.observe($('mods'));
 document.fonts?.ready.then(() => wires());
-all(); requestAnimationFrame(frame); load().then(() => { ui.ready = true; if (new URLSearchParams(location.search).get('demo') === 'ratchet-teeth') loadDemo(); else all(); });
+all(); requestAnimationFrame(frame); load().then(() => {
+  ui.ready = true;
+  const pz = decodePuzzle(location.hash);
+  if (pz) { all(); openFriendPuzzle(pz); }
+  else if (new URLSearchParams(location.search).get('demo') === 'ratchet-teeth') loadDemo();
+  else all();
+});
+addEventListener('hashchange', () => { const pz = decodePuzzle(location.hash); if (pz) openFriendPuzzle(pz); });
 }
