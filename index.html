@@ -16,12 +16,10 @@ select{padding-right:8px}button:hover{filter:brightness(1.12)}
 button:disabled{opacity:.4;cursor:default;filter:none}
 [aria-pressed=true]{background:var(--ink);color:var(--dark)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1}
-html,body{height:100%}
+html,body{height:100%;height:100dvh}
 body{display:flex;flex-direction:column;overflow:hidden}
-header{background:var(--bg);padding:8px max(16px,1.5vw);border-bottom:1px solid var(--line)}
+header{background:var(--bg);padding:6px max(16px,1.5vw);border-bottom:1px solid var(--line);flex:none}
 header h1{margin-right:6px}
-.cap{display:flex;background:var(--panel);border-radius:10px}.cap select{background:none;padding-left:12px;margin-right:4px}
-#capture{background:var(--ink);color:var(--dark);font-weight:700;padding-inline:18px;white-space:nowrap}
 .seg{display:flex;background:var(--panel);border-radius:10px}.seg button{background:none}.seg [aria-pressed=true]{background:var(--ink)}
 .tempo{display:flex;gap:8px;align-items:center}.tempo input{width:90px}.tempo output{min-width:26px}
 #guide{background:var(--time);color:var(--dark);padding:4px max(16px,1.5vw);display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap}
@@ -73,11 +71,27 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .steps input{writing-mode:vertical-lr;direction:rtl;width:28px;height:100%;min-height:62px;contain:size;touch-action:none}
 .steps input::-webkit-slider-runnable-track{width:6px;height:100%}.steps input::-webkit-slider-thumb{margin:0 0 0 -8px}
 .steps button{min-height:34px;width:100%;padding:0;font-size:13px;background:none}.steps [aria-pressed=true]{background:var(--dark);color:var(--ink);border-radius:7px}
-body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;}
+body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 190px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;}
 #keys button{background:var(--ink);color:var(--dark);min-height:44px;padding:0;line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none}#keys button.on{background:var(--time)}#keys small{display:block;font-size:13px;opacity:.7}
-#pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.pad{height:58px;background:var(--sound);color:var(--dark);text-align:left;padding:7px 8px;display:flex;flex-direction:column;justify-content:space-between;font-weight:700;line-height:1.05;touch-action:manipulation;overflow:hidden}
+#pads{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.pad{height:56px;min-height:44px;background:var(--sound);color:var(--dark);text-align:left;padding:5px 7px;display:flex;flex-direction:column;justify-content:space-between;font-weight:700;font-size:14px;line-height:1.05;touch-action:manipulation;overflow:hidden}
 .pad.empty{background:var(--panel);color:var(--soft);font-weight:500}.pad.next{outline:3px dashed var(--time);outline-offset:-3px;color:var(--time)}.pad.sel{outline:3px solid #fff;outline-offset:2px}.pad.hit{background:#fff}
+.pad.confirm{outline:3px solid #ff4d5e;outline-offset:2px;background:#ff4d5e;color:#fff}
+#deck.placing .pad.empty{outline:3px dashed var(--time);outline-offset:-3px;color:var(--time)}
+#deckWrap{position:relative;flex:none;background:var(--bg);border-top:1px solid var(--line)}
+#deck{display:flex;align-items:stretch;gap:8px;padding:6px max(16px,1.5vw)}
+#back{flex:0 0 auto;min-width:80px;padding:0 12px;background:var(--panel);font-weight:600}
+#capture{flex:0 0 auto;min-width:124px;padding:4px 12px;background:var(--ink);color:var(--dark);font-weight:700;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.1;white-space:nowrap}
+#capture small{font-size:12px;font-weight:500;opacity:.75}
+#placeBar{padding:6px max(16px,1.5vw);background:var(--time);color:var(--dark);font-weight:600;justify-content:space-between}
+#placeBar button{background:var(--dark);color:var(--ink);min-height:34px;padding:0 12px}
+#rewind{position:absolute;left:max(16px,1.5vw);right:max(16px,1.5vw);bottom:calc(100% + 6px);z-index:25;border-radius:14px;background:var(--panel);color:var(--ink);padding:12px 14px;box-shadow:0 -10px 32px #0d0610cc;border:1px solid var(--line);display:grid;gap:10px}
+#rewind[hidden],#placeBar[hidden]{display:none}
+#rewind button{background:var(--bg)}#rewind .seg{background:var(--bg)}#rewind [aria-pressed=true],#rewind #eKeep{background:var(--ink);color:var(--dark)}#eKeep{font-weight:700}
+#eBars{display:flex;gap:4px;overflow-x:auto;padding:4px}#eBars button{flex:1 0 48px;padding:6px 4px;display:grid;gap:4px;justify-items:center}#eBars canvas{width:100%;height:62px;display:block;pointer-events:none}#eBars small{font-size:13px}
+#patWarn{font-size:13px;color:var(--time);display:inline-flex;align-items:center;gap:6px}
+#patWarn[hidden]{display:none}
+#patWarn button{min-height:30px;padding:0 9px;font-size:13px;background:var(--time);color:var(--dark);font-weight:700}
 .pad small{font-size:13px;font-weight:500}
 .pbot{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%}
 .pglyph{width:28px;height:12px;flex:none;display:block;overflow:visible}
@@ -99,16 +113,16 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
 .cell{min-height:0;padding:0;border-radius:5px;background:var(--sound);touch-action:none}.cell.off{background:none;box-shadow:inset 0 0 0 2px var(--line)}.cell:disabled{background:#2d1c30;opacity:1}
 .dim{color:var(--soft)}#rec.on,#take.on{background:#ff4d5e;color:#fff}
 #rule{background:var(--panel);border-radius:10px;padding:10px 14px}#rule b{color:var(--sound)}
-#back{background:none;padding-inline:10px}
-#earlier{width:min(980px,calc(100vw - 32px));max-width:none;border:0;border-radius:14px;background:var(--panel);color:var(--ink);padding:16px}#earlier::backdrop{background:#120a14b0}
-#earlier[open]{display:grid;gap:12px}#earlier button{background:var(--bg)}#earlier .seg{background:var(--bg)}#earlier [aria-pressed=true],#earlier #eKeep{background:var(--ink);color:var(--dark)}#eKeep{font-weight:700}
-#eBars{display:flex;gap:4px;overflow-x:auto;padding:4px}#eBars button{flex:1 0 46px;padding:6px 4px;display:grid;gap:4px;justify-items:center}#eBars canvas{width:100%;height:72px;display:block;pointer-events:none}#eBars small{font-size:13px}
-#launch,#cue{display:none}#rec.on~#launch{display:flex}
-@media(max-height:840px){#mods{row-gap:70px}.mod canvas{height:30px;flex-basis:30px}.mod{gap:4px}main>div{padding-block:6px}#note{min-height:46px;padding-block:1px}}
-@media(max-width:1240px){main{grid-template-columns:minmax(0,1fr)}h1{display:none}#tPads{display:block}[data-view=patch] #cue{display:flex}#cue button{padding:0 11px;min-width:40px}
- [data-view=pads] #stage>section{display:none}[data-view=pads] #stage{flex:none;overflow:visible;padding-bottom:0}[data-view=pads] main{grid-template-rows:auto minmax(0,1fr)}body:not([data-view=pads]) #right{display:none}.pad{height:76px}}
-@media(max-width:1120px){header{gap:6px}header button,#stage>.row button,#preset{padding:0 10px}#capture{padding-inline:12px}.tempo input{width:72px}#stage>.row{gap:6px}#keys{flex-basis:220px}#cue button{padding:0 9px;min-width:38px}}
-@media(max-width:560px){#edit .row{flex-wrap:wrap}#edit .params{grid-template-columns:repeat(2,minmax(0,1fr))}header .grow{display:none}.cap{flex-wrap:wrap}.cap select{flex:1}#capture{flex:1 0 100%}#preset,#nudge,#tryCh{flex:1 1 auto;padding-inline:10px}}
+#launch{display:none}#rec.on~#launch{display:flex}
+#cue{display:flex}#cue button{padding:0 10px;min-width:36px}
+[data-view=song] #cue{display:none}
+@media(max-height:840px){#mods{row-gap:50px}.mod{padding:6px 9px;gap:3px}.mod canvas{height:22px;flex-basis:22px}.mod p{font-size:13px}main>div{padding-block:5px}#note{min-height:38px;padding-block:2px}}
+@media(max-height:740px){#mods{row-gap:46px}.mod p{display:none}.pad{height:50px}}
+@media(max-width:1240px){main{grid-template-columns:minmax(0,1fr)}h1{display:none}#tPads{display:block}
+ [data-view=pads] #stage>section{display:none}[data-view=pads] #stage{flex:none;overflow:visible;padding-bottom:0}[data-view=pads] main{grid-template-rows:auto minmax(0,1fr)}body:not([data-view=pads]) #right{display:none}}
+@media(max-width:1120px){header{gap:6px}header button,#stage>.row button,#preset{padding:0 10px}.tempo input{width:76px}#stage>.row{gap:6px}#keys{flex-basis:210px}#cue button{padding:0 9px;min-width:36px}}
+@media(max-width:760px){#deck{flex-wrap:wrap}#pads{order:2;flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#back,#capture{flex:1 1 auto;min-height:44px}.pad{height:48px}}
+@media(max-width:560px){#edit .row{flex-wrap:wrap}#edit .params{grid-template-columns:repeat(2,minmax(0,1fr))}header .grow{display:none}#preset,#nudge,#tryCh{flex:1 1 auto;padding-inline:10px}}
 @media(prefers-reduced-motion:reduce){.point{animation:none;outline:4px solid #fff}}
 </style></head><body>
 <header class="row">
@@ -116,19 +130,13 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
  <button id="play">Play loop</button>
  <button id="live" title="Hear the patch along with the pads">Patch on</button>
  <label class="tempo">Tempo <input type="range" id="bpm" min="60" max="160"><output id="bpmO"></output></label>
- <button id="undo">Undo</button><button id="redo">Redo</button><button id="take" aria-pressed="false" aria-label="Record live audio to WAV" title="Record everything you play live to a WAV file">Rec take</button><button id="earBtn" aria-pressed="false" title="Hide scopes and animations to focus by ear">Ear</button>
  <span class="grow"></span>
- <div class="cap" role="group" aria-label="Capture">
-  <select id="capLen" aria-label="How much to capture"><option value="1">1 beat</option><option value="4" selected>1 bar</option><option value="8">2 bars</option></select>
-  <select id="capSrc" aria-label="What to capture"><option value="patch">of the patch</option><option value="all">of everything</option></select>
-  <button id="back" title="Pick a bar from the last 30 seconds">Earlier</button>
-  <button id="capture">Capture</button>
- </div>
+ <button id="undo">Undo</button><button id="redo">Redo</button><button id="take" aria-pressed="false" aria-label="Record live audio to WAV" title="Record everything you play live to a WAV file">Rec take</button><button id="earBtn" aria-pressed="false" title="Hide scopes and animations to focus by ear">Ear</button>
 </header>
 <div id="guide"><p id="gText" aria-live="polite"></p><div class="acts" id="gActs"></div></div>
 <main>
  <div id="stage">
-  <div class="row"><div class="seg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pads</button><button id="tSong">Song</button></div><div class="seg" id="cue" role="group" aria-label="Queue pattern"></div>
+  <div class="row"><div class="seg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button></div><div class="seg" id="cue" role="group" aria-label="Play or queue pattern"></div>
    <div id="keys" role="group" aria-label="Play the patch by hand"></div><span id="len" class="dim"></span>
    <select id="preset" aria-label="Load a patch"></select><button id="nudge" title="Make small random changes to this patch">Surprise me</button><button id="tryCh" title="Short predict-and-repair synth challenges">Challenges</button></div>
   <section id="patch" aria-label="Patch">
@@ -141,18 +149,24 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 300px;display:grid
   </section>
  </div>
  <div id="right">
-  <div id="pads" role="group" aria-label="Pads, keys 1 to 8"></div>
   <div id="edit"></div>
-  <div class="row"><h2>Pattern</h2><div class="seg" id="tabs" role="group" aria-label="Pattern"></div><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
+  <div class="row"><h2 id="patHead">Edit pattern</h2><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><span id="patWarn" hidden></span><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
   <div class="scroll fill"><div id="grid"></div></div>
  </div>
 </main>
-<dialog id="earlier" aria-labelledby="eTitle">
- <div class="row"><h2 id="eTitle">The last 30 seconds</h2><span class="grow"></span><div class="seg" role="group" aria-label="Clip length"><button id="e1">1 bar</button><button id="e2">2 bars</button></div></div>
- <div id="eBars" role="group" aria-label="Recent bars, oldest first"></div>
- <p id="eSay" aria-live="polite"></p>
- <div class="row"><span class="grow"></span><button id="eClose">Close</button><button id="eKeep">Capture</button></div>
-</dialog>
+<div id="deckWrap">
+ <div id="rewind" hidden role="region" aria-label="Last 30 seconds">
+  <div class="row"><h2 id="eTitle">Last 30 seconds</h2><span class="grow"></span><div class="seg" role="group" aria-label="Clip length"><button id="eB">1 beat</button><button id="e1">1 bar</button><button id="e2">2 bars</button></div><div class="seg" role="group" aria-label="What to capture"><button id="ePatch">Patch</button><button id="eAll">Everything</button></div><button id="eClose" aria-label="Close Rewind">×</button></div>
+  <div id="eBars" role="group" aria-label="Recent bars, oldest first"></div>
+  <div class="row"><p id="eSay" aria-live="polite" class="grow"></p><button id="eKeep">Put on pad</button></div>
+ </div>
+ <div id="placeBar" hidden class="row" aria-live="polite"></div>
+ <div id="deck" role="region" aria-label="Catch deck and pads">
+  <button id="back" aria-pressed="false" title="Rewind the last 30 seconds without stopping the loop">Rewind</button>
+  <div id="pads" role="group" aria-label="Pads, keys 1 to 8"></div>
+  <button id="capture" title="Catch the last bar onto the next empty pad"><span>Catch</span><small id="capMeta">1 bar · patch</small></button>
+ </div>
+</div>
 <div id="note" class="row" aria-live="polite"></div>
 <script src="engine.js"></script>
 <script src="app.js"></script>
