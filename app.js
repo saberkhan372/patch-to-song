@@ -61,6 +61,42 @@ function fresh() {
     pats: [P('x.....x.x.......', '....x.......x...', 'x.x.x.x.x.x.x.xx'), P('x.....x.x..x..x.', '....x..x....x.xx', 'x.xxx.x.x.xxx.x.'), P('x...............', '', '..x...x...x...x.'), P('', '', '')],
     song: [['Intro', 2, 4], ['Build', 0, 4], ['Main', 1, 4], ['Ending', 2, 4]].map(([name, pat, bars]) => mkPart(name, pat, bars)), done: {} };
 }
+function ratchetTeeth() {
+  const base = fresh(), sr = 44100, barLen = Math.round(sr * 60 / 144 * 4);
+  const p0 = mk({ notes: [0, 0, 3, 0, 9, 0, 6, 0], on: 0b01010101, oscWave: 2, filtMode: 1, filtCut: 750, filtRes: .6, filtMod: .25, envA: .002, envD: .085, envS: 0, envR: .03, ampLevel: .85, outVol: .8 }, ['env.out>filter.mod']);
+  const run = (e, n) => { const b = new Float32Array(128); for (let left = n; left > 0; left -= 128) e.render(b, Math.min(128, left)); };
+  const cap = (e, src, beats) => { let got; e.emit = m => { if (m.t === 'captured') got = m; }; e.msg({ t: 'capture', src, beats, id: src }); return got.d; };
+  const P = (...r) => [...r.map(bits), ...Array(8 - r.length).fill(0)];
+  const e = new SongEngine(sr), pads = [...base.pads];
+  for (let i = 0; i < 3; i++) e.msg({ t: 'sample', id: 'start' + i, ...smp['start' + i] });
+  e.msg({ t: 'patch', patch: p0 });
+  e.msg({ t: 'set', v: { bpm: 144, pads, pats: [P(), P(), P(), P()], patchOn: true } });
+  e.msg({ t: 'play', mode: 'loop' }); run(e, barLen + 256);
+  const s4 = cap(e, 'patch', 4); smp['demo-rt4'] = { d: s4, sr };
+  pads[3] = { ...pad('Ratchet a', 'demo-rt4', p0), start: 0, end: .25 };
+  pads[4] = { ...pad('Ratchet b', 'demo-rt4', p0), start: .25, end: .5, semi: 12 };
+  pads[5] = { ...pad('Ratchet c', 'demo-rt4', p0), start: .5, end: .75 };
+  pads[6] = { ...pad('Ratchet d', 'demo-rt4', p0), start: .75, end: 1, rev: true };
+  const pats = [
+    P('x.....x.....x...', '', '..x.....x.....x.', '...x.....x......'),
+    P('x.....x.....x...', '....x.....x.....', '..x..x..x..x..x.', '', '...x.....x......', '.............x..'),
+    P('', '', '', '', '', '..............x.', 'x.......x.......'),
+    P('x.....x.....x...', '', '', '', '', '', '', 'x...............'),
+  ];
+  e.msg({ t: 'sample', id: 'demo-rt4', d: s4, sr });
+  e.msg({ t: 'set', v: { pads, pats, cur: 1, patchOn: true } });
+  e.msg({ t: 'play', mode: 'loop' }); run(e, barLen * 2 + 256);
+  const s8 = cap(e, 'all', 4); smp['demo-rt8'] = { d: s8, sr };
+  pads[7] = { ...pad('Mix 1', 'demo-rt8', null), gain: .65 };
+  const song = [['Intro', 0, 8], ['Main', 1, 8], ['Break', 2, 4], ['Return', 1, 4], ['Double', 3, 8], ['Outro', 0, 4]].map(([n, p, b]) => mkPart(n, p, b));
+  return { v: 1, bpm: 144, patch: clone(p0), pads, pats, song, done: S.done };
+}
+function loadDemo() {
+  if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null;
+  S = ratchetTeeth(); ui.pat = 0; ui.pad = 3; ui.live = false; ui.cable = null;
+  commit(); all(); view('song');
+  note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
+}
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
 const ui = { mode: 'loop', view: 'patch', playing: false, pat: 0, pad: 0, live: true, armed: null, cable: null, listen: null, probing: null, rec: null, snap: null, run: 0, ch: null, chSnap: null };
 
@@ -116,7 +152,7 @@ function audio() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 
-let probeTok = 0;
+let probeTok = 0, lastPat = -1;
 function stopProbe() {
   probeTok++;
   ui.listen = null; ui.probing = null;
@@ -124,7 +160,9 @@ function stopProbe() {
 }
 function heard(m) {
   if (m.t === 'snap') ui.snap = m;
-  else if (m.t === 'bar') { if (ui.mode === 'loop' && m.pat !== ui.pat) { ui.pat = m.pat; pattern(); }
+  else if (m.t === 'bar') {
+    if (m.pat !== ui.pat && (ui.mode === 'loop' || m.pat !== lastPat)) { ui.pat = m.pat; pattern(); }
+    lastPat = m.pat;
     if (ui.rec) { const r = ui.rec, z = r[r.length - 1];
       stopProbe();
       if (z && z.pat === m.pat && z.bars < 16) z.bars++;
@@ -148,7 +186,7 @@ function heard(m) {
 }
 async function play(mode) {
   if (mode) ui.mode = mode;
-  const run = ++ui.run;
+  const run = ++ui.run; lastPat = -1;
   ui.playing = true; transport(); await audio(); if (!ui.playing || ui.run !== run) return;
   sync(); if (ui.mode === 'loop') send({ t: 'queue', pat: ui.pat }), send({ t: 'set', v: { cur: ui.pat } });
   send({ t: 'play', mode: ui.mode, run }); did('play');
@@ -557,6 +595,7 @@ $('copyP').onclick = () => { const t = (ui.pat + 1) % 4; S.pats[t] = [...S.pats[
 $('clearP').onclick = () => { S.pats[ui.pat] = Array(8).fill(0); sync('all'); commit(); pattern(); song(); };
 $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart('Part ' + (S.song.length + 1), ui.pat, 4)); sync('all'); commit(); song(); };
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.pat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
+$('demoSong').onclick = loadDemo;
 $('replayG').onclick = () => { S.done = {}; ui.ch = ui.chSnap = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); note('Guide reset. Your pads and song are untouched.'); };
 let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; S = fresh(); ui.pat = ui.pad = 0; commit(); all(); };
 
@@ -606,5 +645,5 @@ else offerWav(browserSave);
 window.app = { get S() { return S; }, ui, smp, renderSong };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); }); ro.observe($('mods'));
 document.fonts?.ready.then(() => wires());
-all(); requestAnimationFrame(frame); load().then(() => { ui.ready = true; all(); });
+all(); requestAnimationFrame(frame); load().then(() => { ui.ready = true; if (new URLSearchParams(location.search).get('demo') === 'ratchet-teeth') loadDemo(); else all(); });
 }
