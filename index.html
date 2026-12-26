@@ -101,6 +101,9 @@ body:not([data-view=patch]) #keys{display:none}#keys{flex:1 1 240px;display:grid
 #rewind[hidden],#placeBar[hidden],#rippleBar[hidden]{display:none}
 #rewind button{background:var(--bg)}#rewind .seg{background:var(--bg)}#rewind [aria-pressed=true],#rewind #eKeep{background:var(--ink);color:var(--dark)}#eKeep{font-weight:700}
 #eBars{display:flex;gap:4px;overflow-x:auto;padding:4px}#eBars button{flex:1 0 48px;padding:6px 4px;display:grid;gap:4px;justify-items:center}#eBars canvas{width:100%;height:62px;display:block;pointer-events:none}#eBars small{font-size:13px}
+#loomBox{display:grid;gap:8px}#loomBox[hidden],#eBars[hidden]{display:none}
+#loomWave{width:100%;height:78px;background:var(--bg);border-radius:10px;display:block;touch-action:none;cursor:ew-resize;border:1px solid var(--line)}
+#loomCatch{background:var(--time)!important;color:var(--dark)!important;font-weight:700}
 #patWarn{font-size:13px;color:var(--time);display:inline-flex;align-items:center;gap:6px}
 #patWarn[hidden]{display:none}
 #patWarn button{min-height:30px;padding:0 9px;font-size:13px;background:var(--time);color:var(--dark);font-weight:700}
@@ -173,8 +176,12 @@ details.more .menu button{background:var(--bg);text-align:left;width:100%}
 </main>
 <div id="deckWrap">
  <div id="rewind" hidden role="region" aria-label="Last 30 seconds">
-  <div class="row"><h2 id="eTitle">Last 30 seconds</h2><span class="grow"></span><div class="seg" role="group" aria-label="Clip length"><button id="eB">1 beat</button><button id="e1">1 bar</button><button id="e2">2 bars</button></div><div class="seg" role="group" aria-label="What to capture"><button id="ePatch">Patch</button><button id="eAll">Everything</button></div><button id="eClose" aria-label="Close Rewind">×</button></div>
+  <div class="row"><h2 id="eTitle">Last 30 seconds</h2><div class="seg" role="group" aria-label="Rewind mode"><button id="eBrowse" aria-pressed="true">Browse</button><button id="eLoom" aria-pressed="false">Time Loom</button></div><span class="grow"></span><div class="seg" id="eLenSeg" role="group" aria-label="Clip length"><button id="eB">1 beat</button><button id="e1">1 bar</button><button id="e2">2 bars</button></div><div class="seg" role="group" aria-label="What to capture"><button id="ePatch">Patch</button><button id="eAll">Everything</button></div><button id="eClose" aria-label="Close Rewind">×</button></div>
   <div id="eBars" role="group" aria-label="Recent bars, oldest first"></div>
+  <div id="loomBox" hidden>
+   <canvas id="loomWave" aria-label="Time Loom ribbon. Drag sideways to scrub, drag up or pinch two fingers to tighten the loop."></canvas>
+   <div class="row"><button id="loomHold" aria-pressed="false" title="Keep the trapped loop playing hands-free">Hold</button><div class="seg" role="group" aria-label="Loom speed"><button id="lmRev" data-r="-1">−1×</button><button id="lmHalf" data-r="0.5">0.5×</button><button id="lmNorm" data-r="1" aria-pressed="true">1×</button><button id="lmDbl" data-r="2">2×</button></div><span class="grow"></span><button id="loomCatch">Catch Loom</button></div>
+  </div>
   <div class="row"><p id="eSay" aria-live="polite" class="grow"></p><button id="eKeep">Put on pad</button></div>
  </div>
  <div id="placeBar" hidden class="row" aria-live="polite"></div>

@@ -359,7 +359,8 @@ function openPadPatch(p) {
 async function capture() {
   if (!S.pads.includes(null)) { note('All eight pads are full. Clear one, or use Rewind → Put on pad to replace one.'); return; }
   ui.goal = target(); await audio();
-  send({ t: 'capture', src: ui.capSrc, beats: ui.capLen, id: ui.capSrc });
+  const src = ui.loomActive ? 'all' : ui.capSrc;
+  send({ t: 'capture', src, beats: ui.capLen, id: src });
 }
 function landed(m, forceIdx) {
   if (!m.d) { note('Nothing to capture yet. Press Play or hold a key, then Catch.'); return; }
@@ -377,6 +378,13 @@ function landed(m, forceIdx) {
 }
 
 let past30 = null, pick = -1, span = 1, preview = null;
+let loomBuf = null, loomA = .6, loomB = .85, loomRate = 1, loomHold = false;
+const loomPtrs = new Map();
+function stopLoom() {
+  ui.loomActive = false; loomHold = false; loomPtrs.clear();
+  $('loomHold')?.setAttribute('aria-pressed', 'false');
+  send({ t: 'loom', on: false });
+}
 function hush() {
   if (preview) { preview.onended = null; try { preview.stop(); } catch (e) {} preview = null; }
   if (speaker && ctx) speaker.gain.setTargetAtTime(1, ctx.currentTime, .02);
@@ -388,14 +396,133 @@ function cancelPlacement() {
   pads();
 }
 function closeRewind() {
-  hush(); cancelPlacement();
-  ui.rewind = false; past30 = null; pick = -1;
+  hush(); stopLoom(); cancelPlacement();
+  ui.rewind = false; ui.loomMode = false; past30 = null; loomBuf = null; pick = -1;
   $('rewind').hidden = true; $('back').setAttribute('aria-pressed', 'false');
 }
+function setRewindMode(loom) {
+  hush(); if (!loom) stopLoom();
+  ui.loomMode = !!loom;
+  $('eBrowse').setAttribute('aria-pressed', !ui.loomMode);
+  $('eLoom').setAttribute('aria-pressed', ui.loomMode);
+  $('eBars').hidden = ui.loomMode;
+  $('loomBox').hidden = !ui.loomMode;
+  $('eKeep').hidden = ui.loomMode;
+  $('eLenSeg').hidden = ui.loomMode;
+  if (ui.loomMode) {
+    prepLoomBuf();
+    drawLoom(-1);
+    $('eSay').textContent = loomBuf
+      ? 'Drag across the ribbon to scrub your past live (drag up or pinch 2 fingers to tighten the loop). Press Catch Loom to sample it!'
+      : 'Play a loop or hold a key first, then open Time Loom.';
+  } else if (past30) {
+    showEarlier();
+  }
+}
+function prepLoomBuf() {
+  if (!past30 || !past30.d || past30.d.length < 1024) { loomBuf = null; return; }
+  const maxN = Math.floor(past30.sr * 8);
+  const start = Math.max(0, past30.d.length - maxN);
+  const d = past30.d.slice(start);
+  if (loudest(d, 0, d.length) < .003) { loomBuf = null; return; }
+  loomBuf = { d, sr: past30.sr };
+}
+function drawLoom(playPos) {
+  const c = $('loomWave'); if (!c || !c.clientWidth) return;
+  const [g, w, h] = fit(c);
+  if (!loomBuf) { g.fillStyle = '#5b4261'; g.fillRect(0, h / 2 - 1, w, 2); return; }
+  const d = loomBuf.d, top = Math.max(.01, loudest(d, 0, d.length));
+  // Active loop highlight region
+  g.fillStyle = ui.loomActive ? '#ffdf7e2a' : '#ff927b18';
+  g.fillRect(loomA * w, 0, Math.max(4, (loomB - loomA) * w), h);
+  for (let x = 0; x < w; x += 3) {
+    const a = Math.floor(x / w * d.length), b = Math.floor((x + 3) / w * d.length);
+    const y = Math.max(1, loudest(d, a, b) / top * h * .44);
+    const inside = x / w >= loomA && x / w <= loomB;
+    g.fillStyle = inside ? (ui.loomActive ? COL.time : COL.sound) : '#5b4261';
+    g.fillRect(x, h / 2 - y, 2, y * 2);
+  }
+  g.fillStyle = '#fff';
+  g.fillRect(Math.max(0, loomA * w - 1), 0, 3, h);
+  g.fillRect(Math.min(w - 3, loomB * w - 1), 0, 3, h);
+  if (playPos >= 0 && playPos <= 1 && ui.loomActive) {
+    g.fillStyle = '#93d1ff';
+    g.fillRect(Math.round(playPos * (w - 2)), 0, 3, h);
+  }
+}
+function sendLoomUpdate(freshStart) {
+  if (!loomBuf) return;
+  if (freshStart && !ui.loomActive) {
+    ui.loomActive = true;
+    send({ t: 'loom', on: true, d: loomBuf.d, sr: loomBuf.sr, start: loomA, end: loomB, rate: loomRate, gain: .95 });
+  } else if (ui.loomActive) {
+    send({ t: 'loom', on: true, start: loomA, end: loomB, rate: loomRate });
+  }
+  drawLoom(ui.snap?.loomPos ?? -1);
+}
+function initLoomEvents() {
+  const c = $('loomWave');
+  const norm = e => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.y) / r.height))]; };
+  const updateFromPtrs = fresh => {
+    if (!loomBuf || !loomPtrs.size) return;
+    if (loomPtrs.size >= 2) {
+      const xs = [...loomPtrs.values()].map(v => v[0]).sort((a, b) => a - b);
+      loomA = xs[0]; loomB = Math.max(loomA + .015, xs[xs.length - 1]);
+    } else {
+      const [x, y] = [...loomPtrs.values()][0];
+      const half = .012 + y * .16; // drag UP = tight 40ms micro-loop, DOWN = wider phrase!
+      loomA = Math.max(0, Math.min(1 - half * 2, x - half));
+      loomB = Math.min(1, loomA + half * 2);
+    }
+    sendLoomUpdate(fresh);
+  };
+  c.onpointerdown = async e => {
+    e.preventDefault(); c.setPointerCapture(e.pointerId);
+    await audio();
+    loomPtrs.set(e.pointerId, norm(e));
+    updateFromPtrs(true);
+  };
+  c.onpointermove = e => {
+    if (!loomPtrs.has(e.pointerId)) return;
+    loomPtrs.set(e.pointerId, norm(e));
+    updateFromPtrs(false);
+  };
+  const up = e => {
+    if (!loomPtrs.delete(e.pointerId)) return;
+    if (loomPtrs.size === 0 && !loomHold) {
+      ui.loomActive = false;
+      send({ t: 'loom', on: false });
+      drawLoom(-1);
+    } else if (loomPtrs.size > 0) updateFromPtrs(false);
+  };
+  c.onpointerup = c.onpointercancel = c.onlostpointercapture = up;
+  $('eBrowse').onclick = () => setRewindMode(false);
+  $('eLoom').onclick = () => setRewindMode(true);
+  $('loomHold').onclick = async () => {
+    loomHold = !loomHold;
+    $('loomHold').setAttribute('aria-pressed', loomHold);
+    if (loomHold && loomBuf) { await audio(); sendLoomUpdate(true); }
+    else if (!loomHold && !loomPtrs.size) { ui.loomActive = false; send({ t: 'loom', on: false }); drawLoom(-1); }
+  };
+  for (const id of ['lmRev', 'lmHalf', 'lmNorm', 'lmDbl']) {
+    $(id).onclick = e => {
+      loomRate = +e.currentTarget.dataset.r;
+      for (const k of ['lmRev', 'lmHalf', 'lmNorm', 'lmDbl']) $(k).setAttribute('aria-pressed', k === id);
+      if (ui.loomActive) sendLoomUpdate(false);
+    };
+  }
+  $('loomCatch').onclick = async () => {
+    if (!S.pads.includes(null)) { note('All eight pads are full. Clear one first.'); return; }
+    ui.goal = target(); await audio();
+    send({ t: 'capture', src: 'all', beats: ui.capLen, id: 'all' });
+  };
+}
+initLoomEvents();
 async function earlier() {
   if (ui.rewind || ui.placing) { closeRewind(); return; }
   stopProbe(); if (ui.cable) cableNote();
   ui.rewind = true; $('back').setAttribute('aria-pressed', 'true'); $('rewind').hidden = false;
+  setRewindMode(false);
   $('eSay').textContent = 'Reading the last 30 seconds…'; $('eKeep').disabled = true;
   await audio();
   if (!ui.rewind) return;
@@ -404,11 +531,13 @@ async function earlier() {
 function clipAt(i) {
   const g = past30.segs, joined = (a, b) => g[a] && g[b] && !g[a].hand && !g[b].hand && g[a].b === g[b].a;
   let a = i, b = i; if (span === 2) { if (joined(i, i + 1)) b = i + 1; else if (joined(i - 1, i)) a = i - 1; }
-  return { a, b, from: g[a].a, to: g[b].b, hand: g[a].hand, short: g[a].short || g[b].short, patch: g[a].patch, changed: g[a].changed || g[b].changed || g[a].patch !== g[b].patch };
+  const changed = g[a].changed || g[b].changed || g[a].patch !== g[b].patch;
+  return { a, b, from: g[a].a, to: g[b].b, hand: g[a].hand, short: g[a].short || g[b].short, patch: g[a].patch, changed, recipe: a === b && !changed ? g[a].recipe : null };
 }
 const loudest = (d, a, b) => { let m = 0; for (let i = a; i < b; i += 4) m = Math.max(m, Math.abs(d[i])); return m; };
 function showEarlier() {
   if (!ui.rewind) return;
+  if (ui.loomMode) { prepLoomBuf(); drawLoom(-1); return; }
   const r = past30, box = $('eBars'); span = ui.capLen === 8 ? 2 : 1; pick = -1;
   box.replaceChildren(...r.segs.map((s, i) => { const back = Math.round((r.len - s.a) / r.sr), silent = loudest(r.d, s.a, s.b) < .003;
     const b = el('button', { disabled: silent, onclick: () => choose(i) }, el('canvas'), el('small', { textContent: back + 's' })); b.style.flexGrow = (s.b - s.a) / r.sr;
@@ -602,7 +731,7 @@ async function hit(i) {
     }
     const { c, r } = pl;
     closeRewind();
-    landed({ id: r.src, sr: r.sr, d: SongEngine.clip(r.d.slice(c.from, c.to), r.sr, c.hand), short: c.short, patch: c.patch, changed: c.changed }, i);
+    landed({ id: r.src, sr: r.sr, d: SongEngine.clip(r.d.slice(c.from, c.to), r.sr, c.hand), short: c.short, patch: c.patch, changed: c.changed, recipe: c.recipe }, i);
     return;
   }
   ui.pad = i; pads(); edit(); if (!S.pads[i]) return; await audio(); send({ t: 'pad', i });
@@ -1086,6 +1215,7 @@ function frame() {
     const bk = n.playing && n.mode === 'song' ? n.block : -1; if (bk !== lastBlk) { lastBlk = bk; } S.song.forEach((_, i) => $('blk' + i)?.classList.toggle('now', i === bk));
     const hs = n.hits.join(); if (hs !== lastHits) { lastHits = hs; for (let i = 0; i < 8; i++) $('pad' + i).classList.toggle('hit', n.hits.includes(i)); }
     if (n.padPos && !ui.ear) { for (const [i, c] of padCanvases) { const pos = n.padPos[i]; if (pos != null || c.dataset.was) { drawPadWave(c, S.pads[i], pos ?? null); c.dataset.was = pos != null ? '1' : ''; } } }
+    if (ui.rewind && ui.loomMode && loomBuf && n.loomPos >= 0) drawLoom(n.loomPos);
     for (let i = 0; i < 4; i++) $('go' + i).style.outline = $('cue' + i).style.outline = n.queued === i ? '3px dashed #fff' : '';
     for (const f of flows) { let v = f[1] < 4 ? Math.abs(n.v[f[1]]) : 0; if (f[1] >= 4) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); } f[3] = Math.min(1, v); f[0].style.opacity = f[3]; if (f[4]) f[4].style.strokeWidth = (!calm && !ui.ear) ? (5.5 + f[3] * 3.2).toFixed(1) : '6'; }
     const p = S.patch.p, cs = S.patch.cables;
