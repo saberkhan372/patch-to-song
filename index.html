@@ -258,6 +258,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .blk .top .bname:hover,.blk .top .bname:focus{background:#00000012}.blk.now .top .bname:hover,.blk.now .top .bname:focus{background:#ffffff1c}
 .ptape{position:absolute;left:0;top:115px;width:100%;height:calc(100% - 115px);display:block;background:var(--screen);border-radius:var(--r-screen);box-shadow:inset 0 2px 6px #00000077}
 .phead{position:absolute;top:115px;bottom:0;width:2px;background:var(--time);pointer-events:none;z-index:2}.phead[hidden]{display:none}
+.mvpad{position:absolute;left:0;right:0;top:115px;bottom:0;z-index:3;touch-action:none;cursor:crosshair;border-radius:var(--r-screen);box-shadow:inset 0 0 0 2px #ffffff40}
+.mvpad:focus-visible{outline:3px solid var(--mod);outline-offset:-3px}
+#rule.drawing{display:flex;align-items:center;gap:10px;padding:3px 6px}#rule.drawing span{flex:1;min-width:0}#rule.drawing button{min-height:32px}
 .cell{grid-column:1;min-height:0;padding:0;border-radius:var(--r-screen);background:#FF6E5024;border:0;box-shadow:none;touch-action:none;z-index:1}
 .cell:hover:not(:disabled){background:#FF6E5040}.cell.off{background:none}.cell.off:hover:not(:disabled){background:#ffffff14}.cell:disabled{background:none;opacity:1}
 .cell:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-2px}
@@ -485,6 +488,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
    <div class="row">
     <button id="rec">Record pattern changes</button>
     <button id="addB">Add part</button>
+    <button id="drawMv" aria-pressed="false" title="Draw a filter sweep or a volume build across a part">Draw move</button>
     <button id="wav" hidden>Save as WAV</button>
     <button id="shareSong" title="Copy a zero-server link for this song">Share song</button>
     <div class="seg" id="launch" role="group" aria-label="Launch a pattern"></div>

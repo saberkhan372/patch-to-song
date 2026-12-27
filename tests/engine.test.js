@@ -863,3 +863,64 @@ test('Harmony: scale, part keys and Follow key travel in links; old links and ba
   const bad = app.decodeSongUrl('#song=' + Buffer.from(JSON.stringify(o)).toString('base64url'));
   assert.deepEqual(bad.data.song.map(b => b.tr), [undefined, undefined, undefined]); assert.equal(bad.data.pads[3].patch.p.scale, 4);
 });
+
+/* ---------- transitions: one drawn line per song part ---------- */
+const flat = (k, h) => k + h.repeat(17), ramp = (k, down) => k + Array.from({ length: 17 }, (_, i) => Math.round(35 * (down ? 16 - i : i) / 16).toString(36)).join(''), RISE = ramp('f'), FALL = ramp('v', true);
+const ring = Float32Array.from({ length: sr * 6 }, (_, i) => .4 * (2 * ((i * 110 / sr) % 1) - 1)); // a bright held tone, longer than a part
+function playMoves(chunk, mvs, { pats, edit, mode = 'song', swing = 0 } = {}) {
+  let done = false; const e = new SongEngine(sr, m => { if (m.t === 'stopped') done = true; });
+  e.msg({ t: 'patch', patch: patch() }); e.msg({ t: 'sample', id: 'r', d: ring, sr });
+  const row = on => Array(8).fill(0).map((_, i) => i === 0 && on ? on : 0), song = mvs.map((mv, i) => ({ id: 'p' + i, pat: pats ? pats[i] : 0, bars: 1, mute: 0, ...(mv ? { mv } : {}) }));
+  const set = { bpm: 120, swing, patchOn: false, pads: [{ sid: 'r', start: 0, end: 1, semi: 0, gain: .8, rev: false }], pats: [row(1), row(0), row(0x1111)], acc: [row(0), row(0), row(0)], song };
+  e.msg({ t: 'set', v: set }); e.msg({ t: 'play', mode });
+  const out = new Float32Array(Math.ceil(bar * (mvs.length + .3) / 8192) * 8192);
+  for (let i = 0; i < out.length; i += chunk) { if (edit && i === edit.at) { edit.f(song); e.msg({ t: 'set', v: set }); } e.render(out.subarray(i, i + chunk), chunk); }
+  return { out, done, e };
+}
+const level = (d, a, n = 4410) => { let s = 0; for (let i = a; i < a + n; i++) s += d[i] ** 2; return Math.sqrt(s / n); };
+const bright = (d, a, n = 4410) => { let s = 0, t = 0; for (let i = a; i < a + n; i++) { s += (d[i] - d[i - 1]) ** 2; t += d[i] ** 2; } return Math.sqrt(s / t); };
+const equal = (a, b) => a.every((x, i) => x === b[i]);
+
+test('Transitions: an open line changes nothing at all, and Loop mode ignores moves', () => {
+  const plain = playMoves(8192, ['', '']).out;
+  for (const k of ['f', 'v']) assert.ok(equal(plain, playMoves(8192, [flat(k, 'z'), '']).out), k);
+  assert.ok(equal(playMoves(8192, [''], { mode: 'loop' }).out, playMoves(8192, [FALL], { mode: 'loop' }).out));
+});
+
+test('Transitions: volume follows the line, a filter sweep opens up, and live equals export', () => {
+  const plain = playMoves(8192, ['']).out, fall = playMoves(8192, [FALL]).out, rise = playMoves(8192, [RISE], { swing: 60 });
+  for (const at of [.1, .3, .5, .7, .9]) { const n = Math.round(at * bar), g = level(fall, n - 2205) / level(plain, n - 2205); assert.ok(Math.abs(g - (1 - at) ** 2) < .06, `${at}: ${g}`); }
+  assert.ok(bright(rise.out, 3000) < .3 * bright(plain, 3000)); assert.ok(level(rise.out, 3000) < level(plain, 3000));
+  let was = 0; for (const at of [.1, .3, .5, .7, .9]) { const x = bright(rise.out, Math.round(at * bar)); assert.ok(x > was, `opens at ${at}`); was = x; }
+  assert.ok(rise.done && rise.out.every(Number.isFinite));
+  for (const mv of [RISE, FALL]) assert.ok(equal(playMoves(128, [mv, '', mv]).out, playMoves(8192, [mv, '', mv]).out));
+});
+
+test('Transitions: a move shapes only its own part, and a sound ringing past a drop stays dropped', () => {
+  const plain = playMoves(8192, ['', '', ''], { pats: [2, 2, 2] }).out, mid = playMoves(8192, ['', FALL, ''], { pats: [2, 2, 2] }).out;
+  assert.ok(equal(plain.subarray(0, bar), mid.subarray(0, bar))); assert.ok(relRms(plain.subarray(2 * bar + 400, 3 * bar), mid.subarray(2 * bar + 400, 3 * bar)) < 1e-6);
+  const tail = playMoves(8192, [FALL, ''], { pats: [0, 1] }); assert.ok(level(tail.out, bar + 8000) < 1e-3, 'no jump back to full volume');
+  assert.ok(level(playMoves(8192, ['', ''], { pats: [0, 1] }).out, bar + 8000) > .1, 'the same tail rings on without a move');
+  assert.ok(tail.e.buses.length <= 2);
+});
+
+test('Transitions: drawing or clearing a line mid-part does not click', () => {
+  const jump = d => { let m = 0; for (let i = 1; i < bar; i++) m = Math.max(m, Math.abs(d[i] - d[i - 1])); return m; };
+  const plain = jump(playMoves(128, ['']).out), at = Math.round(bar * .55 / 128) * 128;
+  for (const [a, b] of [['', flat('v', '5')], [flat('v', '5'), ''], ['', flat('f', '5')], [flat('f', '5'), '']]) {
+    const r = playMoves(128, [a], { edit: { at, f: s => { if (b) s[0].mv = b; else delete s[0].mv; } } }).out;
+    assert.ok(jump(r) < plain * 1.1 + .02, `${a || 'none'} → ${b || 'none'}: ${jump(r)} vs ${plain}`); assert.ok(r.every(Number.isFinite));
+    if (b) { const m = b[0] === 'v' ? level : bright; assert.ok(m(r, bar - 9000) < .5 * m(playMoves(128, ['']).out, bar - 9000), 'and it is heard'); }
+  }
+});
+
+test('Transitions: moves travel in links beside keys; damaged ones are dropped; a full song of them still opens or is refused', () => {
+  const app = loadLinks();
+  app.S.song = [app.mkPart('A', 0, 1, 0, 0, RISE), app.mkPart('B', 1, 2, 3, 5, FALL), app.mkPart('C', 0, 1, 0, 3), app.mkPart('D', 0, 1)];
+  const code = app.encodeSongPayload().code, d = app.decodeSongUrl('#song=' + code).data.song;
+  assert.deepEqual(d.map(b => [b.name, b.pat, b.bars, b.mute, b.tr, b.mv]), [['A', 0, 1, 0, undefined, RISE], ['B', 1, 2, 3, 5, FALL], ['C', 0, 1, 0, 3, undefined], ['D', 0, 1, 0, undefined, undefined]]);
+  const o = JSON.parse(Buffer.from(code, 'base64url')); assert.deepEqual(o.song.map(b => b.length), [6, 6, 5, 4]);
+  for (const bad of ['x' + 'z'.repeat(17), 'f123', 'f' + '-'.repeat(17), flat('v', 'z'), 7, null, { length: 18 }]) { o.song[0][5] = bad; assert.equal(app.decodeSongUrl('#song=' + Buffer.from(JSON.stringify(o)).toString('base64url')).data.song[0].mv, undefined); }
+  family(app, 8); app.S.song = Array.from({ length: 32 }, (_, i) => app.mkPart('আমার গান ' + i, i & 3, 1, 0, 7, i & 1 ? RISE : FALL));
+  const enc = app.encodeSongPayload(); if (!enc.err) assert.equal(app.decodeSongUrl('#song=' + enc.code).data.song[31].mv, RISE);
+});

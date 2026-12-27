@@ -51,7 +51,9 @@ const smp = Object.create(null); let sid = 0, bid = 0;
 const newId = () => 's' + Date.now().toString(36) + (sid++);
 const PART_KEYS = [[-5, 'E ↓'], [-2, 'G ↓'], [0, 'A'], [3, 'C'], [5, 'D'], [7, 'E']]; // semitones a song part can move, named by its new home note
 const partKey = v => PART_KEYS.some(([n]) => n === v) ? v : 0;
-const mkPart = (name, pat, bars, mute = 0, tr = 0) => ({ id: 'b' + Date.now().toString(36) + (bid++), name, pat, bars, mute, ...(tr ? { tr } : {}) });
+// A part's move: f (filter) or v (volume), then 17 heights 0-z. A flat open line is no move at all.
+const partMove = v => typeof v === 'string' && /^[fv][0-9a-z]{17}$/.test(v) && !/^.z+$/.test(v) ? v : '';
+const mkPart = (name, pat, bars, mute = 0, tr = 0, mv = '') => ({ id: 'b' + Date.now().toString(36) + (bid++), name, pat, bars, mute, ...(tr ? { tr } : {}), ...(mv ? { mv } : {}) });
 const pad = (name, id, patch, changed = false, recipe = null, aid = null) => {
   const parents = recipe?.parents || [];
   const pAids = [];
@@ -93,6 +95,7 @@ function ensureGroove(s) {
   if (!Array.isArray(s.acc) || s.acc.length < 4) s.acc = [0, 1, 2, 3].map(() => Array(8).fill(0));
   for (let i = 0; i < 4; i++) if (!Array.isArray(s.acc[i]) || s.acc[i].length < 8) s.acc[i] = Array(8).fill(0);
   for (const b of s.song || []) if (b.tr != null && !partKey(b.tr)) delete b.tr;
+  for (const b of s.song || []) if (b.mv != null && !partMove(b.mv)) delete b.mv;
   return s;
 }
 function ratchetTeeth() {
@@ -1674,6 +1677,48 @@ function drawPart(i) {
       g.restore();
     });
   }
+  if (b.mv) { // the line is what you drew; every row dims where it is low, because a move reaches all the pads in its part
+    const vol = b.mv[0] === 'v', y = k => 3 + (1 - SongEngine.move(b.mv, k / 16)) * (h - 6), line = () => { for (let k = 0; k < 17; k++) g.lineTo(k / 16 * w, y(k)); };
+    const dim = g.createLinearGradient(0, 0, w, 0); for (let k = 0; k < 17; k++) dim.addColorStop(k / 16, `rgba(32,31,29,${(.78 * (1 - SongEngine.move(b.mv, k / 16))).toFixed(3)})`);
+    g.fillStyle = dim; g.fillRect(0, 0, w, h);
+    g.strokeStyle = vol ? COL.time : COL.modu; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); line(); g.stroke();
+    g.font = '700 11px system-ui,sans-serif'; g.fillStyle = g.strokeStyle; g.textBaseline = 'bottom'; g.fillText(vol ? 'Volume' : 'Filter', 6, h - 4);
+  }
+}
+/* Moves: drag a line across a part to shape its filter or volume. While the song plays you hear it as you draw. */
+function setDraw(on) { ui.draw = on ? { k: 'f', i: -1 } : null; $('drawMv').setAttribute('aria-pressed', on); song(); if (on) say('Drag across a part to draw. Or use Tab to reach a part, then arrow keys.'); }
+function drawBar() {
+  const d = ui.draw, b = S.song[d.i];
+  const kind = (k, n) => { const x = btn(n, () => { d.k = k; if (b?.mv && b.mv[0] !== k) { b.mv = k + b.mv.slice(1); sync('all'); commit(); } song(); }); x.setAttribute('aria-pressed', d.k === k); return x; };
+  const seg = el('div', { className: 'seg' }, kind('f', 'Filter'), kind('v', 'Volume')); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What the line moves');
+  const clr = btn('Clear', () => { delete b.mv; sync('all'); commit(); song(); }); clr.disabled = !b?.mv; if (b) clr.setAttribute('aria-label', 'Clear the move in ' + b.name);
+  return [seg, el('span', { textContent: d.k === 'f' ? 'Drag across a part. High is open, low is muffled.' : 'Drag across a part. High is full, low is silent.' }), clr];
+}
+function movePad(b, i) {
+  const c = el('div', { className: 'mvpad', tabIndex: 0 }), d = ui.draw; let at = 0, from = null, before = null;
+  const heights = () => [...(b.mv || 'fzzzzzzzzzzzzzzzzz').slice(1)].map(x => parseInt(x, 36));
+  const put = hs => { b.mv = d.k + hs.map(x => x.toString(36)).join(''); drawPart(i); sync('all'); };
+  const tell = () => { const v = Math.round(heights()[at] / 35 * 100); c.setAttribute('aria-label', `${b.name} ${d.k === 'f' ? 'filter' : 'volume'} line, point ${at + 1} of 17. Left and right choose a point, up and down move it.`); c.setAttribute('aria-valuenow', v); c.setAttribute('aria-valuetext', `Point ${at + 1}, ${v}%`); };
+  const pick = () => { if (d.i !== i) { d.i = i; if (b.mv) d.k = b.mv[0]; $('rule').replaceChildren(...drawBar()); } };
+  const done = () => { if (!partMove(b.mv)) delete b.mv; if (b.mv !== before) commit(); song(); };
+  c.setAttribute('role', 'slider'); c.setAttribute('aria-valuemin', 0); c.setAttribute('aria-valuemax', 100); tell();
+  const spot = e => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(16, (e.clientX - r.left) / r.width * 16)), Math.max(0, Math.min(35, Math.round((1 - (e.clientY - r.top - 3) / (r.height - 6)) * 35)))]; };
+  const stroke = e => {
+    const to = spot(e), a = from || to, hs = heights(), lo = Math.round(Math.min(a[0], to[0])), hi = Math.round(Math.max(a[0], to[0]));
+    for (let k = lo; k <= hi; k++) hs[k] = Math.round(to[0] === a[0] ? to[1] : a[1] + (to[1] - a[1]) * Math.max(0, Math.min(1, (k - a[0]) / (to[0] - a[0]))));
+    from = to; put(hs);
+  };
+  c.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); before = b.mv; d.i = i; c.setPointerCapture(e.pointerId); from = null; stroke(e); };
+  c.onpointermove = e => { if (from) for (const p of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) stroke(p); };
+  c.onpointerup = c.onpointercancel = () => { if (from) { from = null; done(); } };
+  c.onfocus = pick;
+  c.onkeydown = e => {
+    const mv = { ArrowUp: 1, ArrowDown: -1, PageUp: 7, PageDown: -7 }[e.key], go = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!mv && !go) return; e.preventDefault(); e.stopPropagation(); pick();
+    if (go) at = Math.max(0, Math.min(16, at + go)); else { before = b.mv; const hs = heights(); hs[at] = Math.max(0, Math.min(35, hs[at] + mv)); put(hs); if (!partMove(b.mv)) delete b.mv; if (b.mv !== before) commit(true); drawPart(i); $('rule').replaceChildren(...drawBar()); }
+    tell();
+  };
+  return c;
 }
 function drawSong() { if (ui.view === 'song') S.song.forEach((_, i) => drawPart(i)); }
 let songAt = -1;
@@ -1700,6 +1745,7 @@ function drawParts() {
   const b = bars(), t = Math.round(b * 240 / S.bpm); $('len').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} / 1:00 · ${b === 1 ? '1 bar' : b + ' bars'}${t >= 60 ? ' ✓' : ''}`;
   const mine = S.pads.some(p => p && !p.sid.startsWith('start'));
   $('rule').replaceChildren('The song plays only your pads. ', mine ? keyNote() || 'Each strip shows every hit. Tap or drag across a row to mute it.' : el('b', { textContent: 'Your patch is not on a pad yet, so catch it first or it will be missing here.' }));
+  if (ui.draw) $('rule').replaceChildren(...drawBar()); $('rule').classList.toggle('drawing', !!ui.draw);
   const names = el('div', { className: 'names' }, el('span'), ...S.pads.map((p, i) => el('span', { textContent: p ? p.name : 'Pad ' + (i + 1), className: p ? '' : 'dim' })));
   $('lanes').replaceChildren(names, ...S.song.map((b, i) => {
     const ch = f => () => { f(); sync('all'); commit(); song(); };
@@ -1716,6 +1762,7 @@ function drawParts() {
     const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, dup, x), el('div', { className: 'row psel' }, sel, ...key), el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
     box.style.flex = `0 0 ${Math.max(132, b.bars * BAR_PX)}px`;
     const roll = el('canvas', { className: 'ptape' }); roll.setAttribute('aria-hidden', 'true'); box.append(roll, el('i', { className: 'phead', hidden: true }));
+    if (ui.draw) box.append(movePad(b, i));
     for (let r = 0; r < 8; r++) {
       const has = S.pats[b.pat][r] && S.pads[r], off = b.mute >> r & 1;
       const c = el('button', { className: 'cell' + (off ? ' off' : ''), disabled: !has });
@@ -2408,6 +2455,7 @@ $('accBrush').onclick = () => { ui.accBrush = !ui.accBrush; syncGrooveUI(); say(
     applySw((S.swing || 0) + dir * (e.shiftKey ? 1 : 5), true);
   };
 }
+$('drawMv').onclick = () => setDraw(!ui.draw);
 $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart('Part ' + (S.song.length + 1), ui.editPat, 4)); sync('all'); commit(); song(); };
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.playPat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
 $('demoSong').onclick = () => { closeMenu(); loadDemo(); };
@@ -2553,7 +2601,7 @@ function encodeSongPayload() {
     return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, da: p.recipe.drumAmp || 0 };
   });
   const hasAcc = S.acc && S.acc.some(row => row.some(Boolean));
-  const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.tr ? [b.tr] : [])]), skipped };
+  const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.mv ? [b.tr || 0, b.mv] : b.tr ? [b.tr] : [])]), skipped };
   const s = JSON.stringify(payload);
   const code = btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   if (code.length + 6 > MAX_SONG_HASH) return { err: 'Song recipe is too large for a URL link — use Save as WAV instead.' };
@@ -2652,7 +2700,7 @@ function decodeSongUrl(hash) {
     const pats = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.pats[pi]?.[r] | 0) & 0xffff));
     const acc = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.acc?.[pi]?.[r] | 0) & pats[pi][r]));
     const swing = Math.max(0, Math.min(100, Math.round(+obj.sw || 0)));
-    const songParts = obj.song.slice(0, 32).map((b, i) => mkPart(String(b[0] || 'Part ' + (i + 1)).slice(0, 16), Math.max(0, Math.min(3, b[1] | 0)), Math.max(1, Math.min(16, b[2] | 0)), (b[3] | 0) & 255, partKey(b[4])));
+    const songParts = obj.song.slice(0, 32).map((b, i) => mkPart(String(b[0] || 'Part ' + (i + 1)).slice(0, 16), Math.max(0, Math.min(3, b[1] | 0)), Math.max(1, Math.min(16, b[2] | 0)), (b[3] | 0) & 255, partKey(b[4]), partMove(b[5])));
     if (!songParts.length) return null;
     const firstPatch = newPads.find(p => p && p.patch && !/^start/.test(p.sid))?.patch || clone(PRESETS['Rubber bass']);
     return { data: { v: 1, bpm, swing, patch: clone(firstPatch), pads: newPads, pats, acc, song: songParts, done: S.done }, localSmp, omitted };

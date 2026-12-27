@@ -28,7 +28,7 @@ class SongEngine {
     this.playing = false; this.mode = 'loop'; this.patchOn = true; this.swing = 0;
     this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
     this.pats = []; this.acc = []; this.cur = 0; this.queued = null; this.song = [];
-    this.pads = []; this.voices = [];
+    this.pads = []; this.voices = []; this.buses = []; this.bus = null; // a bus is one playing song part, so its move reaches its own sounds only
     this.samples = Object.create(null); // ids can come from a link, so no inherited names
     this.loom = null;
     this.key = null; this.keyPitch = 0; this.sinceKey = 1e9;
@@ -141,7 +141,7 @@ class SongEngine {
       case 'queue': if (this.playing && this.mode === 'loop') this.queued = m.pat; else this.cur = m.pat; break;
       case 'play':
         this.runId = m.run ?? ++this.runId;
-        this.playing = true; this.mode = m.mode; this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.queued = null;
+        this.playing = true; this.mode = m.mode; this.bus = null; this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.queued = null;
         this.playMark = this.beatMark = this.barMark = this.total; this.keyMark = -1;
         this.saveSnap();
         break;
@@ -214,9 +214,40 @@ class SongEngine {
       this.emit({ t: 'bar', pat: this.cur, bar: this.bar });
     }
     if (this.mode === 'song' && !this.song[this.block]) { this.halt(true); return; } // the playing part was removed
+    if (this.mode === 'song') this.moveTick(s);
     if (s % 4 === 0) this.beatMark = this.total;
     const rows = this.pats[this.cur], accs = this.acc && this.acc[this.cur], mute = this.mode === 'song' ? this.song[this.block].mute : 0;
     if (rows) for (let i = 0; i < 8; i++) if (rows[i] >> s & 1 && !(mute >> i & 1)) this.hit(i, !!(accs && (accs[i] >> s & 1)));
+  }
+  // A move is a letter (f filter, v volume) and 17 heights from 0 to z, spread evenly over the part. z is fully open.
+  static move(mv, t) {
+    const x = Math.max(0, Math.min(16, t * 16)), i = Math.min(15, Math.floor(x)), h = j => parseInt(mv[j + 1], 36) / 35;
+    return h(i) + (h(i + 1) - h(i)) * (x - i);
+  }
+  moveTick(s) { // once a step: where this part's move is now and where it will be at the next step
+    const part = this.song[this.block], id = part.id ?? this.block, at = this.blockBar * 16 + s, len = part.bars * 16;
+    if (!this.bus || this.bus.id !== id) {
+      if (this.bus) this.bus.v0 = this.bus.v1; // sounds still ringing from the last part hold its final value
+      this.buses.push(this.bus = { id, on: false, k: 'f', x: 1, v0: 1, v1: 1, s1: 0, s2: 0, sum: 0, n: 0 });
+      if (part.mv) this.bus.x = SongEngine.move(part.mv, at / len);
+    }
+    const b = this.bus;
+    if (part.mv) { b.on = true; b.k = part.mv[0]; b.v0 = SongEngine.move(part.mv, at / len); b.v1 = SongEngine.move(part.mv, (at + 1) / len); }
+    else b.v0 = b.v1 = 1;
+  }
+  moveMix(b, frac) { // one sample of one part's sounds, through its move
+    const to = b.v0 + (b.v1 - b.v0) * (b === this.bus ? frac : 1);
+    b.x += (to - b.x) * 0.005; if (Math.abs(to - b.x) < 1e-5) b.x = to;
+    let y = b.sum * b.x * b.x;
+    if (b.k === 'f') {
+      const G = Math.tan(3.14159265 * Math.min(this.sr * 0.45, 90 * Math.pow(2, b.x * 7.6)) / this.sr), a1 = 1 / (1 + G * (G + 0.9));
+      const v3 = b.sum - b.s2, bp = a1 * b.s1 + G * a1 * v3, low = b.s2 + G * bp;
+      b.s1 = 2 * bp - b.s1; b.s2 = 2 * low - b.s2;
+      const dry = Math.max(0, (b.x - 0.94) / 0.06); // fully open is exactly the untouched sound
+      y = dry >= 1 ? b.sum : low * (1 - dry) + b.sum * dry;
+    }
+    if (b.x === 1 && b.v0 === 1 && b.v1 === 1 && !(b === this.bus && this.song[this.block]?.mv)) { b.on = false; b.s1 = b.s2 = 0; }
+    return y;
   }
   hit(i, accent = false) {
     const pad = this.pads[i], part = this.playing && this.mode === 'song' ? this.song[this.block] : null;
@@ -226,7 +257,7 @@ class SongEngine {
     const n = smp.d.length, a = pad.start * n, b = Math.max(a + 32, pad.end * n);
     const rate = Math.pow(2, pad.semi / 12) * smp.sr / this.sr;
     const gain = pad.gain * (accent ? 1.38 : 1);
-    this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain, fade: 0, age: 0 });
+    this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain, fade: 0, age: 0, bus: part ? this.bus : null });
   }
   remember(j) { // keep the patches that can still be heard in the rings, and no older
     const h = this.hist, z = h[h.length - 1];
@@ -438,7 +469,7 @@ class SongEngine {
         if (this.toNext <= 0) {
           this.tick();
           const sw = Math.max(0, Math.min(100, this.swing || 0)) / 100 / 3;
-          this.toNext += seqLen * ((this.step & 1) ? (1 - sw) : (1 + sw));
+          this.toNext += this.stepNow = seqLen * ((this.step & 1) ? (1 - sw) : (1 + sw));
         }
         this.toNext--;
       }
@@ -577,8 +608,16 @@ class SongEngine {
         const left = q.rate > 0 ? q.b - q.pos : q.pos - q.a;
         s *= Math.min(1, ++q.age / 32, left / 64);
         if (q.fade) { s *= q.fade; q.fade -= 1 / 150; if (q.fade <= 0) { this.voices.splice(j, 1); continue; } }
-        pads += s * q.gain; q.pos += q.rate;
+        if (q.bus) q.bus.n = 1;
+        if (q.bus && q.bus.on) q.bus.sum += s * q.gain; else pads += s * q.gain;
+        q.pos += q.rate;
         if (q.pos >= q.b || q.pos < q.a) this.voices.splice(j, 1);
+      }
+      for (let j = this.buses.length - 1; j >= 0; j--) {
+        const b = this.buses[j];
+        if (b.on) pads += this.moveMix(b, Math.max(0, Math.min(1, 1 - this.toNext / this.stepNow)));
+        if (!b.n && b !== this.bus && Math.abs(b.s1) + Math.abs(b.s2) < 1e-5) this.buses.splice(j, 1);
+        b.sum = b.n = 0;
       }
       // Time Loom live scrub/loop voice with click-free crossfade (mixes into live audio, ringL, and WAV take!)
       let loomOut = 0;
