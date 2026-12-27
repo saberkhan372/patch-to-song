@@ -579,3 +579,95 @@ test('SongEngine.regrow warms up Space FX Echo/Room tails on bar > 0 while stayi
   assert.ok(liveFirst16 > 0.03, `live bar should have Room tail on silent step 0 (got ${liveFirst16.toFixed(4)})`);
   assert.ok(regFirst16 > liveFirst16 * 0.5, `regrown bar must preserve warmed-up Room tail (live=${liveFirst16.toFixed(4)}, reg=${regFirst16.toFixed(4)})`);
 });
+
+test('Groove: Swing delays odd 16th steps cleanly while keeping exact bar length, and Accents boost hit amplitude', () => {
+  const mkImpulse = () => { const d = new Float32Array(256); for (let i = 0; i < 64; i++) d[i] = 0.5 * Math.exp(-i / 18); return d; };
+  const renderGroove = (swing, accMask) => {
+    const e = new SongEngine(sr);
+    e.msg({ t: 'patch', patch: patch() });
+    e.msg({ t: 'sample', id: 'hat', d: mkImpulse(), sr });
+    e.msg({ t: 'set', v: {
+      bpm: 120, swing, patchOn: false,
+      pads: [{ sid: 'hat', start: 0, end: 1, semi: 0, gain: 0.6, rev: false }],
+      pats: [[0b0000000000000111]], // steps 0, 1, 2
+      acc: [[accMask]],
+      song: []
+    } });
+    e.msg({ t: 'play', mode: 'loop' });
+    const out = new Float32Array(bar);
+    for (let i = 0; i < out.length; i += 128) e.render(out.subarray(i, i + 128), Math.min(128, out.length - i));
+    return out;
+  };
+  const stepN = sr * 60 / 120 / 4; // 5512.5 samples at 120 BPM
+  const findPeak = (arr, center, win = 2400) => {
+    let best = -1, bestV = 0;
+    for (let i = Math.max(0, Math.floor(center - win)); i < Math.min(arr.length, Math.ceil(center + win)); i++) {
+      if (Math.abs(arr[i]) > bestV) { bestV = Math.abs(arr[i]); best = i; }
+    }
+    return { at: best, val: bestV };
+  };
+
+  const straight = renderGroove(0, 0);
+  const swung = renderGroove(100, 0);
+  const s1 = findPeak(straight, stepN), sw1 = findPeak(swung, stepN * (4 / 3));
+  const s2 = findPeak(straight, stepN * 2), sw2 = findPeak(swung, stepN * 2);
+  const shift = sw1.at - s1.at;
+  assert.ok(Math.abs(shift - stepN / 3) < 40, `100% swing should delay step 1 by ~1/3 step (~${Math.round(stepN / 3)}), got ${shift}`);
+  assert.ok(Math.abs(sw2.at - s2.at) < 10, `step 2 must stay locked to the exact 8th-note beat (diff=${sw2.at - s2.at})`);
+
+  // Accent on step 2 must be measurably louder than unaccented step 0 & straight step 2
+  const accented = renderGroove(0, 0b0000000000000100);
+  const p0 = findPeak(accented, 32, 200), p2 = findPeak(accented, stepN * 2, 200);
+  assert.ok(p2.val > p0.val * 1.25, `accented step 2 (${p2.val.toFixed(3)}) must be louder than normal step 0 (${p0.val.toFixed(3)})`);
+});
+
+test('Shared-link state tuple reproduces Echo + LFO Space FX recipe nearly sample-for-sample', () => {
+  const caps = [];
+  const e = new SongEngine(sr, m => { if (m.t === 'captured') caps.push(m); });
+  const fxPatch = {
+    p: {
+      on: 255, notes: [0, 0, 3, 0, 5, 3, 1, 2], lfoRate: 2.3, lfoShape: 0,
+      envA: 0.01, envD: 0.25, envS: 0.45, envR: 0.2,
+      oscTune: 0, oscMod: 0, oscWave: 2,
+      filtCut: 1100, filtRes: 0.35, filtMod: 0.4, filtMode: 0,
+      fxMode: 0, fxTime: 0.32, fxFeed: 0.62, fxMix: 0.55,
+      ampLevel: 0.85, outVol: 0.8
+    },
+    cables: ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'lfo.out>filter.mod', 'lfo.out>fx.mod', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>fx.in', 'fx.out>out.in']
+  };
+  e.msg({ t: 'patch', patch: fxPatch });
+  e.msg({ t: 'set', v: { bpm: 100, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const buf = new Float32Array(128), bar100 = Math.round(sr * 240 / 100);
+  for (let left = bar100 * 2 + 1024; left > 0; left -= 128) e.render(buf, Math.min(128, left));
+  e.msg({ t: 'capture', src: 'patch', beats: 4, id: 'patch' });
+  const cap = caps.at(-1);
+  assert.ok(cap && cap.recipe, 'must capture Echo + LFO bar');
+
+  // Local regrow vs simulated #song= serialized/deserialized state tuple
+  const local = SongEngine.regrow(cap.recipe);
+  const rSt = cap.recipe.st;
+  const e2 = new SongEngine(sr);
+  e2.rng = rSt.rng;
+  e2.msg({ t: 'patch', patch: fxPatch });
+  e2.msg({ t: 'set', v: { bpm: rSt.bpm, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+  e2.sm.live = 1; e2.sm.cut = fxPatch.p.filtCut; e2.sm.amp = fxPatch.p.ampLevel; e2.sm.vol = fxPatch.p.outVol;
+  e2.msg({ t: 'play', mode: 'loop' });
+  e2.lfoPhase = +rSt.lfoPhase.toFixed(4); e2.phase = +rSt.phase.toFixed(4);
+  e2.step = rSt.step; e2.bar = rSt.bar;
+  e2.env = +rSt.env.toFixed(4); e2.envUp = rSt.envUp; e2.gateWas = rSt.gateWas;
+  e2.toNext = +rSt.toNext.toFixed(3); e2.sm.fxT = +rSt.sm.fxT.toFixed(5);
+  e2.hold = +rSt.hold.toFixed(4); e2.ic1 = +rSt.ic1.toFixed(4); e2.ic2 = +rSt.ic2.toFixed(4);
+  for (let i = 0; i < e2.v.length; i++) e2.v[i] = +rSt.v[i].toFixed(4);
+  const sharedRec = { ...cap.recipe, st: e2.snapshot(), evs: [] };
+  const shared = SongEngine.regrow(sharedRec);
+
+  assert.equal(local.d.length, shared.d.length);
+  let sumSq = 0, sigSq = 0;
+  for (let i = 0; i < local.d.length; i++) {
+    const df = local.d[i] - shared.d[i];
+    sumSq += df * df; sigSq += local.d[i] * local.d[i];
+  }
+  const relRms = Math.sqrt(sumSq / Math.max(1e-9, sigSq));
+  assert.ok(relRms < 0.01, `shared-link Echo+LFO regrow must match local regrow within 1% RMS (got ${(relRms * 100).toFixed(3)}%)`);
+});

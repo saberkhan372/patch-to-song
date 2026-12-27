@@ -24,9 +24,9 @@ class SongEngine {
     this.rvAps = [227, 557].map(n => ({ d: new Float32Array(Math.max(16, Math.round(n * sc))), i: 0 }));
     this.fxHold = 0; this.fxCnt = 0; this.mixMeter = 0;
     this.rng = 0x12345678;
-    this.playing = false; this.mode = 'loop'; this.patchOn = true;
+    this.playing = false; this.mode = 'loop'; this.patchOn = true; this.swing = 0;
     this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
-    this.pats = []; this.cur = 0; this.queued = null; this.song = [];
+    this.pats = []; this.acc = []; this.cur = 0; this.queued = null; this.song = [];
     this.pads = []; this.samples = {}; this.voices = [];
     this.loom = null;
     this.key = null; this.keyPitch = 0; this.sinceKey = 1e9;
@@ -211,16 +211,17 @@ class SongEngine {
     }
     if (this.mode === 'song' && !this.song[this.block]) { this.halt(true); return; } // the playing part was removed
     if (s % 4 === 0) this.beatMark = this.total;
-    const rows = this.pats[this.cur], mute = this.mode === 'song' ? this.song[this.block].mute : 0;
-    if (rows) for (let i = 0; i < 8; i++) if (rows[i] >> s & 1 && !(mute >> i & 1)) this.hit(i);
+    const rows = this.pats[this.cur], accs = this.acc && this.acc[this.cur], mute = this.mode === 'song' ? this.song[this.block].mute : 0;
+    if (rows) for (let i = 0; i < 8; i++) if (rows[i] >> s & 1 && !(mute >> i & 1)) this.hit(i, !!(accs && (accs[i] >> s & 1)));
   }
-  hit(i) {
+  hit(i, accent = false) {
     const pad = this.pads[i], smp = pad && this.samples[pad.sid];
     if (!smp) return;
     for (const v of this.voices) if (v.pad === i) v.fade = v.fade || 1;
     const n = smp.d.length, a = pad.start * n, b = Math.max(a + 32, pad.end * n);
     const rate = Math.pow(2, pad.semi / 12) * smp.sr / this.sr;
-    this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain: pad.gain, fade: 0, age: 0 });
+    const gain = pad.gain * (accent ? 1.38 : 1);
+    this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain, fade: 0, age: 0 });
   }
   remember(j) { // keep the patches that can still be heard in the rings, and no older
     const h = this.hist, z = h[h.length - 1];
@@ -272,7 +273,7 @@ class SongEngine {
     const usesWetFx = !recipe.hand && st.playing && (st.bar >= 0 || recipe.preRoll) && (startPatch.p.fxMode || 0) < 2 && startPatch.cables.some(c => c.endsWith('>fx.in'));
     if (usesWetFx) {
       const saved = e.snapshot();
-      const preLen = Math.min(Math.round(e.sr * 2.5), Math.round(16 * e.stepLen()));
+      const preLen = Math.min(Math.round(e.sr * 4), Math.round(32 * e.stepLen()));
       const warm = new Float32Array(128);
       for (let done = 0; done < preLen; done += 128) e.render(warm, Math.min(128, preLen - done));
       Object.assign(e, {
@@ -411,7 +412,11 @@ class SongEngine {
     for (let i = 0; i < n; i++) {
       if (this.playing && this.toNext <= 0 && (this.step + 1) % 4 === 0) this.saveSnap();
       if (this.playing) {
-        if (this.toNext <= 0) { this.tick(); this.toNext += seqLen; }
+        if (this.toNext <= 0) {
+          this.tick();
+          const sw = Math.max(0, Math.min(100, this.swing || 0)) / 100 / 3;
+          this.toNext += seqLen * ((this.step & 1) ? (1 - sw) : (1 + sw));
+        }
         this.toNext--;
       }
       // Sequencer: eight notes per bar, two pattern steps each
