@@ -235,20 +235,48 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 /* Hero Catch Deck: 8 Tactile Dark-Screened Waveform Pads + Bold Coral Catch */
 #deck{display:flex;align-items:stretch;gap:8px;padding:6px max(12px,1.2vw) 4px}
+#padsWrap{position:relative;flex:1;min-width:0;display:flex}
 #pads{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
-.pad{position:relative;height:62px;min-height:48px;border-radius:7px;background:var(--screen);color:var(--screen-ink);border:1.5px solid #342D3B;text-align:left;padding:5px 7px;display:flex;flex-direction:column;justify-content:space-between;font-weight:700;font-size:13px;line-height:1.05;touch-action:none;overflow:hidden;box-shadow:0 3px 0 #141018,inset 0 1px 0 #ffffff1c;transition:transform .09s ease,box-shadow .09s ease}
+#familyCords{position:absolute;left:0;right:0;top:-8px;height:calc(100% + 8px);width:100%;pointer-events:none;z-index:5;overflow:visible}
+#familyCords path{fill:none;stroke-linecap:round;transition:opacity .15s ease,stroke-width .15s ease}
+#familyCords .fcord-bg{stroke:#1E1A22;stroke-width:5;opacity:.65}
+#familyCords .fcord{stroke-width:2.6;opacity:.85}
+#familyCords .fcord.dim{opacity:.22}#familyCords .fcord-bg.dim{opacity:.15}
+#familyCords .fcord.hi{stroke-width:3.4;opacity:1}
+#familyCords .fcord.frz{stroke-dasharray:4 4;opacity:.75}
+#familyCords .fcord.pulse{stroke:#fff!important;stroke-width:4.5!important;opacity:1!important}
+#familyCords circle{pointer-events:none}
+.pad{position:relative;height:62px;min-height:48px;border-radius:7px;background:var(--screen);color:var(--screen-ink);border:1.5px solid #342D3B;text-align:left;padding:5px 7px;display:flex;flex-direction:column;justify-content:space-between;font-weight:700;font-size:13px;line-height:1.05;touch-action:none;overflow:hidden;box-shadow:0 3px 0 #141018,inset 0 1px 0 #ffffff1c;transition:transform .09s ease,box-shadow .09s ease,border-color .14s ease,filter .12s ease}
 .pad:active,.pad.pressed{transform:translateY(2px);box-shadow:0 1px 0 #141018}
 .pad.empty{background:var(--bg);color:var(--soft);border-color:var(--line);font-weight:600;box-shadow:inset 0 1px 3px #00000018}
+.pad.print{background:#2D2926;border:1.5px dashed #9D9382;box-shadow:0 3px 0 #1A1715,inset 0 0 0 1px #ffffff0e}
+.pad.print::before,.pad.print::after{content:"";position:absolute;width:16px;height:6px;background:#EAE6DAbb;z-index:2;pointer-events:none}
+.pad.print::before{top:2px;left:-4px;transform:rotate(-32deg)}
+.pad.print::after{top:2px;right:-4px;transform:rotate(32deg)}
+.pad.frozen{border-color:var(--mod);box-shadow:0 3px 0 #141018,inset 0 0 0 1.5px #5EB9F088}
 .pad.next{outline:2.5px dashed var(--sound);outline-offset:-3px;color:var(--ink)}
 .pad.sel{outline:3px solid var(--ink);outline-offset:1px;border-color:var(--time)}
-.pad.hit{background:var(--sound);color:var(--ink);border-color:#CC4E35}
+.pad.fam-hi:not(.sel){outline:2px solid var(--mod);outline-offset:1px}
+.pad.anc-docked{outline:3px solid var(--mod);outline-offset:1px;box-shadow:0 0 0 4px #5EB9F055,0 3px 0 #141018}
+.pad.hit{background:var(--sound);color:var(--ink);border-color:#CC4E35;transform:scale(.97) translateY(1px)}
 .pad.confirm{outline:3px solid var(--danger);outline-offset:1px;background:var(--danger);color:#fff}
 .pad.caught{animation:catchPop .28s cubic-bezier(.2,1.4,.4,1)}
+.pad.shiver{animation:padShiver .22s ease-in-out}
+.pad.rippled{animation:rippleWave .34s cubic-bezier(.2,1.5,.4,1)}
 @keyframes catchPop{0%{transform:scale(.84) translateY(-10px);box-shadow:0 0 0 5px var(--time)}100%{transform:none}}
+@keyframes padShiver{0%,100%{transform:none}30%{transform:translateX(-1.5px) rotate(-.6deg);filter:brightness(1.22)}70%{transform:translateX(1.5px) rotate(.6deg);filter:brightness(1.18)}}
+@keyframes rippleWave{0%{transform:scale(.92);box-shadow:0 0 0 5px var(--mod);filter:brightness(1.4)}55%{transform:scale(1.04) translateY(-2px);box-shadow:0 0 0 3px var(--time)}100%{transform:none}}
 .pad.child-osc{border-top:4px solid var(--time)}.pad.child-lfo{border-top:4px solid var(--mod)}.pad.child-both{border-top:4px solid var(--screen-ink)}
 .pwave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:6px;display:block;z-index:0}
-.pad>span,.pad .pbot{position:relative;z-index:1;text-shadow:0 1px 2px #000000aa}
-.pad.empty>span,.pad.empty .pbot,.pad.hit>span,.pad.hit .pbot{text-shadow:none}
+.ptop{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%}
+.ptop>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 2px #000000aa}
+.pad .pbot{position:relative;z-index:1;text-shadow:0 1px 2px #000000aa}
+.pad.empty .ptop>span,.pad.empty .pbot,.pad.hit .ptop>span,.pad.hit .pbot{text-shadow:none}
+.pbadge{flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;letter-spacing:.03em;line-height:1}
+.pbadge.sock{width:9px;height:9px;border-radius:50%;background:var(--screen);border:2.2px solid var(--sound)}
+.pad.child-osc .pbadge.sock{border-color:var(--time)}.pad.child-lfo .pbadge.sock{border-color:var(--mod)}.pad.child-both .pbadge.sock{border-color:#fff}
+.pbadge.tape{padding:1px 4px;border-radius:3px;background:#EAE6DA26;color:#DFDACB;border:1px solid #9D938266}
+.pbadge.lock{width:14px;height:14px;color:var(--mod)}
 .pad small{font-size:12px;font-weight:600;opacity:.85}
 .pbot{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%}
 .pglyph{width:26px;height:11px;flex:none;display:block;overflow:visible}
@@ -327,7 +355,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #deck{flex-wrap:wrap}#pads{order:2;flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
   #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
 }
-@media(prefers-reduced-motion:reduce){.point,.pad.caught{animation:none!important}.point{outline:3px solid var(--ink)}}
+@media(prefers-reduced-motion:reduce){.point,.pad.caught,.pad.shiver,.pad.rippled{animation:none!important}.pad.shiver,.pad.rippled{filter:brightness(1.25)}.point{outline:3px solid var(--ink)}}
 </style></head><body>
 <header class="row">
  <h1>Patch to song</h1>
@@ -410,7 +438,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   </div>
  </div>
  <div id="deck" role="region" aria-label="Catch deck and pads">
-  <div id="pads" role="group" aria-label="Pads, keys 1 to 8"></div>
+  <div id="padsWrap">
+   <svg id="familyCords" aria-hidden="true"></svg>
+   <div id="pads" role="group" aria-label="Pads, keys 1 to 8"></div>
+  </div>
   <button id="capture" title="Catch the last bar onto the next empty pad"><span>Catch</span><small id="capMeta">1 bar · patch</small></button>
  </div>
  <div id="handBar" role="region" aria-label="Playable keys and 16-step row">

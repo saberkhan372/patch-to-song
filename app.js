@@ -158,10 +158,26 @@ function travel(a, b) { if (!a.length) return; stopProbe(); closeRewind(); ui.ch
 /* ---------- audio ---------- */
 let ctx, node, speaker, send = () => {}, starting;
 const sent = new Set();
+let lastShiver = 0;
+function shiverDescendants() {
+  if (!ui.editingAnc) return;
+  const now = performance.now();
+  if (now - lastShiver < 240) return;
+  lastShiver = now;
+  const desc = findDescendants(ui.editingAnc.aid);
+  for (const idx of desc) {
+    const b = $('pad' + idx);
+    if (!b) continue;
+    b.classList.remove('shiver');
+    void b.offsetWidth;
+    b.classList.add('shiver');
+    setTimeout(() => b.classList.remove('shiver'), 240);
+  }
+}
 function sync(what) {
   ui.dirty = 1;
   for (const id of usedSampleIds()) if (!sent.has(id) && smp[id]) { send({ t: 'sample', id, ...smp[id] }); if (ctx) sent.add(id); }
-  if (!what || what === 'patch') send({ t: 'patch', patch: S.patch });
+  if (!what || what === 'patch') { send({ t: 'patch', patch: S.patch }); if (what === 'patch' && !ui.openingAnc) shiverDescendants(); }
   if (what !== 'patch') {
     send({ t: 'set', v: { bpm: S.bpm, pads: S.pads, pats: S.pats, song: S.song, patchOn: ui.live && !ui.rec } });
   }
@@ -275,9 +291,9 @@ function padParentAids(p) {
 }
 function renderRippleBar() {
   const anc = ui.editingAnc;
-  if (!anc || ui.view !== 'patch') { $('rippleBar').hidden = true; guide(); return; }
+  if (!anc || ui.view !== 'patch') { $('rippleBar').hidden = true; drawFamilyCords(); guide(); return; }
   const p = S.pads.find(x => x && aidOf(x) === anc.aid);
-  if (!p || !p.recipe) { ui.editingAnc = null; $('rippleBar').hidden = true; guide(); return; }
+  if (!p || !p.recipe) { ui.editingAnc = null; $('rippleBar').hidden = true; drawFamilyCords(); guide(); return; }
   const sibs = S.pads.filter(x => x && aidOf(x) === anc.aid && !x.frozen).length;
   const kids = findDescendants(anc.aid).length;
   const tot = sibs + kids;
@@ -286,7 +302,84 @@ function renderRippleBar() {
     el('span', { textContent: `Editing "${p.name}"${kids ? ` (${kids} living descendant${kids > 1 ? 's' : ''})` : ''} — tweak knobs or cables, then Ripple.` }),
     el('div', { className: 'row' }, btn(tot > 1 ? `Ripple (${tot} pads)` : 'Update pad', () => rippleAncestor()), btn('Done', () => { ui.editingAnc = null; renderRippleBar(); }))
   );
+  drawFamilyCords();
   guide();
+}
+function padFamilySet(idx) {
+  const p = S.pads[idx]; if (!p) return new Set();
+  const aids = new Set([aidOf(p)]);
+  for (let pass = 0; pass < 6; pass++) {
+    let added = false;
+    for (const q of S.pads) {
+      if (!q) continue;
+      const qa = aidOf(q), ps = padParentAids(q);
+      if (aids.has(qa)) { for (const pa of ps) if (!aids.has(pa)) { aids.add(pa); added = true; } }
+      else if (ps.some(pa => aids.has(pa))) { aids.add(qa); added = true; }
+    }
+    if (!added) break;
+  }
+  return aids;
+}
+function drawFamilyCords(pulseChildren = null) {
+  const svg = $('familyCords'), wrap = $('padsWrap');
+  if (!svg || !wrap) return;
+  const wr = wrap.getBoundingClientRect();
+  svg.textContent = '';
+  // Collect parent -> child pad links
+  const links = [];
+  S.pads.forEach((child, ci) => {
+    if (!child) return;
+    const oAid = child.patch?.p?.oscWave === 5 && (child.patch.p.oscSrc?.aid || child.patch.p.oscSrc?.sid);
+    const lAid = child.patch?.p?.lfoShape === 4 && (child.patch.p.lfoSrc?.aid || child.patch.p.lfoSrc?.sid);
+    for (const pa of padParentAids(child)) {
+      const pi = S.pads.findIndex(q => q && aidOf(q) === pa);
+      if (pi < 0 || pi === ci) continue;
+      const isO = oAid === pa || (oAid && S.pads[pi]?.sid === oAid);
+      const isL = lAid === pa || (lAid && S.pads[pi]?.sid === lAid);
+      const role = isO && isL ? 'both' : isO ? 'osc' : 'lfo';
+      links.push({ pi, ci, role, frozen: !!child.frozen });
+    }
+  });
+  // Active family focus for highlighting pads & cords
+  let focusAids = null;
+  if (ui.editingAnc) {
+    focusAids = new Set([ui.editingAnc.aid, ...findDescendants(ui.editingAnc.aid).map(i => aidOf(S.pads[i]))]);
+  } else if (ui.hoverPad != null && S.pads[ui.hoverPad]) {
+    const fs = padFamilySet(ui.hoverPad);
+    if (fs.size > 1) focusAids = fs;
+  } else if (S.pads[ui.pad]) {
+    const fs = padFamilySet(ui.pad);
+    if (fs.size > 1) focusAids = fs;
+  }
+  S.pads.forEach((p, i) => {
+    const b = $('pad' + i); if (!b) return;
+    const isAnc = !!(ui.editingAnc && p && aidOf(p) === ui.editingAnc.aid);
+    const inFam = !!(focusAids && p && focusAids.has(aidOf(p)));
+    b.classList.toggle('anc-docked', isAnc);
+    b.classList.toggle('fam-hi', inFam && !isAnc && links.some(l => l.pi === i || l.ci === i));
+  });
+  if (!links.length || !wr.width) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const mk = (t, attrs) => { const n = document.createElementNS(ns, t); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); svg.append(n); return n; };
+  links.forEach((lk, k) => {
+    const bp = $('pad' + lk.pi), bc = $('pad' + lk.ci);
+    if (!bp || !bc) return;
+    const rp = bp.getBoundingClientRect(), rc = bc.getBoundingClientRect();
+    const x1 = rp.x + rp.width * .5 - wr.x, x2 = rc.x + rc.width * .5 - wr.x;
+    const yBase = 10;
+    const span = Math.abs(x2 - x1);
+    const arch = Math.min(18, 8 + Math.round(span / 160) * 3 + (k % 3) * 2.5);
+    const mx = (x1 + x2) / 2, my = yBase - arch;
+    const d = `M${x1.toFixed(1)} ${yBase}Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${yBase}`;
+    const col = lk.role === 'both' ? '#F7F2EB' : lk.role === 'osc' ? COL.time : COL.modu;
+    const pAid = aidOf(S.pads[lk.pi]), cAid = aidOf(S.pads[lk.ci]);
+    const isHi = !focusAids || (focusAids.has(pAid) && focusAids.has(cAid));
+    const isPulse = !!(pulseChildren && pulseChildren.has(lk.ci));
+    mk('path', { d, class: 'fcord-bg' + (isHi ? '' : ' dim') });
+    mk('path', { d, stroke: col, class: 'fcord' + (isHi ? ' hi' : ' dim') + (lk.frozen ? ' frz' : '') + (isPulse ? ' pulse' : '') });
+    mk('circle', { cx: x1.toFixed(1), cy: yBase, r: isHi ? 3.2 : 2.2, fill: col, stroke: '#1E1A22', 'stroke-width': 1.2, opacity: isHi ? 1 : .35 });
+    mk('circle', { cx: x2.toFixed(1), cy: yBase, r: isHi ? 3.2 : 2.2, fill: lk.frozen ? '#1E1A22' : col, stroke: col, 'stroke-width': 1.5, opacity: isHi ? 1 : .35 });
+  });
 }
 function findDescendants(rootAid) {
   const seen = new Set([rootAid]), out = [];
@@ -332,6 +425,8 @@ function rippleAncestor() {
   const descAids = [...new Set(descIdx.map(i => aidOf(S.pads[i])))];
   const pendingAids = new Set(descAids);
   const touched = [...rootPads];
+  const genByAid = new Map([[anc.aid, 0]]);
+  const genByPad = new Map(rootPads.map(i => [i, 0]));
   for (let pass = 0; pass < 8 && pendingAids.size; pass++) {
     let progress = false;
     for (const daid of [...pendingAids]) {
@@ -358,6 +453,8 @@ function rippleAncestor() {
       smp[cNew] = res;
       aidToSid.set(daid, cNew);
       dirtyAids.add(daid);
+      const gen = 1 + Math.max(0, ...pAids.map(a => genByAid.get(a) ?? 0));
+      genByAid.set(daid, gen);
       const newParents = [trialPatch.p.oscWave === 5 && trialPatch.p.oscSrc?.sid, trialPatch.p.lfoShape === 4 && trialPatch.p.lfoSrc?.sid].filter(Boolean);
       for (const gi of group) {
         const gp = S.pads[gi];
@@ -365,16 +462,40 @@ function rippleAncestor() {
         gp.parents = [...newParents]; gp.parentAids = pAids;
         if (gp.recipe.parents) gp.recipe.parents = [...newParents];
         touched.push(gi);
+        genByPad.set(gi, gen);
       }
       progress = true;
     }
     if (!progress) break;
   }
   sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar();
-  if (!calm) touched.forEach((pi, k) => setTimeout(() => { const b = $('pad' + pi); if (b) { b.classList.add('caught'); setTimeout(() => b.classList.remove('caught'), 320); } }, k * 120));
-  // Audition the first updated descendant (or updated pad) so the player hears the payoff right away!
-  const previewIdx = touched.find(i => !rootPads.includes(i)) ?? touched[0];
-  if (previewIdx != null && ctx) send({ t: 'pad', i: previewIdx });
+  // Beat-synced Ripple cascade across generations!
+  const stepMs = 60000 / S.bpm / 4;
+  const toNextBeat = (ui.playing && ui.mode === 'loop' && ui.snap && ui.snap.step >= 0) ? Math.min(280, (4 - (ui.snap.step % 4)) * stepMs) : 0;
+  const maxGen = Math.max(0, ...genByPad.values());
+  for (let g = 0; g <= maxGen; g++) {
+    const padsInGen = touched.filter(pi => genByPad.get(pi) === g);
+    setTimeout(() => {
+      const pulseSet = new Set(padsInGen);
+      drawFamilyCords(pulseSet);
+      for (const pi of padsInGen) {
+        const b = $('pad' + pi);
+        if (b) { b.classList.remove('rippled'); void b.offsetWidth; b.classList.add('rippled'); setTimeout(() => b.classList.remove('rippled'), 360); }
+      }
+      if (g === maxGen) setTimeout(() => drawFamilyCords(), 360);
+    }, toNextBeat + g * 130);
+  }
+  // Audition payoff: when stopped, play Parent -> Child; when playing, audition updated Child on the next beat!
+  const firstChild = touched.find(i => !rootPads.includes(i));
+  if (ctx) {
+    if (!ui.playing && firstChild != null && rootPads[0] != null) {
+      send({ t: 'pad', i: rootPads[0] });
+      setTimeout(() => send({ t: 'pad', i: firstChild }), 260);
+    } else {
+      const previewIdx = firstChild ?? touched[0];
+      if (previewIdx != null) setTimeout(() => send({ t: 'pad', i: previewIdx }), toNextBeat);
+    }
+  }
   note(`Rippled "${root.name}" across ${touched.length} ${touched.length === 1 ? 'pad' : 'pads'}! One Undo reverses the whole ripple.`);
 }
 async function hearLineage(idx) {
@@ -406,7 +527,9 @@ function openPadPatch(p) {
   if (!p || !p.patch) return;
   S.patch = clone(p.patch); ui.cable = null;
   ui.editingAnc = p.recipe ? { aid: aidOf(p), name: p.name } : null;
+  ui.openingAnc = true;
   sync('patch'); commit(); controls(); wires(); view('patch'); renderRippleBar();
+  ui.openingAnc = false;
   if (!ui.editingAnc) note(p.changed ? `Loaded the patch from the start of "${p.name}". Live knob sweeps stay in the audio clip.` : `Restored source patch for "${p.name}" without interrupting playback.`);
 }
 async function capture() {
@@ -1054,6 +1177,13 @@ function drawPadWave(c, p, pos) {
     g.fillRect(Math.round(pos * (w - 2)), 0, 2, h);
   }
 }
+const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+function padStatusBadge(p) {
+  if (!p) return null;
+  if (p.frozen) { const b = el('span', { className: 'pbadge lock', title: 'Frozen — parent Ripples will skip this pad' }); b.innerHTML = LOCK_SVG; return b; }
+  if (!p.patch) return el('span', { className: 'pbadge tape', textContent: 'TAPE', title: 'Audio print (tape / full mix) — cannot Ripple' });
+  return el('span', { className: 'pbadge sock', title: 'Living sound — remembers its patch and can Ripple' });
+}
 function pads() {
   const t = target();
   $('capture').firstChild.textContent = t < 0 ? 'Pads full' : `Catch → Pad ${t + 1}`;
@@ -1062,20 +1192,26 @@ function pads() {
   $('pads').replaceChildren(...S.pads.map((p, i) => {
     const confirm = ui.placing && ui.placing.confirmIdx === i;
     const roleCls = p && p.role ? ' child-' + p.role : '';
+    const kindCls = !p ? ' empty' : !p.patch ? ' print' : ' living';
+    const frzCls = p && p.frozen ? ' frozen' : '';
     const cv = p ? el('canvas', { className: 'pwave' }) : null;
     if (cv) { cv.setAttribute('aria-hidden', 'true'); padCanvases.push([i, cv]); }
-    const b = el('button', { className: 'pad' + (p ? '' : ' empty') + (i === t ? ' next' : '') + (i === ui.pad ? ' sel' : '') + (confirm ? ' confirm' : '') + roleCls, id: 'pad' + i },
+    const badge = confirm ? null : padStatusBadge(p);
+    const topRow = el('div', { className: 'ptop' }, el('span', { textContent: confirm ? 'Replace?' : p ? p.name : i === t ? 'Next' : 'Empty' }), ...(badge ? [badge] : []));
+    const b = el('button', { className: 'pad' + kindCls + frzCls + (i === t ? ' next' : '') + (i === ui.pad ? ' sel' : '') + (confirm ? ' confirm' : '') + roleCls, id: 'pad' + i },
       ...(cv ? [cv] : []),
-      el('span', { textContent: confirm ? 'Replace?' : p ? p.name : i === t ? 'Next' : 'Empty' }),
+      topRow,
       el('div', { className: 'pbot' }, el('small', { textContent: i + 1 }), padGlyph(p)));
     b.onpointerdown = e => {
       e.preventDefault();
       hit(i);
       if (p && !ui.placing && ui.view === 'patch') padDrag = { i, x: e.clientX, y: e.clientY, moved: false };
     };
+    b.onpointerenter = () => { ui.hoverPad = i; drawFamilyCords(); };
+    b.onpointerleave = () => { if (ui.hoverPad === i) { ui.hoverPad = null; drawFamilyCords(); } };
     b.onclick = e => { if (e.detail === 0) { hit(i); $('pad' + i).focus(); } }; return b;
   }));
-  requestAnimationFrame(() => { for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); });
+  requestAnimationFrame(() => { for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); drawFamilyCords(); });
   document.querySelectorAll('#grid .rname').forEach((b, idx) => b.classList.toggle('sel', idx === ui.pad));
   renderHandSteps();
 }
@@ -1102,7 +1238,7 @@ function edit() {
   src.disabled = !p.patch; if (!p.patch) src.title = 'Captured everything playing — no single patch rebuilds a full mix';
   const toOsc = btn('→ Osc', () => bindPadTo('osc', ui.pad)); toOsc.title = 'Use this pad as Oscillator 6th wave (pitched & FM-able)';
   const toLfo = btn('→ LFO', () => bindPadTo('lfo', ui.pad)); toLfo.title = 'Use this pad’s shape as LFO 5th contour';
-  const frz = btn(p.frozen ? 'Unfreeze' : 'Freeze', () => { p.frozen = !p.frozen; commit(); edit(); renderRippleBar(); note(p.frozen ? `"${p.name}" is frozen — parent Ripples will skip it.` : `"${p.name}" unfrozen — parent Ripples will reconnect and update it.`); });
+  const frz = btn(p.frozen ? 'Unfreeze' : 'Freeze', () => { p.frozen = !p.frozen; commit(); pads(); edit(); renderRippleBar(); note(p.frozen ? `"${p.name}" is frozen — parent Ripples will skip it.` : `"${p.name}" unfrozen — parent Ripples will reconnect and update it.`); });
   frz.setAttribute('aria-pressed', !!p.frozen); frz.title = 'Lock pad against ancestor Ripple edits';
   const lin = padParentAids(p).length ? [btn('Lineage', () => hearLineage(ui.pad))] : [];
   const clr = btn('Clear', () => { S.pads[ui.pad] = null; sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar(); });
@@ -2010,8 +2146,8 @@ $('shareSong').onclick = async () => {
 };
 
 window.app = { get S() { return S; }, ui, smp, renderSong, encodeSongPayload, decodeSongUrl };
-const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); }); ro.observe($('mods'));
-document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); });
+const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods'));
+document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCords(); });
 all(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   ui.ready = true;
   const sh = decodeSongUrl(location.hash), pz = !sh && decodePuzzle(location.hash);
