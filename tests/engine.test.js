@@ -979,3 +979,9 @@ test('puzzles: what you can hear decides, not what you cannot', () => {
   const off = structuredClone(ok); off.p.on = 254; const w = structuredClone(off); w.p.notes[0] = 9; assert.ok(same(w, off), 'the note of a step that is off'); w.p.notes[1] = 9; assert.ok(!same(w, off));
   const space = v({}, q => { q.cables = q.cables.filter(c => c !== 'amp.out>out.in').concat('amp.out>fx.in', 'fx.out>out.in'); }), s2 = structuredClone(space); s2.p.fxTime = .9; assert.ok(!same(s2, space));
 });
+
+test('Harmony: a key change does not change how loud a resonant pad is', () => {
+  const p = gated({ filtCut: 330, filtRes: .75, filtMode: 1, notes: Array(8).fill(5), envS: 1 }), c = catchBar(p), all = d => level(d, 0, d.length);
+  const raw = Math.max(...[-5, -2, 3, 5, 7].map(t => Math.abs(20 * Math.log10(all(SongEngine.regrow(c.recipe, null, p, t).d) / all(c.d))))); assert.ok(raw > 4, `example needs levelling: ${raw}`);
+  for (const t of [-5, -2, 3, 5, 7]) { const v = SongEngine.retune(living(p, c), { m: { d: c.d, sr } }, t).d; assert.ok(Math.abs(20 * Math.log10(all(v) / all(c.d))) < 1.5, `${t}`); assert.ok(v.every(x => Math.abs(x) <= 1.0001)); }
+});

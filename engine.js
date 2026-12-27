@@ -303,6 +303,9 @@ class SongEngine {
     const n = base.d.length, d = new Float32Array(n); d.set(r.d.subarray(0, n));
     if (pad.recipe.drumAmp) { let pk = 1e-6; for (const x of d) pk = Math.max(pk, Math.abs(x)); for (let i = 0; i < n; i++) d[i] *= pad.recipe.drumAmp / pk * Math.min(1, (n - i) / 800); }
     if (r.d.length > n) { const f = Math.min(n >> 1, Math.floor(r.sr * 0.002)); for (let i = 0; i < f; i++) d[n - 1 - i] *= i / f; }
+    // A resonant filter stays put while the notes move, which can swallow a key. Match the loudness of the original.
+    let e0 = 0, e1 = 0, pk = 0; for (let i = 0; i < n; i++) { e0 += base.d[i] ** 2; e1 += d[i] ** 2; pk = Math.max(pk, Math.abs(d[i])); }
+    if (e0 > 0 && e1 > 0 && e0 !== e1) { const g = Math.min(Math.max(0.35, Math.min(2.8, Math.sqrt(e0 / e1))), Math.max(1, 1 / pk)); for (let i = 0; i < n; i++) d[i] *= g; }
     return { d, sr: r.sr };
   }
   static regrow(recipe, samples, patchOverride, tr = 0) {
