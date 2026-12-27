@@ -26,7 +26,8 @@ const modOf = port => MODS.find(m => m.id === port.split('.')[0]);
 const portName = port => { const m = modOf(port), k = port.split('.')[1]; return m.name + ' ' + ((OUTS.includes(port) ? m.outs : m.ins)[k]); };
 // time = steps, gates, playheads · modu = modulation · sound = audio. The rest are neutral screen tones.
 const COL = { time: '#F4C83B', modu: '#5EB9F0', sound: '#FF6E50', ink: '#F7F2EB', off: '#594E66', grid: '#352F3C' };
-const NOTES = [...Array(11)].map((_, d) => ['A', 'C', 'D', 'E', 'G'][d % 5]);
+const SCALE_NAMES = ['Minor', 'Major', 'Open', 'Deep', 'Folk'];
+const noteName = d => ['A', 'A♯', 'B', 'C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯'][(SCALES[S.patch.p.scale] || SCALES[0])[d % 5]];
 
 /* ---------- patches ---------- */
 const BASE = ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>out.in'];
@@ -48,7 +49,9 @@ const PRESETS = {
 /* ---------- state ---------- */
 const smp = Object.create(null); let sid = 0, bid = 0;
 const newId = () => 's' + Date.now().toString(36) + (sid++);
-const mkPart = (name, pat, bars, mute = 0) => ({ id: 'b' + Date.now().toString(36) + (bid++), name, pat, bars, mute });
+const PART_KEYS = [[-5, 'E ↓'], [-2, 'G ↓'], [0, 'A'], [3, 'C'], [5, 'D'], [7, 'E']]; // semitones a song part can move, named by its new home note
+const partKey = v => PART_KEYS.some(([n]) => n === v) ? v : 0;
+const mkPart = (name, pat, bars, mute = 0, tr = 0) => ({ id: 'b' + Date.now().toString(36) + (bid++), name, pat, bars, mute, ...(tr ? { tr } : {}) });
 const pad = (name, id, patch, changed = false, recipe = null, aid = null) => {
   const parents = recipe?.parents || [];
   const pAids = [];
@@ -89,6 +92,7 @@ function ensureGroove(s) {
   s.swing = Math.max(0, Math.min(100, Math.round(+s.swing)));
   if (!Array.isArray(s.acc) || s.acc.length < 4) s.acc = [0, 1, 2, 3].map(() => Array(8).fill(0));
   for (let i = 0; i < 4; i++) if (!Array.isArray(s.acc[i]) || s.acc[i].length < 8) s.acc[i] = Array(8).fill(0);
+  for (const b of s.song || []) if (b.tr != null && !partKey(b.tr)) delete b.tr;
   return s;
 }
 function ratchetTeeth() {
@@ -210,7 +214,34 @@ function sync(what) {
   }
   if (what !== 'patch') {
     send({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song, patchOn: ui.live && !ui.rec } });
+    tune();
   }
+}
+/* Song parts in another key. Each living pad is played again from its recipe at the new pitch, one at a time so nothing stalls.
+   These copies live only in memory: saves and links keep the recipe and the key. */
+const variants = Object.create(null); let tuning = null;
+function wantedVariants() {
+  const want = new Map();
+  for (const b of S.song) if (b.tr) S.pads.forEach((p, i) => { if (p && S.pats[b.pat][i] && smp[p.sid] && SongEngine.follows(p)) want.set(p.sid + '@' + b.tr, [p, b.tr]); });
+  return want;
+}
+function sendVariants() { if (ctx) for (const id in variants) if (!sent.has(id)) { send({ t: 'sample', id, ...variants[id] }); sent.add(id); } }
+function tune() { // resolves when every key the song needs is ready
+  const want = wantedVariants(), old = Object.keys(variants).filter(id => !want.has(id));
+  if (old.length) { for (const id of old) { delete variants[id]; sent.delete(id); } send({ t: 'unsample', ids: old }); }
+  sendVariants();
+  if (tuning || [...want.keys()].every(id => variants[id])) return tuning || Promise.resolve();
+  return tuning = (async () => {
+    for (;;) {
+      await new Promise(r => setTimeout(r));
+      const next = [...wantedVariants()].find(([id]) => !variants[id]); if (!next) break;
+      const [id, [p, tr]] = next; let v = null;
+      try { v = SongEngine.retune(p, smp, tr); } catch (e) {}
+      variants[id] = v || smp[p.sid]; // a sound that cannot be replayed stays where it was
+      sendVariants();
+    }
+    tuning = null;
+  })();
 }
 function audio() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return starting; }
@@ -222,7 +253,7 @@ function audio() {
     let ok = false;
     if (ctx.audioWorklet) {
       ok = await tryAdd('engine.js');
-      if (!ok) { const src = `const OUTS=${JSON.stringify(OUTS)},INS=${JSON.stringify(INS)},PENTA=${JSON.stringify(PENTA)},degToOct=${degToOct};${blep}\n${SongEngine}\nregisterProcessor('song-engine',class extends AudioWorkletProcessor{constructor(){super();this.e=new SongEngine(sampleRate,m=>this.port.postMessage(m));this.port.onmessage=v=>this.e.msg(v.data)}process(_,o){o=o[0];this.e.render(o[0],o[0].length);for(let c=1;c<o.length;c++)o[c].set(o[0]);return true}})`;
+      if (!ok) { const src = `const OUTS=${JSON.stringify(OUTS)},INS=${JSON.stringify(INS)},SCALES=${JSON.stringify(SCALES)},degToOct=${degToOct};${blep}\n${SongEngine}\nregisterProcessor('song-engine',class extends AudioWorkletProcessor{constructor(){super();this.e=new SongEngine(sampleRate,m=>this.port.postMessage(m));this.port.onmessage=v=>this.e.msg(v.data)}process(_,o){o=o[0];this.e.render(o[0],o[0].length);for(let c=1;c<o.length;c++)o[c].set(o[0]);return true}})`;
         ok = await tryAdd(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); }
     }
     if (ok) { node = new AudioWorkletNode(ctx, 'song-engine', { numberOfInputs: 0, outputChannelCount: [2] }); node.port.onmessage = e => heard(e.data); send = (m, give) => node.port.postMessage(m, give || []); }
@@ -276,7 +307,7 @@ function heard(m) {
 async function play(mode) {
   if (mode) ui.mode = mode;
   const run = ++ui.run; lastPat = -1;
-  ui.playing = true; transport(); pattern(); await audio(); if (!ui.playing || ui.run !== run) return;
+  ui.playing = true; transport(); pattern(); await audio(); if (ui.mode === 'song') await tune(); if (!ui.playing || ui.run !== run) return;
   sync(); if (ui.mode === 'loop') send({ t: 'queue', pat: ui.playPat }), send({ t: 'set', v: { cur: ui.playPat } });
   send({ t: 'play', mode: ui.mode, run }); did('play');
 }
@@ -1054,13 +1085,15 @@ function buildMods() {
   $('mods').append(rowTop, bay, rowBot);
   for (const m of MODS) {
     const badge = (m.id === 'osc' || m.id === 'lfo') ? el('span', { className: 'srcbadge', id: 'src-' + m.id })
-      : m.id === 'fx' ? el('button', { className: 'fx-btn', id: 'fxInsert', textContent: '+ Insert', onclick: toggleSpaceInsert }) : null;
+      : m.id === 'fx' ? el('button', { className: 'fx-btn', id: 'fxInsert', textContent: '+ Insert', onclick: toggleSpaceInsert })
+      : m.id === 'seq' ? el('select', { id: 'scaleSel', title: 'Which five notes the Sequencer and keys use', onchange: e => setScale(+e.target.value) }, ...SCALE_NAMES.map((n, v) => el('option', { textContent: n, value: v }))) : null;
+    if (m.id === 'seq') badge.setAttribute('aria-label', 'Scale');
     const h3 = badge ? el('h3', {}, m.name, badge) : el('h3', { textContent: m.name });
     const box = el('div', { className: `mod ${m.role} ${m.up ? 'up' : 'down'}${m.strip ? ' strip' : ''}`, id: 'm-' + m.id }, el('div', {}, h3, el('p', { textContent: m.say })));
     if (m.id === 'seq') { const st = el('div', { className: 'steps', id: 'steps' });
       for (let i = 0; i < 8; i++) { const r = el('input', { type: 'range', min: 0, max: 10, id: 'n' + i }); r.setAttribute('aria-label', `Note ${i + 1}`);
         const b = el('button', { id: 'g' + i });
-        r.oninput = () => { S.patch.p.notes[i] = +r.value; b.textContent = NOTES[r.value]; sync('patch'); checkChallenge(); }; r.onchange = commit;
+        r.oninput = () => { S.patch.p.notes[i] = +r.value; b.textContent = noteName(+r.value); r.setAttribute('aria-valuetext', b.textContent); sync('patch'); checkChallenge(); }; r.onchange = commit;
         b.onclick = () => { S.patch.p.on ^= 1 << i; sync('patch'); commit(); controls(); checkChallenge(); }; st.append(el('div', {}, r, b)); }
       box.append(st); }
     if (m.scope) {
@@ -1120,6 +1153,14 @@ function buildMods() {
   }
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'wires'; $('mods').append(svg, el('div', { id: 'cablePop', hidden: true, role: 'region', 'aria-label': 'Selected cable' }));
 }
+let scaleTold = false;
+function setScale(v) {
+  if (v) S.patch.p.scale = v; else delete S.patch.p.scale;
+  sync('patch'); commit(); controls(); checkChallenge();
+  if (!scaleTold && !ui.ch && !ui.editingAnc && S.pads.some(p => SongEngine.follows(p) && (p.patch.p.scale || 0) !== v)) {
+    scaleTold = true; note('Caught pads keep their old scale. Open one and Ripple to change it.');
+  } else say(`${SCALE_NAMES[v]} scale: ${[0, 1, 2, 3, 4].map(noteName).join(', ')}.`);
+}
 const FX_LABELS = [['Time', 'Repeat'], ['Size', 'Decay'], ['Tone', 'Drive']];
 function controls() {
   const p = S.patch.p;
@@ -1132,7 +1173,8 @@ function controls() {
   $('src-osc').textContent = p.oscWave === 5 && p.oscSrc ? p.oscSrc.name || 'Pad' : '';
   $('src-lfo').textContent = p.lfoShape === 4 && p.lfoSrc ? p.lfoSrc.name || 'Pad' : '';
   syncSpaceState();
-  for (let i = 0; i < 8; i++) { $('n' + i).value = p.notes[i]; const b = $('g' + i); b.textContent = NOTES[p.notes[i]]; const on = !!(p.on >> i & 1); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Step ${i + 1}, ${on ? 'on' : 'off'}`); }
+  $('scaleSel').value = p.scale || 0; labelKeys();
+  for (let i = 0; i < 8; i++) { const r = $('n' + i), b = $('g' + i); r.value = p.notes[i]; b.textContent = noteName(p.notes[i]); r.setAttribute('aria-valuetext', b.textContent); const on = !!(p.on >> i & 1); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Step ${i + 1}, ${on ? 'on' : 'off'}`); }
 }
 let flows = [], laneMap = new Map();
 // Every socket faces the wide open Patch Bay, so each cord drapes cleanly across its own lane.
@@ -1465,8 +1507,13 @@ function edit() {
   const frz = btn(p.frozen ? 'Unfreeze' : 'Freeze', () => { p.frozen = !p.frozen; commit(); pads(); edit(); renderRippleBar(); say(p.frozen ? `"${p.name}" is frozen — parent Ripples will skip it.` : `"${p.name}" unfrozen — parent Ripples will reconnect and update it.`); });
   frz.setAttribute('aria-pressed', !!p.frozen); frz.title = 'Lock pad against ancestor Ripple edits';
   const lin = padParentAids(p).length ? [btn('Lineage', () => hearLineage(ui.pad))] : [];
+  const kf = p.recipe ? [btn('Follow key', () => {
+    const v = SongEngine.follows(p) ? 0 : 1; delete p.kt; if (+SongEngine.follows(p) !== v) p.kt = v;
+    sync('all'); commit(); edit(); song(); say(v ? `"${p.name}" moves when a song part changes key.` : `"${p.name}" stays put when a song part changes key.`);
+  })] : [];
+  if (kf[0]) { kf[0].setAttribute('aria-pressed', SongEngine.follows(p)); kf[0].title = 'Move this sound when a song part changes key'; }
   const clr = btn('Clear', () => { S.pads[ui.pad] = null; sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar(); });
-  const more = el('details', { className: 'more' }, el('summary', { textContent: '⋯', title: 'More pad actions' }), el('div', { className: 'menu' }, ...lin, frz, rev, clr));
+  const more = el('details', { className: 'more' }, el('summary', { textContent: '⋯', title: 'More pad actions' }), el('div', { className: 'menu' }, ...lin, frz, ...kf, rev, clr));
   box.replaceChildren(el('div', { className: 'row' }, name, src, toOsc, toLfo, chop, more), wave, el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct)));
   drawWave();
 }
@@ -1516,9 +1563,12 @@ function syncGrooveUI() {
   if ($('accBrush')) $('accBrush').setAttribute('aria-pressed', !!ui.accBrush);
 }
 function keepFocus(rebuild) { // rebuilding a list of controls must not drop a keyboard user back to the top of the page
-  const was = document.activeElement, box = was?.parentElement, at = box && box !== document.body ? [...box.children].indexOf(was) : -1;
+  const was = document.activeElement, path = [];
+  let at = was;
+  while (at && !at.id && at.parentElement) { path.unshift([...at.parentElement.children].indexOf(at)); at = at.parentElement; }
   rebuild();
-  if (at >= 0 && !was.isConnected && box.isConnected) box.children[at]?.focus({ preventScroll: true });
+  if (!was || was.isConnected || !at || !at.id) return;
+  path.reduce((n, i) => n && n.children[i], $(at.id))?.focus?.({ preventScroll: true });
 }
 function pattern() { keepFocus(drawPattern); }
 function drawPattern() {
@@ -1640,21 +1690,30 @@ function songHead(n) { // the playhead crosses the part that is playing
   const view = $('lanes').parentElement, v = view.getBoundingClientRect(), left = v.left + 84, on = e => { const r = e?.getBoundingClientRect(); return !!r && r.right > left + 8 && r.left < v.right - 8; };
   const r = box.getBoundingClientRect(); if ((was < 0 || on($('blk' + was))) && (r.right > v.right || r.left < left)) view.scrollBy({ left: r.left - left, behavior: calm ? 'auto' : 'smooth' });
 }
-function song() {
+function keyNote() { // say plainly what a key change leaves alone
+  if (!S.song.some(b => b.tr)) return '';
+  const tape = S.pads.filter((p, i) => p && !p.recipe && S.song.some(b => b.tr && S.pats[b.pat][i])).map(p => p.name);
+  return 'Key moves sounds caught with their patch. Drums' + (tape.length ? ` and ${tape.join(', ')} (recorded) stay put.` : ' stay put.');
+}
+function song() { keepFocus(drawParts); }
+function drawParts() {
   const b = bars(), t = Math.round(b * 240 / S.bpm); $('len').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} / 1:00 · ${b === 1 ? '1 bar' : b + ' bars'}${t >= 60 ? ' ✓' : ''}`;
   const mine = S.pads.some(p => p && !p.sid.startsWith('start'));
-  $('rule').replaceChildren('The song plays only your pads. ', mine ? 'Each strip shows every hit. Tap or drag across a row to mute it. ' : el('b', { textContent: 'Your patch is not on a pad yet, so catch it first or it will be missing here.' }));
+  $('rule').replaceChildren('The song plays only your pads. ', mine ? keyNote() || 'Each strip shows every hit. Tap or drag across a row to mute it.' : el('b', { textContent: 'Your patch is not on a pad yet, so catch it first or it will be missing here.' }));
   const names = el('div', { className: 'names' }, el('span'), ...S.pads.map((p, i) => el('span', { textContent: p ? p.name : 'Pad ' + (i + 1), className: p ? '' : 'dim' })));
   $('lanes').replaceChildren(names, ...S.song.map((b, i) => {
     const ch = f => () => { f(); sync('all'); commit(); song(); };
-    const sel = el('select', {}, ...'ABCD'.split('').map((n, v) => el('option', { textContent: 'Pattern ' + n, value: v }))); sel.value = b.pat; sel.setAttribute('aria-label', b.name + ' pattern'); sel.onchange = ch(() => { b.pat = +sel.value; });
+    const keyed = !!b.tr || S.pads.some((p, r) => S.pats[b.pat][r] && SongEngine.follows(p));
+    const sel = el('select', {}, ...'ABCD'.split('').map((n, v) => el('option', { textContent: (keyed && b.bars < 3 ? '' : 'Pattern ') + n, value: v }))); sel.value = b.pat; sel.setAttribute('aria-label', b.name + ' pattern'); sel.onchange = ch(() => { b.pat = +sel.value; });
+    const key = keyed ? [el('select', { className: 'pkey', title: 'Move this part to a new home note. Drums and recordings stay put.' }, ...PART_KEYS.map(([v, n]) => el('option', { textContent: 'Key ' + n, value: v })))] : [];
+    if (keyed) { key[0].value = b.tr || 0; key[0].setAttribute('aria-label', b.name + ' key'); key[0].onchange = ch(() => { const v = partKey(+key[0].value); if (v) b.tr = v; else delete b.tr; }); }
     const nm = el('input', { type: 'text', className: 'bname', value: b.name, maxLength: 16 }); nm.setAttribute('aria-label', 'Part name');
     nm.onchange = () => { b.name = nm.value.trim() || 'Part ' + (i + 1); commit(); song(); };
     const dup = btn('⧉', ch(() => { if (S.song.length >= 32) return; S.song.splice(i + 1, 0, { ...clone(b), id: 'b' + Date.now().toString(36) + (bid++), name: (b.name + ' 2').slice(0, 16) }); }));
     dup.setAttribute('aria-label', 'Duplicate ' + b.name); dup.title = 'Duplicate part'; dup.disabled = S.song.length >= 32;
     const less = btn('−', ch(() => { b.bars = Math.max(1, b.bars - 1); })), more = btn('+', ch(() => { b.bars = Math.min(16, b.bars + 1); })), x = btn('×', ch(() => { S.song.splice(i, 1); }));
     less.setAttribute('aria-label', 'Shorter'); more.setAttribute('aria-label', 'Longer'); x.setAttribute('aria-label', 'Remove ' + b.name); x.disabled = S.song.length < 2; less.disabled = b.bars < 2;
-    const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, dup, x), sel, el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
+    const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, dup, x), el('div', { className: 'row psel' }, sel, ...key), el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
     box.style.flex = `0 0 ${Math.max(132, b.bars * BAR_PX)}px`;
     const roll = el('canvas', { className: 'ptape' }); roll.setAttribute('aria-hidden', 'true'); box.append(roll, el('i', { className: 'phead', hidden: true }));
     for (let r = 0; r < 8; r++) {
@@ -1725,7 +1784,7 @@ const CHALLENGES = [
      { id: 'Nothing', say: 'Nothing changed! Good catch — trust your ears, not the bar flip.', apply: () => {} },
    ] },
 ];
-const CLAMP = { oscWave: [0, 5, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], fxMode: [0, 2, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1], outVol: [0, 1] };
+const CLAMP = { oscWave: [0, 5, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1], outVol: [0, 1] };
 function sanitizePatch(raw) {
   if (!raw || typeof raw !== 'object' || !raw.p || !Array.isArray(raw.cables)) return null;
   const base = mk({});
@@ -1768,7 +1827,7 @@ function puzzleMatches(cur, ok) {
   if (c1 !== c2) return false;
   const a = cur.p, b = ok.p;
   if ((a.on & 255) !== (b.on & 255) || JSON.stringify(a.notes) !== JSON.stringify(b.notes)) return false;
-  for (const k of ['oscWave', 'oscTune', 'lfoShape', 'filtMode', 'fxMode']) if ((a[k] || 0) !== (b[k] || 0)) return false;
+  for (const k of ['oscWave', 'oscTune', 'lfoShape', 'filtMode', 'fxMode', 'scale']) if ((a[k] || 0) !== (b[k] || 0)) return false;
   const logK = new Set(['filtCut', 'lfoRate', 'envA', 'envD', 'envR']);
   for (const [k, [lo, hi, int]] of Object.entries(CLAMP)) {
     if (int || k === 'outVol') continue;
@@ -2306,7 +2365,7 @@ addEventListener('pointerdown', e => {
   document.querySelectorAll('details.more[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
 });
 $('preset').append(el('option', { textContent: 'Presets', value: '' }), ...Object.keys(PRESETS).map(n => el('option', { textContent: n, value: n })));
-$('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if (!n) return; stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null; S.patch = clone(PRESETS[n]); ui.cable = null; sync('patch'); commit(); controls(); wires(); renderRippleBar(); guide(); note(); flash(...MODS.map(m => 'm-' + m.id)); say(`Loaded ${n}.`); };
+$('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if (!n) return; stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null; const sc = S.patch.p.scale; S.patch = clone(PRESETS[n]); if (sc) S.patch.p.scale = sc; ui.cable = null; sync('patch'); commit(); controls(); wires(); renderRippleBar(); guide(); note(); flash(...MODS.map(m => 'm-' + m.id)); say(`Loaded ${n}.`); };
 $('nudge').onclick = () => { closeMenu(); const a = [...outs].filter(([d]) => !['outVol', 'ampLevel', 'oscTune'].includes(d[0])).sort(() => Math.random() - .5).slice(0, 3);
   for (const [d, r] of a) S.patch.p[d[0]] = toVal(d, Math.max(0, Math.min(1000, +r.value + (Math.random() - .5) * 500))); const i = Math.floor(Math.random() * 8); S.patch.p.notes[i] = Math.floor(Math.random() * 11);
   sync('patch'); commit(); controls(); note(); flash('m-seq', ...a.map(x => x[1].closest('.mod').id)); say(`Changed ${a.map(x => x[0][1]).join(', ')} and note ${i + 1}.`); };
@@ -2359,8 +2418,9 @@ const KEYS = 'asdfghjk', held = new Set();
 let kbFocus = false;
 addEventListener('pointerdown', () => { kbFocus = false; }, true);
 addEventListener('keydown', e => { if (e.key === 'Tab') kbFocus = true; }, true);
+function labelKeys() { [...$('keys').children].forEach((b, i) => { b.firstChild.data = noteName(i); b.setAttribute('aria-label', 'Play ' + noteName(i)); }); }
 async function key(i, on) { const b = $('keys').children[i]; b.classList.toggle('on', on); if (on) { held.add(i); await audio(); if (held.has(i)) send({ t: 'key', deg: i }); } else if (held.delete(i)) { const r = [...held].pop(); send({ t: 'key', deg: r ?? null }); } }
-for (let i = 0; i < 8; i++) { const b = el('button', { textContent: NOTES[i] }, ); b.append(el('small', { textContent: KEYS[i].toUpperCase() })); b.setAttribute('aria-label', 'Play ' + NOTES[i]);
+for (let i = 0; i < 8; i++) { const b = el('button', {}, '', el('small', { textContent: KEYS[i].toUpperCase() }));
   b.onpointerdown = e => { b.setPointerCapture(e.pointerId); key(i, true); }; b.onpointerup = b.onpointercancel = () => key(i, false); b.oncontextmenu = e => e.preventDefault(); b.onkeydown = e => { if (e.key === 'Enter' && !e.repeat) key(i, true); }; b.onkeyup = e => { if (e.key === 'Enter') key(i, false); }; $('keys').append(b); }
 addEventListener('keydown', e => {
   if (e.target.matches('input[type=text],select')) return; const k = e.key.toLowerCase();
@@ -2430,8 +2490,10 @@ function gotTake(m) {
   Promise.resolve(saveFile({ filename: 'live-take.wav', data: blob })).then(() => note(m.cap ? `Reached the 3:00 limit and saved live-take.wav (${dur}).` : `Saved live take (${dur}) as live-take.wav.`)).catch(() => note('The live take WAV could not be saved.'));
 }
 async function renderSong() {
+  await tune();
   const sr = 44100, e = new SongEngine(sr); let done = false; e.emit = m => { if (m.t === 'stopped') done = true; };
   e.msg({ t: 'patch', patch: S.patch }); for (const p of S.pads) if (p) e.msg({ t: 'sample', id: p.sid, ...smp[p.sid] });
+  for (const id in variants) e.msg({ t: 'sample', id, ...variants[id] });
   e.msg({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song } }); e.msg({ t: 'play', mode: 'song' });
   const parts = []; while (!done && parts.length < 4000) { const b = new Float32Array(8192); e.render(b, 8192); parts.push(b); if (parts.length % 40 === 0) await new Promise(r => setTimeout(r)); }
   return encodeWav(parts, sr);
@@ -2477,7 +2539,7 @@ function encodeSongPayload() {
   const padsOut = S.pads.map((p, idx) => {
     if (!p) return null;
     if (!canShare[idx]) { skipped.push(p.name); return null; }
-    const base = { n: p.name, a: +p.start.toFixed(3), b: +p.end.toFixed(3), s: p.semi, g: +p.gain.toFixed(2), r: p.rev ? 1 : 0, aid: aidOf(p), f: p.frozen ? 1 : 0 };
+    const base = { n: p.name, a: +p.start.toFixed(3), b: +p.end.toFixed(3), s: p.semi, g: +p.gain.toFixed(2), r: p.rev ? 1 : 0, aid: aidOf(p), f: p.frozen ? 1 : 0, ...(p.kt != null ? { kt: p.kt ? 1 : 0 } : {}) };
     if (/^start[012]$/.test(p.sid) && !p.changed) return { ...base, k: 'd', di: +p.sid[5], sid: p.sid };
     const sr = p.recipe.sr || 44100;
     const len = Math.min(sr * 8, p.recipe.len || Math.round(sr * 240 / S.bpm));
@@ -2491,7 +2553,7 @@ function encodeSongPayload() {
     return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, da: p.recipe.drumAmp || 0 };
   });
   const hasAcc = S.acc && S.acc.some(row => row.some(Boolean));
-  const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute]), skipped };
+  const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.tr ? [b.tr] : [])]), skipped };
   const s = JSON.stringify(payload);
   const code = btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   if (code.length + 6 > MAX_SONG_HASH) return { err: 'Song recipe is too large for a URL link — use Save as WAV instead.' };
@@ -2518,7 +2580,7 @@ function decodeSongUrl(hash) {
         sp.name = String(item.n || sp.name).slice(0, 16);
         sp.start = Math.max(0, Math.min(.99, +item.a || 0)); sp.end = Math.max(sp.start + .01, Math.min(1, item.b == null ? 1 : +item.b));
         sp.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); sp.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
-        sp.rev = !!item.r; sp.frozen = !!item.f;
+        sp.rev = !!item.r; sp.frozen = !!item.f; if (item.kt != null) sp.kt = item.kt ? 1 : 0;
         newPads[idx] = sp; localSmp[sp.sid] = smp[sp.sid];
         if (item.sid) sidRemap.set(item.sid, sp.sid);
         if (item.aid) aidRemap.set(item.aid, sp.aid);
@@ -2579,7 +2641,7 @@ function decodeSongUrl(hash) {
         const made = pad(String(item.n || 'Sound').slice(0, 16), nid, q, false, rec, naid);
         made.start = Math.max(0, Math.min(.99, +item.a || 0)); made.end = Math.max(made.start + .01, Math.min(1, item.b == null ? 1 : +item.b));
         made.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); made.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
-        made.rev = !!item.r; made.frozen = !!item.f;
+        made.rev = !!item.r; made.frozen = !!item.f; if (item.kt != null) made.kt = item.kt ? 1 : 0;
         newPads[idx] = made;
         pending.splice(k, 1);
         progress = true;
@@ -2590,7 +2652,7 @@ function decodeSongUrl(hash) {
     const pats = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.pats[pi]?.[r] | 0) & 0xffff));
     const acc = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.acc?.[pi]?.[r] | 0) & pats[pi][r]));
     const swing = Math.max(0, Math.min(100, Math.round(+obj.sw || 0)));
-    const songParts = obj.song.slice(0, 32).map((b, i) => mkPart(String(b[0] || 'Part ' + (i + 1)).slice(0, 16), Math.max(0, Math.min(3, b[1] | 0)), Math.max(1, Math.min(16, b[2] | 0)), (b[3] | 0) & 255));
+    const songParts = obj.song.slice(0, 32).map((b, i) => mkPart(String(b[0] || 'Part ' + (i + 1)).slice(0, 16), Math.max(0, Math.min(3, b[1] | 0)), Math.max(1, Math.min(16, b[2] | 0)), (b[3] | 0) & 255, partKey(b[4])));
     if (!songParts.length) return null;
     const firstPatch = newPads.find(p => p && p.patch && !/^start/.test(p.sid))?.patch || clone(PRESETS['Rubber bass']);
     return { data: { v: 1, bpm, swing, patch: clone(firstPatch), pads: newPads, pats, acc, song: songParts, done: S.done }, localSmp, omitted };
@@ -2646,7 +2708,7 @@ $('shareSong').onclick = async () => {
   }
 };
 
-window.app = { get S() { return S; }, ui, smp, renderSong, encodeSongPayload, decodeSongUrl };
+window.app = { get S() { return S; }, ui, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes')); 
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCords(); });

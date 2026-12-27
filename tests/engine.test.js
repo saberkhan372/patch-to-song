@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { SongEngine } = require('../engine.js');
+const { SongEngine, SCALES, degToOct } = require('../engine.js');
 
 const sr = 44100, bar = sr * 2; // 120 BPM
 function patch(tune = 0) {
@@ -775,4 +775,91 @@ test('sample ids that name built-ins never reach the engine as samples', () => {
     const app = loadLinks(), pz = app.decodePuzzle('#puzzle=' + app.encodePuzzle({ v: 1, ok: p, bad: p }));
     assert.equal(pz.ok.p.oscSrc, undefined); assert.equal(pz.bad.p.lfoSrc, undefined);
   }
+});
+
+/* ---------- harmony: scales and part keys ---------- */
+const pitchOf = (d, a = 6000, n = 6000) => { // autocorrelation with parabolic peak
+  const c = l => { let s = 0, x = 0, y = 0; for (let i = a; i < a + n; i++) { s += d[i] * d[i + l]; x += d[i] ** 2; y += d[i + l] ** 2; } return s / Math.sqrt(x * y); };
+  let l = 30; while (c(l) > 0) l++; let best = l, top = -1; for (; l < 900; l++) { const v = c(l); if (v > top + .003) { top = v; best = l; } }
+  const p = c(best - 1), q = c(best), r = c(best + 1); return sr / (best + (p - r) / (2 * (p - 2 * q + r)));
+};
+const groove = (a, b) => { const f = d => Array.from({ length: Math.floor(d.length / 441) }, (_, k) => { let s = 0; for (let i = 0; i < 441; i++) s += d[k * 441 + i] ** 2; return Math.sqrt(s); });
+  const x = f(a), y = f(b), mx = x.reduce((p, q) => p + q) / x.length, my = y.reduce((p, q) => p + q) / y.length; let n = 0, u = 0, v = 0; x.forEach((_, i) => { n += (x[i] - mx) * (y[i] - my); u += (x[i] - mx) ** 2; v += (y[i] - my) ** 2; }); return n / Math.sqrt(u * v); };
+const living = (p, c, sid = 'm', over = {}) => ({ sid, start: 0, end: 1, semi: 0, gain: .9, rev: false, patch: p, changed: false, recipe: c.recipe, ...over });
+
+test('Harmony: no scale holds a semitone or tritone, and Minor is exactly the old tuning', () => {
+  for (const s of SCALES) for (const a of s) for (const b of s) assert.ok(![1, 6, 11].includes((a - b + 12) % 12), `${s}`);
+  for (let d = 0; d <= 10; d++) assert.equal(degToOct(d), ([0, 3, 5, 7, 10][d % 5] + 12 * Math.floor(d / 5)) / 12);
+  const p = gated(), q = gated({ scale: 1, notes: Array(8).fill(1), oscWave: 0, envS: 1, filtCut: 9000 }), c = catchBar(q);
+  assert.ok(relRms(catchBar(p).d, catchBar(gated({ scale: 0 })).d) === 0);
+  assert.ok(Math.abs(pitchOf(c.d, 1500, 3000) / 123.47 - 1) < .01, 'Major degree 1 is B');
+});
+
+test('Harmony: a hand-played pad rippled into another scale changes its first note too', () => {
+  let got; const e = new SongEngine(sr, m => { if (m.t === 'captured') got = m; }), p = gated({ oscWave: 0, envS: 1, filtCut: 9000 });
+  e.msg({ t: 'patch', patch: p }); e.render(new Float32Array(4000), 4000);
+  e.msg({ t: 'key', deg: 1 }); e.render(new Float32Array(30000), 30000); e.msg({ t: 'key', deg: null }); e.render(new Float32Array(20000), 20000);
+  e.msg({ t: 'capture', src: 'patch', beats: 4, id: 'h' });
+  const q = structuredClone(p); q.p.scale = 1;
+  assert.ok(Math.abs(pitchOf(got.d) / 130.81 - 1) < .01); assert.ok(Math.abs(pitchOf(SongEngine.regrow(got.recipe, null, q).d) / 123.47 - 1) < .01);
+});
+
+test('Harmony: every part key keeps the exact length, the groove, and lands on pitch', () => {
+  const p = gated({ oscWave: 0, notes: Array(8).fill(5), envS: 1, filtCut: 9000 }), c = catchBar(p), smp = { m: { d: c.d, sr } };
+  const bass = gated({ oscWave: 2, envS: .1, envD: .12 }), b = catchBar(bass), bs = { m: { d: b.d, sr } };
+  for (const tr of [-5, -2, 3, 5, 7]) {
+    const v = SongEngine.retune(living(p, c), smp, tr), w = SongEngine.retune(living(bass, b), bs, tr);
+    assert.equal(v.d.length, c.d.length); assert.equal(w.d.length, b.d.length);
+    assert.ok(Math.abs(pitchOf(v.d, 1500, 3000) / (pitchOf(c.d, 1500, 3000) * 2 ** (tr / 12)) - 1) < .01, `pitch ${tr}`);
+    assert.ok(groove(b.d, w.d) > .98, `groove ${tr}: ${groove(b.d, w.d)}`);
+  }
+  assert.equal(relRms(b.d, SongEngine.retune(living(bass, b), bs, 0).d), 0);
+});
+
+test('Harmony: only living, pitched pads follow a key, unless chosen by hand', () => {
+  const app = loadLinks(), c = catchBar(gated()), f = (p, o) => SongEngine.follows(living(p, c, 'm', o));
+  assert.equal(f(gated()), true); assert.equal(f(gated({ oscWave: 4 })), false);
+  const kick = gated({ notes: Array(8).fill(0) }); assert.equal(f(kick), true); kick.cables.push('env.out>osc.mod'); assert.equal(f(kick), false);
+  assert.equal(f(kick, { kt: 1 }), true); assert.equal(f(gated(), { kt: 0 }), false);
+  assert.equal(f(gated(), { recipe: null }), false); assert.equal(f(gated(), { recipe: null, kt: 1 }), false, 'a recording can never follow');
+  for (let i = 0; i < 3; i++) assert.equal(SongEngine.follows(app.S.pads[i]), false);
+});
+
+function playSong(chunk, tr, { variant = true } = {}) { // bar 1 home, bar 2 in another key, bar 3 empty
+  const p = gated({ oscWave: 2 }), c = playSong.c ||= catchBar(p), smp = { m: { d: c.d, sr } };
+  const drum = Float32Array.from({ length: 6000 }, (_, i) => Math.sin(i / 20) * Math.exp(-i / 1200));
+  let done = false; const e = new SongEngine(sr, m => { if (m.t === 'stopped') done = true; });
+  e.msg({ t: 'patch', patch: p }); e.msg({ t: 'sample', id: 'drum', d: drum, sr }); e.msg({ t: 'sample', id: 'm', d: c.d, sr });
+  if (tr && variant) e.msg({ t: 'sample', id: 'm@' + tr, ...SongEngine.retune(living(p, c), smp, tr) });
+  return (mel, drums) => {
+    const row = (i, on) => { const r = Array(8).fill(0); if (on) r[i] = i ? 1 : 0x1111; return r; }, pat = Array(8).fill(0).map((_, i) => (i === 0 && drums ? 0x1111 : i === 1 && mel ? 1 : 0));
+    e.msg({ t: 'set', v: { bpm: 120, pads: [{ sid: 'drum', start: 0, end: 1, semi: 0, gain: .5, rev: false }, living(p, c)], pats: [pat, row(0, false)], acc: [Array(8).fill(0), Array(8).fill(0)],
+      song: [{ id: 'a', pat: 0, bars: 1, mute: 0 }, { id: 'b', pat: 0, bars: 1, mute: 0, ...(tr ? { tr } : {}) }, { id: 'c', pat: 1, bars: 1, mute: 0 }] } });
+    e.msg({ t: 'play', mode: 'song' });
+    const out = new Float32Array(Math.ceil(bar * 3.2 / 8192) * 8192); for (let i = 0; i < out.length; i += chunk) e.render(out.subarray(i, i + chunk), chunk);
+    assert.ok(done); return out;
+  };
+}
+test('Harmony: a key change moves only its own part, never drums, never spills, and live equals export', () => {
+  const same = (a, b) => a.every((x, i) => x === b[i]);
+  assert.ok(same(playSong(8192, 0)(false, true), playSong(8192, 5)(false, true)), 'drums are sample-identical');
+  const home = playSong(8192, 0)(true, true);
+  for (const tr of [-5, 7]) {
+    const live = playSong(128, tr)(true, true), wav = playSong(8192, tr)(true, true);
+    assert.ok(same(live, wav)); assert.ok(same(home.subarray(0, bar), wav.subarray(0, bar))); assert.ok(relRms(home.subarray(bar, 2 * bar), wav.subarray(bar, 2 * bar)) > .3);
+    assert.ok(playSong(8192, tr)(true, false).subarray(2 * bar + 400).every(x => Math.abs(x) < 1e-4), 'the next part is clean');
+  }
+  assert.ok(same(home, playSong(8192, 5, { variant: false })(true, true)), 'until a key is ready the sound stays home, in time');
+});
+
+test('Harmony: scale, part keys and Follow key travel in links; old links and bad values fall back to home', () => {
+  const app = loadLinks(), p = gated({ scale: 3 }), c = catchBar(p); app.smp.s1 = { d: c.d, sr };
+  app.S.pads[3] = app.pad('Tune', 's1', p, false, c.recipe); app.S.pads[4] = { ...app.pad('Still', 's1', p, false, c.recipe), kt: 0 };
+  app.S.song = [app.mkPart('A', 0, 1), app.mkPart('B', 0, 1, 0, 5), app.mkPart('C', 0, 1, 0, -5)];
+  const code = app.encodeSongPayload().code, out = app.decodeSongUrl('#song=' + code), q = out.data.pads[3];
+  assert.deepEqual(out.data.song.map(b => b.tr), [undefined, 5, -5]); assert.equal(q.patch.p.scale, 3); assert.equal(q.kt, undefined); assert.equal(out.data.pads[4].kt, 0);
+  assert.ok(relRms(SongEngine.retune(app.S.pads[3], app.smp, 5).d, SongEngine.retune(q, out.localSmp, 5).d) < .01, 'both ends render the same key');
+  const o = JSON.parse(Buffer.from(code, 'base64url')); o.song[1][4] = 4; o.song[2][4] = 'x'; o.pads[3].patch.p.scale = 99;
+  const bad = app.decodeSongUrl('#song=' + Buffer.from(JSON.stringify(o)).toString('base64url'));
+  assert.deepEqual(bad.data.song.map(b => b.tr), [undefined, undefined, undefined]); assert.equal(bad.data.pads[3].patch.p.scale, 4);
 });

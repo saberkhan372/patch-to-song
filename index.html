@@ -81,6 +81,7 @@ body.ear .mod canvas,body.ear #wires .flow,body.ear .mdot{opacity:.12}
 body.ear #m-filter canvas,body.ear #m-env canvas,body.ear #m-fx canvas{opacity:1}
 body.ear #liveTape{opacity:.28}
 body.hidevals .mod input[type=range],body.hidevals .mod output,body.hidevals .waves,body.hidevals #wires{opacity:0;pointer-events:none}
+body.hidevals #scaleSel{visibility:hidden}
 
 /* Main musical workspace */
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.92fr) minmax(0,1fr);gap:0 16px;padding:5px max(12px,1.2vw) 4px}
@@ -114,6 +115,9 @@ section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
 .srcbadge:empty{display:none}
 .fx-btn{margin-left:auto;min-height:22px;padding:0 7px;font-size:var(--t4);font-weight:700;border-radius:var(--r-screen);background:var(--bg);color:var(--soft);border:1px solid var(--line);box-shadow:none;line-height:1}
 #m-fx.bypassed canvas{opacity:.48}#m-fx.bypassed .waves,#m-fx.bypassed .params{opacity:.68}
+#scaleSel{margin-left:auto;height:22px;min-height:22px;padding:0 18px 0 7px;background-position:right 6px center;font-size:var(--t4);font-weight:700;border-radius:var(--r-screen);box-shadow:none;line-height:1;position:relative;z-index:4}
+/* a taller touch target that adds no height: the extra area is a see-through border */
+@media(pointer:coarse){#scaleSel{height:36px;min-height:36px;margin:-9px -6px -5px auto;border:solid transparent;border-width:9px 6px 5px;background-clip:padding-box;background-origin:padding-box;box-shadow:inset 0 0 0 1px var(--line)}}
 #m-fx.bypassed .fx-btn{background:var(--sound);color:var(--ink);border-color:var(--sound-edge)}
 .mod canvas{width:100%;height:44px;flex:1 1 44px;min-height:28px;max-height:none;background:var(--screen);border-radius:var(--r-screen);border:1px solid var(--screen-line);box-shadow:inset 0 2px 5px #00000066;display:block}
 #m-filter canvas,#m-env canvas,#m-fx canvas{min-height:46px;flex:1 1 56px;max-height:none;cursor:crosshair;touch-action:none}
@@ -247,6 +251,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .blk .top{height:112px;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-key);padding:4px 6px;font-weight:700;overflow:hidden}
 .blk .top .row{flex-wrap:nowrap;gap:2px}
 .blk .top button,.blk .top select{background:none;border:0;box-shadow:none;color:inherit;padding:0 4px;min-width:28px;min-height:34px}
+.blk .top .psel select{flex:1 1 0;min-width:0}
 .blk .top select option{color:var(--ink);background:var(--plate)}
 .blk .top .bars{min-width:48px;text-align:center;font-size:var(--t3);font-variant-numeric:tabular-nums}
 .blk .top .bname{font:inherit;font-size:var(--t2);font-weight:700;color:inherit;background:none;border:0;border-radius:var(--r-screen);padding:0 4px;height:32px;flex:1 1 50px;min-width:0}

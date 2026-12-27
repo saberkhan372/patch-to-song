@@ -3,15 +3,16 @@
 // Every signal is computed one sample at a time, so any output can feed any input.
 const OUTS = ['seq.pitch', 'seq.gate', 'lfo.out', 'env.out', 'osc.out', 'filter.out', 'amp.out', 'fx.out'];
 const INS = ['osc.pitch', 'osc.mod', 'lfo.rate', 'env.gate', 'filter.in', 'filter.mod', 'amp.in', 'amp.mod', 'out.in', 'fx.in', 'fx.mod'];
-const PENTA = [0, 3, 5, 7, 10];
-const degToOct = d => (PENTA[d % 5] + 12 * Math.floor(d / 5)) / 12;
+// Five-note scales with no semitone or tritone inside them, so any notes of one scale sound good together.
+const SCALES = [[0, 3, 5, 7, 10], [0, 2, 4, 7, 9], [0, 2, 5, 7, 10], [0, 3, 5, 8, 10], [0, 2, 5, 7, 9]]; // Minor, Major, Open, Deep, Folk
+const degToOct = (d, scale) => ((SCALES[scale] || SCALES[0])[d % 5] + 12 * Math.floor(d / 5)) / 12;
 
 class SongEngine {
   constructor(sr, emit) {
     this.sr = sr; this.emit = emit || (() => {});
     this.v = new Float64Array(OUTS.length);
     this.ins = INS.map(() => []);
-    this.p = null; this.bpm = 100;
+    this.p = null; this.bpm = 100; this.tr = 0; // tr: semitones added when a recipe is regrown in another key
     this.phase = 0; this.lfoPhase = 0; this.hold = 0;
     this.oscPos = 0; this.oscGateWas = false; this.oscNorm = 1;
     this.lfoEnv = null; this.lfoSliceDur = 1;
@@ -117,7 +118,8 @@ class SongEngine {
   msg(m) {
     switch (m.t) {
       case 'patch':
-        this.p = m.patch.p; this.remember(JSON.stringify(m.patch));
+        this.p = m.patch.p; if (this.key != null) this.keyPitch = degToOct(this.key, this.p.scale);
+        this.remember(JSON.stringify(m.patch));
         this.ins = INS.map(i => m.patch.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
         this.prepSources();
         this.logEv({ t: 'patch', patch: JSON.stringify(m.patch) });
@@ -134,6 +136,7 @@ class SongEngine {
           } else if (!this.song[this.block]) { this.halt(true); break; }
         }
         break;
+      case 'unsample': for (const id of m.ids) delete this.samples[id]; break;
       case 'sample': this.samples[m.id] = { d: m.d, sr: m.sr }; this.prepSources(); break;
       case 'queue': if (this.playing && this.mode === 'loop') this.queued = m.pat; else this.cur = m.pat; break;
       case 'play':
@@ -147,7 +150,7 @@ class SongEngine {
         if (m.deg == null) { this.key = null; this.sinceKey = 0; }
         else {
           const freshHand = !this.playing && (this.keyMark < 0 || this.quiet > this.sr / 2);
-          this.key = m.deg; this.keyPitch = degToOct(m.deg); this.gateWas = false;
+          this.key = m.deg; this.keyPitch = degToOct(m.deg, this.p && this.p.scale); this.gateWas = false;
           if (freshHand) { this.keyMark = this.total; this.mark('hand'); this.saveSnap(); }
         }
         this.logEv({ t: 'key', deg: m.deg });
@@ -216,7 +219,8 @@ class SongEngine {
     if (rows) for (let i = 0; i < 8; i++) if (rows[i] >> s & 1 && !(mute >> i & 1)) this.hit(i, !!(accs && (accs[i] >> s & 1)));
   }
   hit(i, accent = false) {
-    const pad = this.pads[i], smp = pad && this.samples[pad.sid];
+    const pad = this.pads[i], part = this.playing && this.mode === 'song' ? this.song[this.block] : null;
+    const smp = pad && (part && part.tr && SongEngine.follows(pad) && this.samples[pad.sid + '@' + part.tr] || this.samples[pad.sid]);
     if (!smp) return;
     for (const v of this.voices) if (v.pad === i) v.fade = v.fade || 1;
     const n = smp.d.length, a = pad.start * n, b = Math.max(a + 32, pad.end * n);
@@ -249,9 +253,27 @@ class SongEngine {
     if (patch.p.lfoShape === 4 && patch.p.lfoSrc && patch.p.lfoSrc.sid && !parents.includes(patch.p.lfoSrc.sid)) parents.push(patch.p.lfoSrc.sid);
     return { v: 1, len, sr: this.sr, hand: !!hand, patch, st: best.st, evs, parents };
   }
-  static regrow(recipe, samples, patchOverride) {
+  // Does this pad move when a song part changes key? Only sounds with a recipe can; drums and noise stay put.
+  static follows(pad) {
+    if (!pad || !pad.recipe || !pad.recipe.st || !pad.patch) return false;
+    if (pad.kt != null) return !!pad.kt; // chosen by hand
+    const { p, cables } = pad.patch;
+    if (pad.recipe.drumAmp || p.oscWave === 4 || !cables.includes('seq.pitch>osc.pitch')) return false;
+    const notes = new Set(p.notes.filter((_, i) => p.on >> i & 1));
+    return !(notes.size < 2 && cables.includes('env.out>osc.mod')); // one note with a pitch drop is a kick
+  }
+  // The same performance in another key: same tempo and exactly the same length, so it stays in time and trims still fit.
+  static retune(pad, samples, tr) {
+    const base = samples[pad.sid], r = base && SongEngine.regrow(pad.recipe, samples, pad.changed ? undefined : pad.patch, tr);
+    if (!r) return null;
+    const n = base.d.length, d = new Float32Array(n); d.set(r.d.subarray(0, n));
+    if (pad.recipe.drumAmp) { let pk = 1e-6; for (const x of d) pk = Math.max(pk, Math.abs(x)); for (let i = 0; i < n; i++) d[i] *= pad.recipe.drumAmp / pk * Math.min(1, (n - i) / 800); }
+    if (r.d.length > n) { const f = Math.min(n >> 1, Math.floor(r.sr * 0.002)); for (let i = 0; i < f; i++) d[n - 1 - i] *= i / f; }
+    return { d, sr: r.sr };
+  }
+  static regrow(recipe, samples, patchOverride, tr = 0) {
     if (!recipe || !recipe.st) return null;
-    const e = new SongEngine(recipe.sr || 44100);
+    const e = new SongEngine(recipe.sr || 44100); e.tr = tr;
     if (samples) for (const [id, s] of Object.entries(samples)) if (s && s.d) e.samples[id] = { d: s.d, sr: s.sr };
     const st = recipe.st;
     Object.assign(e, {
@@ -267,7 +289,7 @@ class SongEngine {
     e.v.set(st.v.slice(0, e.v.length));
     e.pats = [Array(8).fill(0), Array(8).fill(0), Array(8).fill(0), Array(8).fill(0)];
     const startPatch = patchOverride || recipe.patch;
-    e.p = startPatch.p;
+    e.p = startPatch.p; if (e.key != null) e.keyPitch = degToOct(e.key, e.p.scale);
     e.ins = INS.map(i => startPatch.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
     e.prepSources();
     // Warm up Echo/Room delay & reverb tails without shifting synth phase/RNG at pos=0
@@ -296,12 +318,12 @@ class SongEngine {
         const ev = evs[ei++];
         if (ev.t === 'patch') {
           const q = JSON.parse(ev.patch);
-          e.p = q.p;
+          e.p = q.p; if (e.key != null) e.keyPitch = degToOct(e.key, e.p.scale);
           e.ins = INS.map(i => q.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
           e.prepSources();
         } else if (ev.t === 'key') {
           if (ev.deg == null) { e.key = null; e.sinceKey = 0; }
-          else { e.key = ev.deg; e.keyPitch = degToOct(ev.deg); e.gateWas = false; }
+          else { e.key = ev.deg; e.keyPitch = degToOct(ev.deg, e.p.scale); e.gateWas = false; }
         }
       }
       const nextAt = ei < evs.length ? Math.min(recipe.len, evs[ei].at) : recipe.len;
@@ -424,7 +446,7 @@ class SongEngine {
       if (this.key != null) { v[0] = this.keyPitch; v[1] = 1; }
       else if (this.playing && this.step >= 0) {
         const st = (this.step >> 1) % 8, frac = ((this.step & 1) + 1 - this.toNext / seqLen) / 2;
-        if (p.on >> st & 1) { v[0] = degToOct(p.notes[st]); v[1] = frac < 0.6 ? 1 : 0; } else v[1] = 0;
+        if (p.on >> st & 1) { v[0] = degToOct(p.notes[st], p.scale); v[1] = frac < 0.6 ? 1 : 0; } else v[1] = 0;
       } else v[1] = 0;
       // LFO (shape 4 = Pad Shape smoothed amplitude contour [0..1])
       const modRate = Math.pow(2, Math.max(-4, Math.min(4, this.sum(2) * 2)));
@@ -451,7 +473,7 @@ class SongEngine {
       } else { this.envUp = false; this.env -= this.env * kR; }
       v[3] = this.env;
       // Oscillator (wave 5 = Pad Sample source, pitched + FM-able + auto level-matched)
-      const oct = Math.max(-6, Math.min(7, this.sum(0) + p.oscTune / 12 + this.sum(1) * p.oscMod * 4));
+      const oct = Math.max(-6, Math.min(7, this.sum(0) + (p.oscTune + this.tr) / 12 + this.sum(1) * p.oscMod * 4));
       let o;
       if (p.oscWave === 5) {
         if (p.oscSrc && this.samples[p.oscSrc.sid]) {
@@ -649,4 +671,4 @@ if (typeof registerProcessor === 'function') registerProcessor('song-engine', cl
   constructor() { super(); this.e = new SongEngine(sampleRate, m => this.port.postMessage(m)); this.port.onmessage = ev => this.e.msg(ev.data); }
   process(_, outs) { const o = outs[0]; this.e.render(o[0], o[0].length); for (let c = 1; c < o.length; c++) o[c].set(o[0]); return true; }
 });
-if (typeof module !== 'undefined') module.exports = { SongEngine, OUTS, INS };
+if (typeof module !== 'undefined') module.exports = { SongEngine, OUTS, INS, SCALES, degToOct };
