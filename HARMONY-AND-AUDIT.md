@@ -1,6 +1,6 @@
 # Harmony spec and audit of `61e6668`
 
-Findings were reproduced against the unmodified app in Node or Chromium. All 26 existing tests pass. Safari and a physical iPad were not tested. "New" means introduced in `61e6668`.
+Findings were reproduced against the unmodified app in Node or Chromium. All 26 existing tests pass. Safari and real iPads were untested. "New" means introduced in `61e6668`.
 
 ## 1. Audit
 
@@ -71,7 +71,7 @@ Tested on a throwaway `SongEngine` with a steady sine and a plucked bass. "Groov
 |Simple 50 ms grains|1.000 / 1.000|.844 / .866 / .673|Lost the target pitch at −5 and +7|
 |Retrigger 8th-note slices|1.000 / 1.000|.981 / .984 / .964|Good on plucks; .675–.885 on held notes, with gaps|
 
-**Decision: regrow only.** One bar cost 41 ms dry and 110 ms with Echo here. Phase-vocoder stretching was not tested. Tape and Mix pads have no recipe, so they stay unchanged, and the app says so. The pad Pitch slider remains the tape-speed effect.
+**Decision: regrow only.** One bar cost 41 ms dry and 110 ms with Echo here. Phase-vocoder stretching was untested. Tape and Mix pads have no recipe, so they stay unchanged, and the app says so. The pad Pitch slider remains the tape-speed effect.
 
 ## 3. Harmony spec
 
