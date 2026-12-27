@@ -1,6 +1,6 @@
 # Harmony spec and audit of `61e6668`
 
-Findings were reproduced in Node or headless Chromium against the unmodified app. All 26 existing tests pass. Safari and a physical iPad were not tested. "New" means introduced in `61e6668`.
+Findings were reproduced against the unmodified app in Node or Chromium. All 26 existing tests pass. Safari and a physical iPad were not tested. "New" means introduced in `61e6668`.
 
 ## 1. Audit
 
@@ -51,7 +51,7 @@ The encoder counts characters, but the decoder limits encoded bytes (`app.js:247
 
 - Opening a song link during a Challenge, then "Return to mine", restored the Challenge patch (cutoff 600 Hz, not 7,793). Restore `chSnap` before copying `S` (`app.js:2609-2610`).
 - Catching during a Challenge, exiting, then pressing Undo removed the catch *and* the previous edit. `exitChallenge` replaces `last` without adding history (`app.js:1815`); push it first.
-- The Blob worklet and `ScriptProcessorNode` fallbacks both played; the latter also caught a full bar. WAV export may cause dropouts in the latter: each uninterrupted render took 109 ms, against a 23 ms buffer. There, yield after every block, not every 40.
+- The Blob worklet and `ScriptProcessorNode` fallbacks both played; the latter also caught a full bar. WAV export may cause dropouts in the latter: each uninterrupted render took 109 ms, against a 23 ms buffer. There, yield every block, not every 40.
 
 ### Keyboard and touch (new)
 
@@ -77,7 +77,7 @@ Tested on a throwaway `SongEngine` with a steady sine and a plucked bass. "Groov
 
 ### Beginner pressure test
 
-The first minute is Play, patch, shape, Catch. Harmony must ask nothing there. I cut a semitone slider, global root-key menu, dissonant scale, tape-speed options and retune button. One small menu remains, already set to "Minor", plus a Song menu shown only when useful. The guide and Challenges do not change.
+The first minute is Play, patch, shape, Catch. Harmony must ask nothing there. I cut a semitone slider, global root-key menu, dissonant scale, tape-speed options and retune button. What remains: one menu preset to "Minor" and a Song menu shown when useful. The guide and Challenges do not change.
 
 ### Scales
 
@@ -97,7 +97,7 @@ An old Minor loop can still clash with a new Major patch. If living pads differ 
 
 ### Part key
 
-Add `Key` beside each part's Pattern menu: **E↓ (−5), G↓ (−2), A (0), C (+3), D (+5), E (+7)**. In the mock-up it shared the Pattern row with no added height. On narrow 1–2 bar parts, shorten "Pattern C" to "C" (not yet mocked up). Hide the menu unless the part's pattern uses a pad that follows key.
+Add `Key` beside each part's Pattern menu: **E↓ (−5), G↓ (−2), A (0), C (+3), D (+5), E (+7)**. In the mock-up it shared the Pattern row with no added height. On narrow 1–2 bar parts, shorten "Pattern C" to "C" (not yet mocked up). Show it only when the pattern uses a pad that follows key.
 
 A pad follows key when it has a recipe, is not a starter drum or Noise, has Sequencer Pitch patched to Oscillator Pitch, and is not kick-shaped (one repeated note plus Envelope to Wobble). This sorted all nine presets as intended. A "Follow key" toggle in the pad's `⋯` menu corrects mistakes. For Tape pads in a shifted part, say: "Mix 1 stays in A because it is a recording."
 
@@ -137,6 +137,6 @@ With these fields, the worst 8-pad, 32-part JSON was 11,894 characters (URL 15,9
 8. Old saves and links sound unchanged. New fields survive Undo, duplicate, reload and links; invalid values become defaults.
 9. Existing tests pass. Playback, tuning and export work in worklet, Blob and ScriptProcessor modes, and on a real iPad.
 10. Rack scroll is 0 px at all six sizes; both menus work by keyboard and touch.
-11. A new student finishes the guide's first four steps without opening either menu.
+11. New students finish the guide's first four steps without either menu.
 
 **Build order:** fix A–E and the link limit, then scales, then part key.
