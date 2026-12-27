@@ -436,3 +436,41 @@ test('live tape peak stream and loomSnap capture heard drums even when Patch is 
   const lp = loomMsgs.at(-1);
   assert.ok(lp && lp.d.every(x => Math.abs(x) < 1e-3), 'loomSnap(patch) should remain silent when Patch is off');
 });
+
+test('Time Loom: consecutive grabs replace buffer with fresh audio, and Catch Tape survives 5s after release', () => {
+  const { e, run, events } = start('loop');
+  const mkTone = hz => {
+    const d = new Float32Array(16384), w = 2 * Math.PI * hz / sr;
+    for (let i = 0; i < d.length; i++) d[i] = 0.7 * Math.sin(i * w);
+    return d;
+  };
+  const estHz = d => {
+    let zc = 0; const a = Math.min(500, d.length >> 2), b = Math.min(d.length - 1, a + 2000);
+    for (let i = a + 1; i < b; i++) if (d[i - 1] <= 0 && d[i] > 0) zc++;
+    return zc * sr / Math.max(1, b - a);
+  };
+
+  // Grab 1: 220 Hz tone
+  e.msg({ t: 'loom', on: true, d: mkTone(220), sr, start: 0.1, end: 0.7, rate: 1 });
+  run(12000);
+  e.msg({ t: 'loom', on: false });
+  run(sr * 5); // Wait 5 FULL seconds after release while transport keeps playing!
+  events.length = 0;
+  e.msg({ t: 'capture', src: 'loom', beats: 4, id: 'loom' });
+  const cap1 = events.find(m => m.t === 'captured');
+  assert.ok(cap1 && cap1.d && cap1.d.length >= 6000, 'Catch Tape must still capture frozen Loom audio 5s after release');
+  const f1 = estHz(cap1.d);
+  assert.ok(f1 > 160 && f1 < 280, `Grab 1 should match ~220 Hz (got ~${f1.toFixed(0)} Hz)`);
+
+  // Grab 2: immediately replace with 880 Hz tone (even while active)
+  e.msg({ t: 'loom', on: true, d: mkTone(880), sr, start: 0.1, end: 0.7, rate: 1 });
+  run(12000);
+  e.msg({ t: 'loom', on: false });
+  run(2048);
+  events.length = 0;
+  e.msg({ t: 'capture', src: 'loom', beats: 4, id: 'loom' });
+  const cap2 = events.find(m => m.t === 'captured');
+  assert.ok(cap2 && cap2.d && cap2.d.length >= 6000, 'Grab 2 must capture fresh Loom audio');
+  const f2 = estHz(cap2.d);
+  assert.ok(f2 > 760 && f2 < 1000, `Grab 2 must play fresh ~880 Hz audio, NOT stale 220 Hz (got ~${f2.toFixed(0)} Hz)`);
+});

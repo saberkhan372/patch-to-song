@@ -34,7 +34,7 @@ class SongEngine {
     this.total = 0; this.quiet = 1e9;
     this.hist = []; // which patch was playing, on the same clock as the rings
     this.marks = []; this.snaps = []; this.evLog = []; this.job = null;
-    this.playMark = 0; this.beatMark = 0; this.barMark = 0; this.keyMark = -1; this.loomMark = -1;
+    this.playMark = 0; this.beatMark = 0; this.barMark = 0; this.keyMark = -1; this.loomMark = -1; this.loomEndMark = -1;
     this.scA = [...OUTS, 'mix'].map(() => new Float32Array(1024)); this.scI = 0;
     this.scC = OUTS.map(() => new Float32Array(128)); this.scJ = 0; this.dec = 0;
     this.tapeN = 160; this.tapePeaks = new Float32Array(this.tapeN); this.tapeIdx = 0;
@@ -136,7 +136,7 @@ class SongEngine {
         this.playMark = this.beatMark = this.barMark = this.total; this.keyMark = -1;
         this.saveSnap();
         break;
-      case 'stop': this.probe = -1; if (this.loom) this.loom.off = true; this.halt(); break;
+      case 'stop': this.probe = -1; if (this.loom && !this.loom.off) { this.loom.off = true; this.loomEndMark = this.total; } this.halt(); break;
       case 'key':
         if (m.deg == null) { this.key = null; this.sinceKey = 0; }
         else {
@@ -149,11 +149,11 @@ class SongEngine {
       case 'pad': this.hit(m.i); break;
       case 'probe': this.probe = m.out == null ? -1 : OUTS.indexOf(m.out); break;
       case 'loom':
-        if (m.on === false) { if (this.loom) this.loom.off = true; break; }
+        if (m.on === false) { if (this.loom && !this.loom.off) { this.loom.off = true; this.loomEndMark = this.total; } break; }
         if (m.d) {
           const n = m.d.length, a = Math.max(0, (m.start || 0) * n), b = Math.min(n, Math.max(a + 64, (m.end ?? 1) * n));
           const r = (m.rate ?? 1) * (m.sr || this.sr) / this.sr;
-          this.loomMark = this.total;
+          this.loomMark = this.total; this.loomEndMark = -1;
           this.loom = { d: m.d, sr: m.sr || this.sr, a, b, pos: r < 0 ? b - 1 : a, oldPos: 0, xf: 0, rate: r, gain: m.gain ?? 0.95, amt: 0, off: false };
         } else if (this.loom) {
           const n = this.loom.d.length;
@@ -166,7 +166,7 @@ class SongEngine {
             this.loom.xf = 1;
             this.loom.pos = Math.max(this.loom.a, Math.min(this.loom.b - 1, m.pos * n));
           }
-          if (this.loom.off) this.loomMark = this.total;
+          if (this.loom.off) { this.loomMark = this.total; this.loomEndMark = -1; }
           this.loom.off = false;
         }
         break;
@@ -181,7 +181,7 @@ class SongEngine {
   }
   halt(cut = false) { // cut: the song was shortened under the playhead, so it did not reach its end
     if (!this.playing) return;
-    this.playing = false; this.probe = -1; if (this.loom) this.loom.off = true; this.blockId = null; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut, run: this.runId });
+    this.playing = false; this.probe = -1; if (this.loom && !this.loom.off) { this.loom.off = true; this.loomEndMark = this.total; } this.blockId = null; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut, run: this.runId });
   }
   flushTake(done, cap = false) {
     if (!this.taking) return;
@@ -331,11 +331,12 @@ class SongEngine {
   capture({ src, beats, id }) {
     if (src === 'loom') {
       if (this.loomMark < 0 || this.total <= this.loomMark) { this.emit({ t: 'captured', id: 'loom', d: null }); return; }
+      const end = (this.loom && !this.loom.off) ? this.total : (this.loomEndMark > this.loomMark ? this.loomEndMark : this.total);
       const want = Math.round(Math.min(Math.max(beats || 4, 1) * 4 * this.stepLen(), this.sr * 8));
-      const avail = Math.min(this.total - this.loomMark, this.ringLen);
-      const len = Math.floor(Math.min(want, avail));
-      const from = Math.floor(this.total - len);
-      let d = new Float32Array(Math.max(0, len));
+      const oldest = Math.max(0, this.total - this.ringLen);
+      const from = Math.floor(Math.max(oldest, this.loomMark, end - want));
+      const len = Math.floor(Math.max(0, end - from));
+      let d = new Float32Array(len);
       for (let i = 0; i < len; i++) d[i] = this.ringL[(from + i) % this.ringLen];
       d = SongEngine.clip(d, this.sr, true);
       if (!d) { this.emit({ t: 'captured', id: 'loom', d: null }); return; }

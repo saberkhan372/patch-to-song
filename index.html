@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Patch to song</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231E1A22'/%3E%3Ccircle cx='9' cy='10' r='3.5' fill='%23F4C83B'/%3E%3Ccircle cx='23' cy='10' r='3.5' fill='%235EB9F0'/%3E%3Cpath d='M9 10C9 21 23 13 23 22' fill='none' stroke='%23FF6E50' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='22' r='3.5' fill='%23FF6E50'/%3E%3C/svg%3E">
 <meta name="claude:search" content="A playable music instrument for learning modular synthesis. Patch six modules with cables, capture the sound onto eight pads, sequence the pads into patterns, and arrange the patterns into a song. Tactile warm-bone pocket instrument with live rolling tape, waveform pads, living ancestry Ripple, and Time Loom.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&display=swap">
@@ -52,7 +53,7 @@ details.more{position:relative}
 details.more summary{list-style:none;min-height:40px;display:inline-flex;align-items:center;justify-content:center;padding:0 11px;border-radius:7px;background:var(--plate);border:1px solid var(--line);box-shadow:0 2px 0 var(--lip);cursor:pointer;font-weight:700}
 details.more summary::-webkit-details-marker{display:none}
 details.more[open] summary{background:var(--ink);color:var(--plate);border-color:var(--ink)}
-details.more .menu{position:absolute;top:calc(100% + 6px);right:0;z-index:45;background:var(--plate);border:1.5px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:5px;min-width:184px;box-shadow:0 10px 28px #1E1A2238}
+details.more .menu{position:absolute;top:calc(100% + 6px);right:0;z-index:45;background:var(--plate);border:1.5px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:5px;min-width:224px;box-shadow:0 10px 28px #1E1A2238}
 details.more .menu button{background:var(--bg);text-align:left;width:100%;min-height:38px;font-size:14px;box-shadow:none}
 details.more .menu button:hover:not(:disabled){background:var(--panel)}
 details.more .menu hr{border:0;border-top:1px solid var(--line);margin:2px 0}
@@ -64,20 +65,24 @@ details.more .menu hr{border:0;border-top:1px solid var(--line);margin:2px 0}
 #guide p{flex:1 1 280px;line-height:1.25;font-size:14px}#guide .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#guide button{background:var(--ink);color:var(--plate);border-color:var(--ink);min-height:34px;box-shadow:none}
 #guide button.quiet{background:none;border:0;color:var(--ink);text-decoration:underline;padding:0 6px}
 
-body.ear .mod canvas,body.ear #wires .flow,body.ear .mdot,body.ear #liveTape{opacity:.12}
+body.ear .mod canvas,body.ear #wires .flow,body.ear .mdot{opacity:.12}
+body.ear #m-filter canvas,body.ear #m-env canvas{opacity:1}
+body.ear #liveTape{opacity:.28}
 body.hidevals .mod input[type=range],body.hidevals .mod output,body.hidevals .waves,body.hidevals #wires{opacity:0;pointer-events:none}
 
 /* Main musical workspace */
-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.92fr) minmax(0,1fr);gap:0 16px;padding:6px max(12px,1.2vw) 4px}
-main>div{overflow:auto;padding:2px 2px 4px;display:flex;flex-direction:column;gap:8px;min-height:0}
-section{display:flex;flex-direction:column;gap:8px;flex:1 0 auto;min-height:0}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.92fr) minmax(0,1fr);gap:0 16px;padding:5px max(12px,1.2vw) 4px}
+main>div{overflow:auto;padding:2px 2px 3px;display:flex;flex-direction:column;gap:7px;min-height:0}
+section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
 [data-view=song] #patch,body:not([data-view=song]) #song{display:none}
 .pan{overflow-x:auto;overflow-y:hidden;flex:1 0 auto;display:flex}
 
 /* Hardware Modular Rack */
-#mods{position:relative;flex:1;min-width:660px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(0,1fr) minmax(0,1fr);align-content:stretch;gap:54px 10px}
-.mod{position:relative;border-radius:8px;padding:7px 9px;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip),inset 0 1px 0 #ffffffcc;display:flex;flex-direction:column;gap:4px;transition:outline-color .12s}
+#mods{position:relative;flex:1;min-width:660px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(0,1fr) minmax(0,1fr);align-content:stretch;gap:46px 10px}
+.mod{position:relative;border-radius:8px;padding:6px 8px;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip),inset 0 1px 0 #ffffffcc;display:flex;flex-direction:column;gap:3px;transition:outline-color .12s,box-shadow .12s,background .12s}
 .mod.drop-ok{outline:3px dashed var(--sound);outline-offset:-3px;background:#FFF7F4}
+.mod.osc-drop{outline:3px solid var(--sound);outline-offset:-2px;background:#FFF3EE;box-shadow:0 0 0 4px #FF6E5044}
+.mod.lfo-drop{outline:3px solid var(--mod);outline-offset:-2px;background:#EFF8FF;box-shadow:0 0 0 4px #5EB9F044}
 .mod.up{padding-bottom:0}.mod.down{padding-top:0}
 .mod.time{border-top:4px solid var(--time)}.mod.modu{border-top:4px solid var(--mod)}.mod.sound{border-top:4px solid var(--sound)}
 .mod.down.sound{border-top:1.5px solid var(--line);border-bottom:4px solid var(--sound)}
@@ -88,17 +93,19 @@ section{display:flex;flex-direction:column;gap:8px;flex:1 0 auto;min-height:0}
 .mod p{display:none}
 .srcbadge{font-size:11px;font-weight:700;background:var(--ink);color:var(--plate);padding:1px 6px;border-radius:4px;max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
 .srcbadge:empty{display:none}
-.mod canvas{width:100%;height:32px;flex:1 1 32px;min-height:24px;max-height:56px;background:var(--screen);border-radius:5px;border:1px solid #352F3C;box-shadow:inset 0 2px 5px #00000066;display:block}
-.params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 9px}
+.mod canvas{width:100%;height:30px;flex:1 1 30px;min-height:22px;max-height:56px;background:var(--screen);border-radius:5px;border:1px solid #352F3C;box-shadow:inset 0 2px 5px #00000066;display:block}
+#m-filter canvas,#m-env canvas{min-height:42px;flex:1 1 50px;max-height:74px;cursor:crosshair;touch-action:none}
+#m-env .jacks,#m-lfo .jacks{margin-top:auto}
+.params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 9px}
 .params label:only-child{grid-column:1/-1}
-label.p{display:block;font-size:12px;line-height:1.1;color:var(--soft);font-weight:600}
+label.p{display:block;font-size:12px;line-height:1.05;color:var(--soft);font-weight:600}
 label.p span{display:flex;justify-content:space-between;gap:4px;white-space:nowrap}
 label.p output{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
 .sl{position:relative;display:block}
 .mdot{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--mod);border:2px solid var(--ink);pointer-events:none;box-shadow:0 0 0 2px #fffc;z-index:2}
 
 /* Hardware fader sliders */
-input[type=range]{color:var(--ink);width:100%;height:22px;display:block;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
+input[type=range]{color:var(--ink);width:100%;height:20px;display:block;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
 input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:var(--well);border:1px solid var(--line)}
 input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:var(--well);border:1px solid var(--line)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:var(--ink);border:3px solid var(--plate);box-shadow:0 1px 3px #00000044}
@@ -160,8 +167,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #grid{display:grid;grid-auto-rows:minmax(22px,1fr);grid-template-columns:68px repeat(16,minmax(14px,1fr));gap:3px;min-width:340px}
 #grid .rname{min-height:0;padding:0 5px;border-radius:5px;background:none;border:0;box-shadow:none;font-size:13px;font-weight:600;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch}
 #grid .rname:hover{background:var(--panel)}#grid .rname.sel{background:var(--ink);color:var(--plate);box-shadow:inset 3px 0 var(--sound)}
-#grid button[data-s]{min-height:0;padding:0;border-radius:3px;background:var(--panel);border:1px solid var(--line);box-shadow:none}
-#grid button[data-s].b{background:var(--well)}
+#grid button[data-s]{min-height:0;padding:0;border-radius:3px;background:#D9D2BF;border:1px solid #B9B19A;box-shadow:none}
+#grid button[data-s].b{background:#CDC5B0;border-color:#AFA790}
 #grid button[data-s][aria-pressed=true]{background:var(--sound);border-color:#CC4E35}
 #grid button[data-s].now{box-shadow:inset 0 -4px var(--ink)}
 
@@ -169,7 +176,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #rule{background:var(--plate);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--soft)}#rule b{color:var(--danger)}
 .tall{flex:1 1 280px;min-height:240px;display:grid}
 #lanes{display:flex;gap:5px}#lanes .names span:first-child{height:112px}
-#lanes .names{flex:0 0 76px;display:grid;grid-template-rows:112px repeat(8,minmax(24px,1fr));gap:3px;font-size:13px;font-weight:600}
+#lanes .names{position:sticky;left:0;z-index:4;background:var(--bg);padding-right:4px;flex:0 0 80px;display:grid;grid-template-rows:112px repeat(8,minmax(24px,1fr));gap:3px;font-size:13px;font-weight:600}
 #lanes .names span{align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blk{display:grid;grid-template-rows:112px repeat(8,minmax(24px,1fr));gap:3px;min-width:132px;border-radius:8px}
 .blk.now .top{background:var(--ink);color:var(--plate);border-color:var(--ink)}
@@ -187,20 +194,23 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 /* Fixed Bottom Hardware Deck: Live Rolling Tape + Hero Waveform Pads + Hand Bar */
 #deckWrap{position:relative;flex:none;background:var(--panel);border-top:1.5px solid var(--line);display:flex;flex-direction:column}
 
-/* Always-visible Live Rolling Tape Ribbon */
-#tapeBar{display:flex;align-items:center;gap:8px;padding:5px max(12px,1.2vw);background:var(--well);border-bottom:1px solid var(--line)}
-#back{flex:0 0 auto;min-height:38px;padding:0 10px;font-size:13px;font-weight:700;background:var(--plate);color:var(--ink)}
+/* Zero-overlap Dock Slot (Tape + in-place Ripple/Shared/Place/Note — NEVER covers any rack slider!) */
+#tapeSlot{position:relative;flex:none;border-bottom:1px solid var(--line);background:var(--well)}
+#tapeBar{display:flex;align-items:center;gap:7px;padding:4px max(12px,1.2vw);min-height:52px}
+#back{flex:0 0 auto;min-height:42px;padding:0 10px;font-size:13px;font-weight:700;background:var(--plate);color:var(--ink)}
 #back[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
-.tapeShell{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--screen);border:1.5px solid #352F3C;border-radius:8px;padding:3px 8px;box-shadow:inset 0 2px 6px #00000077;position:relative}
+.tapeShell{flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:var(--screen);border:1.5px solid #352F3C;border-radius:8px;padding:2px 8px;box-shadow:inset 0 2px 6px #00000077;position:relative}
 .reel{width:24px;height:24px;flex:none;color:#8D8399;transition:color .15s}
 .tapeShell.live .reel{color:var(--time)}
 .tapeShell.loom .reel{color:var(--mod)}
-#liveTape{flex:1;height:36px;width:100%;display:block;touch-action:none;cursor:grab;border-radius:4px}
+#liveTape{flex:1;height:42px;width:100%;display:block;touch-action:none;cursor:grab;border-radius:4px}
 #liveTape:active{cursor:grabbing}
-#openLoom{flex:0 0 auto;min-height:38px;padding:0 10px;font-size:13px;font-weight:700;background:var(--plate);color:var(--ink)}
+#tapeSpeed{flex:0 0 auto;min-height:26px;padding:0 7px;font-size:12px;font-weight:700;background:var(--mod);color:var(--ink);border:0;border-radius:5px;box-shadow:none}
+#tapeSpeed[hidden]{display:none!important}
+#openLoom{flex:0 0 auto;min-height:42px;padding:0 10px;font-size:13px;font-weight:700;background:var(--plate);color:var(--ink)}
 #openLoom[aria-pressed=true]{background:var(--mod);color:var(--ink);border-color:#2D84BA}
-#tapeCatch{flex:0 0 auto;min-height:38px;padding:0 10px;font-size:13px;font-weight:700;background:var(--time);color:var(--ink);border-color:#C79E1E}
-#tapeCatch[hidden]{display:none}
+#tapeCatch{flex:0 0 92px;min-height:42px;padding:0 8px;font-size:13px;font-weight:700;background:var(--panel);color:var(--soft);border-color:var(--line);box-shadow:none;white-space:nowrap}
+#tapeCatch.ready{background:var(--time);color:var(--ink);border-color:#C79E1E;box-shadow:0 2px 0 #B58F18}
 
 /* Expanded Rewind / Time Loom Instrument Overlay (anchored cleanly above tape!) */
 #rewind{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:32;border-radius:12px;background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px}
@@ -217,10 +227,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #loomCatch{background:var(--time);color:var(--ink);border-color:#C79E1E;font-weight:700}
 #eSay{font-size:13px;color:var(--soft);font-weight:600}
 
-/* Contextual docked overlays (never push the rack!) */
-#placeBar,#rippleBar,#sharedBar{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:30;padding:6px 12px;border-radius:9px;background:var(--time);color:var(--ink);border:1.5px solid var(--ink);font-size:14px;font-weight:700;justify-content:space-between;box-shadow:0 -6px 20px #1E1A2230}
+/* In-place Dock Bars inside #tapeSlot (0px overlap on rack sliders!) */
+#placeBar,#rippleBar,#sharedBar{position:absolute;inset:0;z-index:6;padding:4px max(12px,1.2vw);background:var(--time);color:var(--ink);font-size:13px;font-weight:700;justify-content:space-between;flex-wrap:nowrap}
 #rippleBar{background:var(--mod)}#sharedBar{background:var(--sound)}
-#placeBar button,#rippleBar button,#sharedBar button{background:var(--ink);color:var(--plate);border-color:var(--ink);min-height:34px;padding:0 11px;box-shadow:none}
+#placeBar span,#rippleBar span,#sharedBar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#placeBar button,#rippleBar button,#sharedBar button{background:var(--ink);color:var(--plate);border-color:var(--ink);min-height:36px;padding:0 11px;box-shadow:none;white-space:nowrap}
 
 /* Hero Catch Deck: 8 Tactile Dark-Screened Waveform Pads + Bold Coral Catch */
 #deck{display:flex;align-items:stretch;gap:8px;padding:6px max(12px,1.2vw) 4px}
@@ -254,22 +265,34 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #keys button{background:#FAF8F2;color:var(--ink);border:1px solid var(--line);box-shadow:0 3px 0 var(--lip),inset 0 1px 0 #fff;min-height:42px;padding:0;font-weight:700;line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none}
 #keys button.on{background:var(--time);border-color:#C79E1E;transform:translateY(2px);box-shadow:0 1px 0 #C79E1E}
 #keys small{display:block;font-size:11px;font-weight:600;color:var(--soft)}
-#handSteps{flex:1;display:grid;grid-template-columns:auto repeat(16,minmax(0,1fr));gap:4px;align-items:stretch}
+#handSteps{flex:1;display:flex;gap:4px;align-items:stretch}
 #handSteps[hidden]{display:none!important}
-#handStepLbl{display:flex;align-items:center;padding:0 8px;border-radius:6px;background:var(--ink);color:var(--plate);font-size:12px;font-weight:700;white-space:nowrap;max-width:96px;overflow:hidden;text-overflow:ellipsis}
-#handSteps button{min-height:42px;padding:0;border-radius:5px;background:#FAF8F2;border:1px solid var(--line);box-shadow:0 2px 0 var(--lip);font-size:11px;font-weight:700;color:var(--soft)}
-#handSteps button.b{background:var(--bg)}
-#handSteps button[aria-pressed=true]{background:var(--sound);color:var(--ink);border-color:#C94930;box-shadow:0 2px 0 #B53E26}
-#handSteps button.now{outline:2.5px solid var(--ink);outline-offset:-2px}
+#handStepLbl{display:flex;align-items:center;padding:0 8px;border-radius:6px;background:var(--ink);color:var(--plate);font-size:12px;font-weight:700;white-space:nowrap;max-width:118px;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto}
+#handPatSync{flex:0 0 auto;min-height:40px;padding:0 8px;border-radius:6px;background:var(--time);color:var(--ink);border:1px solid #C79E1E;font-size:12px;font-weight:700;box-shadow:none;white-space:nowrap}
+#handSteps button[data-hs]{flex:1 1 0;min-height:42px;padding:0;border-radius:5px;background:#FAF8F2;border:1px solid var(--line);box-shadow:0 2px 0 var(--lip);font-size:11px;font-weight:700;color:var(--soft)}
+#handSteps button[data-hs].b{background:var(--bg)}
+#handSteps button[data-hs][aria-pressed=true]{background:var(--sound);color:var(--ink);border-color:#C94930;box-shadow:0 2px 0 #B53E26}
+#handSteps button[data-hs].now{outline:2.5px solid var(--ink);outline-offset:-2px}
 
-/* Floating non-pushing Hardware Status Pill (replaces 38px permanent footer!) */
-#note{position:fixed;left:50%;transform:translateX(-50%);bottom:192px;z-index:35;max-width:min(760px,calc(100vw - 24px));background:#1E1A22f2;color:var(--screen-ink);border:1.5px solid #484052;border-radius:10px;padding:6px 12px;font-size:13px;line-height:1.25;box-shadow:0 10px 28px #1E1A2255;gap:8px}
+/* In-place Hardware Status Strip inside #tapeSlot (0px overlap on synth sliders or Ripple!) */
+#note{position:absolute;inset:0;z-index:8;background:#1E1A22f8;color:var(--screen-ink);padding:4px max(12px,1.2vw);font-size:13px;line-height:1.2;gap:8px;flex-wrap:nowrap;overflow:hidden}
 #note[hidden]{display:none!important}
-#note span{flex:0 1 auto}
-#note button{min-height:32px;padding:0 10px;font-size:13px;background:#342D3B;color:var(--screen-ink);border-color:#544960;box-shadow:none}
+#note span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#note button{min-height:34px;padding:0 10px;font-size:13px;background:#342D3B;color:var(--screen-ink);border-color:#544960;box-shadow:none;flex:0 0 auto;white-space:nowrap}
 #note button:hover{background:#463D4F}
-#note .xbtn{padding:0 7px;background:none;border:0;color:#B5ACBF;font-size:16px;min-height:28px}
-#probeScope{width:92px;height:26px;background:#120F15;border:1px solid #484052;border-radius:5px;flex:none;display:block}
+#note .xbtn{padding:0 8px;background:none;border:0;color:#B5ACBF;font-size:17px;min-height:32px;margin-left:auto}
+#note input.copyUrl{flex:0 1 260px;height:32px;background:#120F15;color:var(--time);border:1px solid #544960;border-radius:6px;padding:0 8px;font:600 12px monospace}
+#probeScope{width:96px;height:28px;background:#120F15;border:1px solid #484052;border-radius:5px;flex:none;display:block}
+
+/* Peel the Sound floating magnetic-tape drag overlay */
+#peelOverlay{position:fixed;inset:0;pointer-events:none;z-index:60}
+#peelOverlay[hidden]{display:none!important}
+#peelCordSvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#peelGhost{position:absolute;transform:translate(-50%,-115%);background:var(--screen);color:var(--screen-ink);border:2px solid var(--sound);border-radius:9px;padding:5px 8px;width:154px;box-shadow:0 12px 28px #1E1A2266;display:grid;gap:3px}
+#peelGhost.lfo{border-color:var(--mod)}
+#peelGhost canvas{width:100%;height:28px;display:block;border-radius:4px;background:#141118}
+#peelGhost small{font-size:11px;font-weight:700;letter-spacing:.01em;color:var(--time);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#peelGhost.lfo small{color:var(--mod)}
 
 /* Responsive Breakpoints */
 @media(max-width:1240px){
@@ -283,18 +306,26 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 @media(max-width:1100px){
   header{gap:4px!important}
   header button,header select{padding:0 8px;font-size:14px}
+  header select{padding:0 22px 0 8px}
   .tempo input{width:56px}
   #cue button{padding:0 6px;min-width:28px}
   #preset{max-width:96px}
 }
-@media(max-height:720px){
-  #mods{row-gap:42px}.mod canvas{min-height:20px;height:24px}.pad{height:54px}#liveTape{height:30px}#keys button,#handSteps button{min-height:38px}
+@media(max-height:710px){
+  header{min-height:46px;padding-block:3px}
+  header button,header select,details.more summary{min-height:36px;height:36px;line-height:34px}
+  main{padding-block:3px}
+  #mods{row-gap:34px}.mod{padding:4px 7px;gap:2px}
+  .mod canvas{min-height:18px;height:22px}#m-filter canvas,#m-env canvas{min-height:32px;height:34px}
+  .waves button{min-height:24px}input[type=range]{height:18px}
+  #tapeBar{min-height:44px;padding-block:3px}#liveTape{height:34px}#back,#openLoom,#tapeCatch{min-height:36px}
+  #deck{padding-block:4px}.pad{height:50px}
+  #handBar{padding-block:3px}#keys button,#handSteps button[data-hs]{min-height:36px}
 }
 @media(max-width:760px){
   header{flex-wrap:wrap!important}
   #deck{flex-wrap:wrap}#pads{order:2;flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
-  #handBar{flex-wrap:wrap}#handSteps{grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl{display:none}
-  #note{bottom:260px}
+  #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
 }
 @media(prefers-reduced-motion:reduce){.point,.pad.caught{animation:none!important}.point{outline:3px solid var(--ink)}}
 </style></head><body>
@@ -361,18 +392,22 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   </div>
   <div class="row"><p id="eSay" aria-live="polite" class="grow"></p><button id="eKeep">Put on pad</button></div>
  </div>
- <div id="placeBar" hidden class="row" aria-live="polite"></div>
- <div id="rippleBar" hidden class="row" aria-live="polite"></div>
- <div id="sharedBar" hidden class="row" aria-live="polite"></div>
- <div id="tapeBar" role="region" aria-label="Live rolling tape">
-  <button id="back" aria-pressed="false" title="Browse the last 30 seconds by bar">30s</button>
-  <div class="tapeShell" id="tapeShell">
-   <svg class="reel" id="reelL" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-   <canvas id="liveTape" aria-label="Live rolling tape showing the last 8 seconds. Drag directly to grab and scrub your past live."></canvas>
-   <svg class="reel" id="reelR" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+ <div id="tapeSlot">
+  <div id="placeBar" hidden class="row" aria-live="polite"></div>
+  <div id="rippleBar" hidden class="row" aria-live="polite"></div>
+  <div id="sharedBar" hidden class="row" aria-live="polite"></div>
+  <div id="note" hidden class="row" aria-live="polite"></div>
+  <div id="tapeBar" role="region" aria-label="Live rolling tape">
+   <button id="back" aria-pressed="false" title="Browse the last 30 seconds by bar">30s</button>
+   <div class="tapeShell" id="tapeShell">
+    <svg class="reel" id="reelL" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <canvas id="liveTape" aria-label="Live rolling tape showing the last 8 seconds. Drag directly to grab and scrub your past live."></canvas>
+    <button id="tapeSpeed" hidden title="Active Time Loom speed — tap to reset to 1×">1×</button>
+    <svg class="reel" id="reelR" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+   </div>
+   <button id="tapeCatch" disabled title="Catch your live tape performance onto a pad">Catch Tape</button>
+   <button id="openLoom" aria-pressed="false" title="Open the full Time Loom instrument">Loom</button>
   </div>
-  <button id="tapeCatch" hidden title="Catch your live tape performance onto a pad">Catch Tape</button>
-  <button id="openLoom" aria-pressed="false" title="Open the full Time Loom instrument">Loom</button>
  </div>
  <div id="deck" role="region" aria-label="Catch deck and pads">
   <div id="pads" role="group" aria-label="Pads, keys 1 to 8"></div>
@@ -384,7 +419,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <div id="handSteps" hidden role="group" aria-label="Selected pad 16 steps"></div>
  </div>
 </div>
-<div id="note" hidden class="row" aria-live="polite"></div>
+<div id="peelOverlay" hidden aria-hidden="true">
+ <svg id="peelCordSvg"><path id="peelCord" fill="none" stroke="#FF6E50" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/></svg>
+ <div id="peelGhost"><canvas id="peelWave"></canvas><small id="peelLbl"></small></div>
+</div>
 <script src="engine.js"></script>
 <script src="app.js"></script>
 </body></html>
