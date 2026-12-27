@@ -104,9 +104,7 @@ test('Space insert and bypass preserve inputs and undo atomically', async ({ pag
   await p.click('#undo');
   expect(await cables(p)).toEqual([...wet, 'filter.out>fx.in'].sort());
 });
-test('cable pill leaves the live tape grabbable', async ({ page: p }) => {
-  await p.click('#play');
-  await p.waitForFunction(() => app.ui.snap?.step >= 4);
+async function selectCableWithPointer(p) {
   const xy = await p.locator('.hit').evaluateAll((paths) => {
     for (const path of paths)
       for (let i = 1; i < 20; i++) {
@@ -118,6 +116,11 @@ test('cable pill leaves the live tape grabbable', async ({ page: p }) => {
   });
   expect(xy).toBeDefined();
   await p.mouse.click(...xy);
+}
+test('cable pill leaves the live tape grabbable', async ({ page: p }) => {
+  await p.click('#play');
+  await p.waitForFunction(() => app.ui.snap?.step >= 4);
+  await selectCableWithPointer(p);
   const pop = p.locator('#cablePop');
   await expect(pop).toBeInViewport();
   await expect(pop).toContainText('Unplug');
@@ -670,4 +673,261 @@ test.describe('adversarial', () => {
     await p.click('#undo');
     expect(await score(p)).toEqual(original);
   });
+});
+
+// Native Tab traversal only. A missing destination or a cycle is a hard failure.
+async function tabTo(p, selector, reverse = false) {
+  const visited = new Set();
+  for (let i = 0; i < 320; i++) {
+    await p.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');
+    const { hit, index, label } = await p.evaluate((selector) => {
+      const el = document.activeElement;
+      return {
+        hit: el.matches(selector),
+        index: Array.prototype.indexOf.call(document.querySelectorAll('*'), el),
+        label: el.id || el.getAttribute('aria-label') || el.tagName,
+      };
+    }, selector);
+    if (hit) return p.locator(':focus');
+    expect(visited.has(index), 'Focus cycle at ' + label + ' before ' + selector).toBe(false);
+    visited.add(index);
+  }
+  throw new Error('Tab never reached ' + selector);
+}
+
+async function tabSequence(p, selectors, reverse = false) {
+  for (const selector of selectors) {
+    await p.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');
+    await expect(p.locator(selector)).toBeFocused();
+  }
+}
+
+// Call only after verifying the precise failure signature. A fixed app must flag an unexpected pass.
+async function knownIssue(p, repro, actual, expected) {
+  expect(await p.pageErrors()).toEqual([]);
+  test.fail(true, repro);
+  if (actual !== expected) console.log('[APP BUG]', repro);
+  expect(actual, repro).toBe(expected);
+}
+
+test.describe('keyboard only and accessibility', () => {
+  test('header navigation, named controls, pressed states and menu exit', async ({ page: p }) => {
+    await tabSequence(p, ['#play']);
+    await expect(p.locator(':focus')).toHaveAccessibleName('Play loop');
+    for (const state of ['true', 'false']) {
+      await p.keyboard.press('Space');
+      await expect(p.locator('#play')).toHaveAttribute('aria-pressed', state);
+      await expect(p.locator('#play')).toBeFocused();
+    }
+    await tabSequence(p, ['#live']);
+    await p.keyboard.press('Enter');
+    await expect(p.locator('#live')).toHaveAttribute('aria-pressed', 'false');
+    await expect(p.locator(':focus')).toHaveAccessibleName('Patch off');
+    await tabSequence(p, ['#bpm']);
+    await expect(p.locator(':focus')).toHaveAccessibleName(/BPM/);
+    for (let i = 0; i < 4; i++) {
+      await tabSequence(p, ['#cue' + i]);
+      await expect(p.locator(':focus')).toHaveAccessibleName('Play or queue pattern ' + 'ABCD'[i]);
+      await expect(p.locator(':focus')).toHaveAttribute('aria-pressed', String(i === 0));
+    }
+    await tabSequence(p, ['#tPatch', '#tSong', '#preset', '#wideBtn', '#earBtn', '#appMenu summary']);
+    await expect(p.locator(':focus')).toHaveAccessibleName('More tools and menu');
+    await p.keyboard.press('Enter');
+    await tabSequence(p, ['#take', '#nudge', '#tryCh']);
+    await p.keyboard.press('Escape');
+    await expect(p.locator('#tryCh')).toBeHidden();
+    await tabSequence(p, ['#n0']);
+    await tabSequence(p, ['#appMenu summary'], true);
+  });
+
+  test('all numeric scrubbers, Swing and Accent keep keyboard focus', async ({ page: p }) => {
+    for (const id of ['envA', 'envD', 'envS', 'envR', 'filtCut', 'filtRes', 'fxTime', 'fxFeed']) {
+      const selector = '#p-' + id;
+      const input = p.locator(selector);
+      await tabTo(p, selector);
+      const value = Number(await input.inputValue());
+      for (const [key, delta] of [
+        ['ArrowRight', 10],
+        ['Shift+ArrowDown', 9],
+      ]) {
+        await p.keyboard.press(key);
+        await expect(input).toBeFocused();
+        await expect(input).toHaveValue(String(value + delta));
+        await expect(input).toHaveAttribute(
+          'aria-valuetext',
+          await input.locator('..').locator('output').innerText(),
+        );
+      }
+    }
+    await tabTo(p, '#swing');
+    const swing = p.locator('#swing');
+    await expect(swing).toHaveAccessibleName('Swing amount');
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('Shift+ArrowUp');
+    await expect(swing).toBeFocused();
+    await expect(swing).toHaveAttribute('aria-valuetext', '6%');
+    await tabSequence(p, ['#accBrush']);
+    await p.keyboard.press('Space');
+    await expect(p.locator('#accBrush')).toHaveAttribute('aria-pressed', 'true');
+    await tabSequence(p, ['#swing'], true);
+  });
+
+  test('[APP BUG] numeric scrubber accessible names', async ({ page: p }) => {
+    const sliders = p.locator('#mods .num input');
+    await expect(sliders).toHaveCount(8);
+    const unnamed = await p
+      .locator('#mods')
+      .getByRole('slider', { name: '', exact: true })
+      .and(sliders)
+      .count();
+    expect([0, 8]).toContain(unnamed);
+    await knownIssue(
+      p,
+      'Tab to Attack through Repeat. All eight rack sliders lack accessible names.',
+      unnamed,
+      0,
+    );
+  });
+
+  for (const hand of [false, true]) {
+    const row = hand ? '#handSteps' : '#grid';
+    test('[APP BUG] ' + row + ' loses focus on step activation', async ({ page: p }) => {
+      if (hand) {
+        await tabTo(p, '#mSteps', true);
+        await p.keyboard.press('Enter');
+        await expect(p.locator('#mSteps')).toHaveAttribute('aria-pressed', 'true');
+      }
+      const selector = hand ? '#handSteps [data-hs="1"]' : '#grid [data-s="1"]';
+      const step = p.locator(selector).first();
+      await tabTo(p, selector);
+      await expect(step).toBeFocused();
+      await expect(step).toHaveAccessibleName(/Kick drum, step 2$/);
+      await expect(step).toHaveAttribute('aria-pressed', 'false');
+      await p.keyboard.press('Enter');
+      await expect(step).toHaveAttribute('aria-pressed', 'true');
+      const focus = await step.evaluate((el) =>
+        document.activeElement === el ? 'step' : document.activeElement.tagName,
+      );
+      expect(['step', 'BODY']).toContain(focus);
+      await knownIssue(
+        p,
+        'Tab to Kick drum step 2 in ' + row + ', press Enter. Step turns on, focus falls to BODY.',
+        focus,
+        'step',
+      );
+    });
+  }
+
+  test('Tab crosses all grid rows and can return from the deck', async ({ page: p }) => {
+    await tabTo(p, '#grid .rname');
+    for (let i = 0; i < 128; i++) {
+      if (i && i % 16 === 0) await tabSequence(p, ['#grid .rname:focus']);
+      await p.keyboard.press('Tab');
+      const step = p.locator('#grid [data-s]').nth(i);
+      await expect(step).toBeFocused();
+      await expect(step).toHaveAccessibleName(new RegExp(', step ' + ((i % 16) + 1) + '$'));
+      await expect(step).toHaveAttribute('aria-pressed', /^(true|false)$/);
+    }
+    await tabSequence(p, ['#back', '#pad0']);
+    await tabSequence(p, ['#back', '#grid [data-s="15"]:focus'], true);
+  });
+
+  test('[APP BUG] cable selection cannot reach the Selected cable panel', async ({ page: p }) => {
+    const amp = await tabTo(p, jack('amp.out'));
+    await expect(amp).toHaveAccessibleName('Amp Out, output');
+    await p.keyboard.press('Enter');
+    await expect(p.locator('#note')).toContainText('Unplug Out In');
+    await p.keyboard.press('Escape');
+    await expect(p.locator('#note')).toBeHidden();
+    await tabTo(p, '#p-outVol');
+    await expect(p.locator('#wires .hit')).toHaveCount(6);
+    await p.keyboard.press('Tab');
+    const reached = await p.evaluate(() => !!document.activeElement.closest('#wires, #cablePop'));
+    if (!reached) {
+      await expect(p.locator('#pname')).toBeFocused();
+      await expect(p.locator('#cablePop')).toBeHidden();
+    }
+    await knownIssue(
+      p,
+      'Press Enter on Amp Out, Escape, then Tab past Out Vol. Focus skips the cables and goes to the pad name. Selected cable stays hidden.',
+      reached,
+      true,
+    );
+  });
+
+  test('Steps row permits forward and reverse navigation', async ({ page: p }) => {
+    await tabTo(p, '#mSteps', true);
+    await p.keyboard.press('Space');
+    await expect(p.locator('#handSteps')).toHaveAccessibleName('Selected pad 16 steps');
+    for (let i = 0; i < 16; i++) {
+      await tabSequence(p, ['#handSteps [data-hs="' + i + '"]']);
+      await expect(p.locator(':focus')).toHaveAccessibleName('Pattern A, Kick drum, step ' + (i + 1));
+    }
+    await tabTo(p, '#mSteps', true);
+    await tabSequence(p, ['#mKeys', '#capture'], true);
+  });
+
+  test('30s panel allows reverse entry, clip selection and forward exit', async ({ page: p }) => {
+    await tabTo(p, '#back', true);
+    const back = p.locator('#back');
+    await expect(back).toHaveAttribute('aria-controls', 'rewind');
+    await expect(back).toHaveAttribute('aria-expanded', 'false');
+    await p.keyboard.press('Enter');
+    await expect(back).toHaveAttribute('aria-expanded', 'true');
+    await expect(p.getByRole('region', { name: 'The last 30 seconds of tape' })).toBeVisible();
+    await tabTo(p, '#eClose', true);
+    await expect(p.locator(':focus')).toHaveAccessibleName('Close the tape');
+    await tabSequence(p, ['#eRefresh', '#eAll', '#ePatch', '#e2', '#e1', '#eB'], true);
+    await p.keyboard.press('Space');
+    await expect(p.locator('#eB')).toHaveAttribute('aria-pressed', 'true');
+    await expect(p.locator('#e1')).toHaveAttribute('aria-pressed', 'false');
+    await tabTo(p, '#back');
+    await p.keyboard.press('Enter');
+    await expect(back).toHaveAttribute('aria-expanded', 'false');
+    await tabSequence(p, ['#pad0']);
+  });
+
+  test('[APP BUG] Escape from inside 30s loses focus', async ({ page: p }) => {
+    await tabTo(p, '#back', true);
+    await p.keyboard.press('Enter');
+    await tabTo(p, '#eClose', true);
+    await p.keyboard.press('Escape');
+    await expect(p.locator('#rewind')).toBeHidden();
+    await expect(p.locator('#back')).toHaveAttribute('aria-expanded', 'false');
+    await p.waitForFunction(() => !document.activeElement.closest('#rewind'));
+    const focus = await p.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+    expect(['BODY', 'back']).toContain(focus);
+    await knownIssue(
+      p,
+      'Open 30s with Enter, Shift+Tab to Close the tape, press Escape. Focus falls to BODY instead of 30s.',
+      focus,
+      'back',
+    );
+  });
+});
+
+// The app only opens this panel on pointerdown. Keep that prerequisite out of the
+// keyboard-only group, and use native keys for all navigation once it is visible.
+test('[APP BUG] open cable panel has no accessible name', async ({ page: p }) => {
+  await selectCableWithPointer(p);
+  const panel = p.locator('#cablePop');
+  await expect(panel).toBeVisible();
+  await tabTo(p, '#cablePop button:first-of-type');
+  await expect(p.locator(':focus')).toHaveAccessibleName('Listen');
+  await p.keyboard.press('Tab');
+  await expect(p.locator(':focus')).toHaveAccessibleName('Unplug');
+  await p.keyboard.press('Tab');
+  await expect(p.locator(':focus')).toHaveAccessibleName('Close cable panel');
+  await tabSequence(p, ['#pname']);
+  await tabSequence(p, ['#cablePop .xbtn'], true);
+  const named = await p.getByRole('region', { name: 'Selected cable' }).count();
+  if (!named) await expect(panel).toHaveAccessibleName('');
+  await p.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await knownIssue(
+    p,
+    'Select a cable, Tab to Listen. The visible cable region has no accessible name.',
+    named,
+    1,
+  );
 });
