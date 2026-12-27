@@ -268,6 +268,25 @@ class SongEngine {
     e.p = startPatch.p;
     e.ins = INS.map(i => startPatch.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
     e.prepSources();
+    // Warm up Echo/Room delay & reverb tails without shifting synth phase/RNG at pos=0
+    const usesWetFx = !recipe.hand && st.playing && (st.bar >= 0 || recipe.preRoll) && (startPatch.p.fxMode || 0) < 2 && startPatch.cables.some(c => c.endsWith('>fx.in'));
+    if (usesWetFx) {
+      const saved = e.snapshot();
+      const preLen = Math.min(Math.round(e.sr * 2.5), Math.round(16 * e.stepLen()));
+      const warm = new Float32Array(128);
+      for (let done = 0; done < preLen; done += 128) e.render(warm, Math.min(128, preLen - done));
+      Object.assign(e, {
+        bpm: saved.bpm, mode: saved.mode, cur: saved.cur, patchOn: saved.patchOn,
+        playing: saved.playing, step: saved.step, toNext: saved.toNext, bar: saved.bar,
+        phase: saved.phase, lfoPhase: saved.lfoPhase, hold: saved.hold,
+        oscPos: saved.oscPos || 0, oscGateWas: !!saved.oscGateWas,
+        env: saved.env, envUp: saved.envUp, gateWas: saved.gateWas,
+        ic1: saved.ic1, ic2: saved.ic2, rng: saved.rng,
+        key: saved.key, keyPitch: saved.keyPitch, sinceKey: saved.sinceKey
+      });
+      e.sm = { ...saved.sm };
+      e.v.set(saved.v.slice(0, e.v.length));
+    }
     const out = new Float32Array(recipe.len), evs = (recipe.evs || []).filter(ev => !patchOverride || ev.t === 'key');
     let pos = 0, ei = 0;
     while (pos < recipe.len) {
@@ -308,7 +327,17 @@ class SongEngine {
       if (m.kind !== 'end' && m.at >= start && b > m.at) {
         const hp = this.heardPatch(m.at, b);
         const rec = src === 'all' ? null : this.recipeAt(m.at, b - m.at, m.kind === 'hand', hp.patch);
-        segs.push({ a: m.at - start, b: b - start, hand: m.kind === 'hand', short: b - m.at < m.len * 0.98, ...hp, recipe: rec });
+        let beatRecs = null;
+        if (src !== 'all' && m.kind !== 'hand') {
+          const beatLen = (m.len || (b - m.at)) / 4;
+          beatRecs = [0, 1, 2, 3].map(bi => {
+            const ba = Math.round(m.at + bi * beatLen), bb = Math.min(b, Math.round(m.at + (bi + 1) * beatLen));
+            if (bb - ba < 64) return null;
+            const bhp = this.heardPatch(ba, bb);
+            return this.recipeAt(ba, bb - ba, false, bhp.patch);
+          });
+        }
+        segs.push({ a: m.at - start, b: b - start, barLen: m.len || (b - m.at), hand: m.kind === 'hand', short: b - m.at < m.len * 0.98, ...hp, recipe: rec, beatRecs });
       }
     });
     this.emit({ t: 'recent', src, sr: this.sr, len: end - start, segs });

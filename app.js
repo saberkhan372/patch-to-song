@@ -157,8 +157,8 @@ async function load() {
     if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = r.s; for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; last = JSON.stringify(S); } } catch (e) {}
 }
 function commit(skipSongDraw) { if (ui.sharedSnap) return; const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); if (!skipSongDraw) drawSong(); }
-function hist() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
-function travel(a, b) { if (!a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = JSON.parse(last); S.done = done; for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
+function hist() { $('undo').disabled = !!ui.sharedSnap || !past.length; $('redo').disabled = !!ui.sharedSnap || !future.length; }
+function travel(a, b) { if (ui.sharedSnap || !a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = JSON.parse(last); S.done = done; for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
 
 /* ---------- audio ---------- */
 let ctx, node, speaker, send = () => {}, starting;
@@ -182,7 +182,13 @@ function shiverDescendants() {
 function sync(what) {
   ui.dirty = 1;
   for (const id of usedSampleIds()) if (!sent.has(id) && smp[id]) { send({ t: 'sample', id, ...smp[id] }); if (ctx) sent.add(id); }
-  if (!what || what === 'patch') { send({ t: 'patch', patch: S.patch }); if (what === 'patch' && !ui.openingAnc) shiverDescendants(); }
+  if (!what || what === 'patch') {
+    send({ t: 'patch', patch: S.patch });
+    if (what === 'patch' && !ui.openingAnc) {
+      if (ui.tapeReady && !ui.loomActive) dropTape();
+      shiverDescendants();
+    }
+  }
   if (what !== 'patch') {
     send({ t: 'set', v: { bpm: S.bpm, pads: S.pads, pats: S.pats, song: S.song, patchOn: ui.live && !ui.rec } });
   }
@@ -273,13 +279,15 @@ function transport() {
   $('play').textContent = ui.playing ? 'Stop' : ui.view === 'song' ? 'Play song' : 'Play loop'; $('play').setAttribute('aria-pressed', ui.playing);
   $('live').textContent = ui.live ? 'Patch on' : 'Patch off'; $('live').setAttribute('aria-pressed', ui.live);
   $('bpm').value = S.bpm; $('bpmO').textContent = S.bpm;
+  renderCatch();
 }
 
 /* ---------- capture & inline rewind ---------- */
 const target = () => S.pads[ui.pad] ? S.pads.indexOf(null) : ui.pad;
 function capMetaText() {
   const len = ui.capLen === 1 ? '1 beat' : ui.capLen === 8 ? '2 bars' : '1 bar';
-  return `${len} · ${ui.capSrc === 'all' ? 'mix' : 'patch'}`;
+  const src = (ui.capSrc === 'all' || !ui.live) ? 'MIX' : 'PATCH';
+  return `${src} · ${len}`;
 }
 function aidOf(p) { return p ? (p.aid || p.sid) : null; }
 function padParentAids(p) {
@@ -387,17 +395,22 @@ function drawFamilyCords(pulseChildren = null) {
     mk('circle', { cx: x2.toFixed(1), cy: yBase, r: isHi ? 3.2 : 2.2, fill: lk.frozen ? '#1E1A22' : col, stroke: col, 'stroke-width': 1.5, opacity: isHi ? 1 : .35 });
   });
 }
-function findDescendants(rootAid) {
+function findDescendants(rootAid, includeFrozen = false) {
   const seen = new Set([rootAid]), out = [];
   for (let pass = 0; pass < 6; pass++) {
     let added = false;
     S.pads.forEach((p, idx) => {
-      if (!p || p.frozen || seen.has(aidOf(p))) return;
+      if (!p || (!includeFrozen && p.frozen) || seen.has(aidOf(p))) return;
       if (padParentAids(p).some(a => seen.has(a))) { seen.add(aidOf(p)); out.push(idx); added = true; }
     });
     if (!added) break;
   }
   return out;
+}
+function wouldCycle(ancAid, srcAid) {
+  if (!ancAid || !srcAid) return false;
+  if (ancAid === srcAid) return true;
+  return findDescendants(ancAid, true).some(idx => aidOf(S.pads[idx]) === srcAid);
 }
 function regrowOne(rec, patchOverride) {
   const res = SongEngine.regrow(rec, smp, patchOverride);
@@ -413,6 +426,14 @@ function rippleAncestor() {
   const rootPads = [];
   S.pads.forEach((p, idx) => { if (p && aidOf(p) === anc.aid && !p.frozen && p.recipe) rootPads.push(idx); });
   if (!rootPads.length) { ui.editingAnc = null; renderRippleBar(); return; }
+  const srcAids = [
+    S.patch.p.oscWave === 5 ? (S.patch.p.oscSrc?.aid || aidOf(S.pads.find(q => q && q.sid === S.patch.p.oscSrc?.sid))) : null,
+    S.patch.p.lfoShape === 4 ? (S.patch.p.lfoSrc?.aid || aidOf(S.pads.find(q => q && q.sid === S.patch.p.lfoSrc?.sid))) : null
+  ].filter(Boolean);
+  if (srcAids.some(sa => wouldCycle(anc.aid, sa))) {
+    note(`Can't Ripple "${anc.name}" — it can't use itself or its own descendant as a source.`);
+    return;
+  }
   const root = S.pads[rootPads[0]];
   const rootRes = regrowOne(root.recipe, S.patch);
   if (!rootRes) { note('Updated patch was silent — Ripple canceled.'); return; }
@@ -553,7 +574,9 @@ function renderCatch() {
   b.classList.toggle('holding', h !== 'live');
   b.classList.toggle('fading', h === 'tape' && !!holdTimer);
   b.firstChild.textContent = ui.placing ? 'Pick a pad' : t < 0 ? 'Catch, replace' : `Catch → Pad ${t + 1}`;
-  $('capMeta').textContent = h === 'bar' ? (ui.capLen === 1 ? 'the beat you picked' : ui.capLen === 8 ? 'the bars you picked' : 'the bar you picked') : h === 'tape' ? (ui.loomActive ? 'the tape you hold' : 'the tape you held') : capMetaText();
+  $('capMeta').textContent = h === 'bar'
+    ? (ui.capLen === 1 ? 'BAR · 1 beat' : ui.capLen === 8 ? 'BAR · 2 bars' : 'BAR · 1 bar')
+    : h === 'tape' ? (ui.loomActive ? 'TAPE · live loop' : 'TAPE · held (Esc)') : capMetaText();
 }
 function holdTape() { clearTimeout(holdTimer); holdTimer = 0; ui.tapeReady = true; renderCatch(); }
 function dropTape() { clearTimeout(holdTimer); holdTimer = 0; ui.tapeReady = false; renderCatch(); }
@@ -571,7 +594,7 @@ async function capture() {
     return;
   }
   await audio();
-  const src = h === 'tape' ? 'loom' : ui.capSrc;
+  const src = h === 'tape' ? 'loom' : (ui.live ? ui.capSrc : 'all');
   send({ t: 'capture', src, beats: ui.capLen, id: src });
 }
 function landed(m, forceIdx) {
@@ -837,13 +860,30 @@ function openTape() {
   ui.rewind = true; $('rewind').hidden = false; $('back').setAttribute('aria-expanded', 'true');
   readTape(); guide();
 }
+function segBeatLen(q) {
+  return q.hand ? (60 / (q.recipe?.st?.bpm || S.bpm) * past30.sr) : ((q.barLen || (q.b - q.a)) / 4);
+}
 function clipAt(i) {
   const g = past30.segs, joined = (a, b) => g[a] && g[b] && !g[a].hand && !g[b].hand && g[a].b === g[b].a;
   let a = i, b = i; if (ui.capLen === 8) { if (joined(i, i + 1)) b = i + 1; else if (joined(i - 1, i)) a = i - 1; }
   const changed = g[a].changed || g[b].changed || g[a].patch !== g[b].patch;
-  let from = g[a].a, to = g[b].b, part = false;
-  if (ui.capLen === 1) { const beat = 60 / S.bpm * past30.sr; from = Math.floor(Math.min(from + pickBeat * beat, Math.max(from, to - beat))); if (to - from > beat) to = Math.floor(from + beat); part = from !== g[a].a || to !== g[b].b; }
-  return { a, b, from, to, hand: g[a].hand, short: !part && (g[a].short || g[b].short), patch: g[a].patch, changed, recipe: a === b && !changed && !part ? g[a].recipe : null };
+  let from = g[a].a, to = g[b].b, part = false, recipe = null;
+  if (ui.capLen === 1) {
+    const beat = segBeatLen(g[a]), bi = Math.max(0, Math.min(3, pickBeat));
+    from = Math.floor(Math.min(from + bi * beat, Math.max(from, to - beat)));
+    if (to - from > beat) to = Math.floor(from + beat);
+    part = from !== g[a].a || to !== g[b].b;
+    if (past30.src !== 'all') recipe = (g[a].beatRecs && g[a].beatRecs[bi]) || (part ? null : g[a].recipe);
+  } else if (past30.src !== 'all' && g[a].recipe) {
+    if (a === b) recipe = g[a].recipe;
+    else {
+      const r0 = g[a].recipe, shift = g[b].a - g[a].a, evs = [...(r0.evs || [])];
+      if (g[b].patch !== g[a].patch) evs.push({ at: shift, t: 'patch', patch: g[b].patch });
+      if (g[b].recipe?.evs) for (const ev of g[b].recipe.evs) evs.push({ ...ev, at: ev.at + shift });
+      recipe = { ...r0, len: to - from, evs };
+    }
+  }
+  return { a, b, from, to, hand: g[a].hand, short: !part && (g[a].short || g[b].short), patch: recipe ? JSON.stringify(recipe.patch) : g[a].patch, changed, recipe };
 }
 const loudest = (d, a, b) => { let m = 0; for (let i = a; i < b; i += 4) m = Math.max(m, Math.abs(d[i])); return m; };
 function showEarlier() { // the tape has arrived: rule it off in bars
@@ -870,7 +910,8 @@ function syncTapeBtns() {
 function pickAt(x) {
   const at = Math.min(past30.len - 1, Math.max(0, x * past30.len)), i = past30.segs.findIndex(q => at >= q.a && at < q.b);
   if (i < 0 || past30.segs[i].silent) { $('eSay').textContent = 'That part of the tape is silent.'; return; }
-  choose(i, Math.floor((at - past30.segs[i].a) / (60 / S.bpm * past30.sr)));
+  const q = past30.segs[i], bi = Math.max(0, Math.min(3, Math.floor((at - q.a) / segBeatLen(q))));
+  choose(i, bi);
 }
 function choose(i, beat = 0) { // the latest gesture wins: picking a bar lets go of any loop
   if (ui.loomActive || loomHold || loomBuf?.big) { stopLoom(); if (loomBuf?.big) loomBuf = null; }
@@ -934,23 +975,54 @@ const toPos = ([, , lo, hi, log], v) => log ? Math.log(v / lo) / Math.log(hi / l
 const toVal = ([, , lo, hi, log], x) => log ? lo * Math.pow(hi / lo, x / 1000) : lo + (hi - lo) * x / 1000;
 function bindPadTo(kind, idx) {
   const p = S.pads[idx]; if (!p || !smp[p.sid]) { note('Select a pad with a sound first.'); return; }
+  if (ui.editingAnc && wouldCycle(ui.editingAnc.aid, aidOf(p))) {
+    note(`Can't use "${p.name}" while editing "${ui.editingAnc.name}" — that would loop its ancestry.`);
+    return;
+  }
   const snap = { sid: p.sid, aid: aidOf(p), name: p.name, start: p.start, end: p.end, semi: p.semi, rev: p.rev };
   if (kind === 'osc') {
     S.patch.p.oscSrc = snap; S.patch.p.oscWave = 5;
-    sync(); if (!ui.ch) commit(); controls(); view('patch');
+    sync('patch'); if (!ui.ch) commit(); controls(); view('patch');
     flash('m-osc'); say(`"${p.name}" is now the Oscillator wave.`);
   } else {
     S.patch.p.lfoSrc = snap; S.patch.p.lfoShape = 4;
     if (!S.patch.cables.some(c => c.startsWith('lfo.out>'))) S.patch.cables.push('lfo.out>filter.mod');
-    sync(); if (!ui.ch) commit(); controls(); wires(); view('patch');
+    sync('patch'); if (!ui.ch) commit(); controls(); wires(); view('patch');
     flash('m-lfo'); say(`"${p.name}" is now the LFO shape.`);
   }
+}
+const fxPatched = () => S.patch.cables.some(c => c.endsWith('>fx.in')) && S.patch.cables.some(c => c.startsWith('fx.out>'));
+function toggleSpaceInsert() {
+  const cs = S.patch.cables;
+  if (!fxPatched()) {
+    const toOut = cs.find(c => c.endsWith('>out.in') && !c.startsWith('fx.out>'));
+    const src = toOut ? toOut.split('>')[0] : 'amp.out';
+    S.patch.cables = cs.filter(c => c !== toOut && !c.endsWith('>fx.in') && !c.startsWith('fx.out>'));
+    S.patch.cables.push(src + '>fx.in', 'fx.out>out.in');
+    sync('patch'); if (!ui.ch) commit(); controls(); wires(); checkChallenge();
+    flash('m-fx'); say('Inserted Space into the audio path.');
+  } else {
+    const into = cs.find(c => c.endsWith('>fx.in'));
+    const outOf = cs.find(c => c.startsWith('fx.out>'));
+    const src = into ? into.split('>')[0] : 'amp.out';
+    const dst = outOf ? outOf.split('>')[1] : 'out.in';
+    S.patch.cables = cs.filter(c => !c.endsWith('>fx.in') && !c.startsWith('fx.out>'));
+    if (src !== dst && !S.patch.cables.includes(src + '>' + dst)) S.patch.cables.push(src + '>' + dst);
+    sync('patch'); if (!ui.ch) commit(); controls(); wires(); checkChallenge();
+    say('Bypassed Space.');
+  }
+}
+function syncSpaceState() {
+  const on = fxPatched(), mod = $('m-fx'), b = $('fxInsert');
+  if (mod) mod.classList.toggle('bypassed', !on);
+  if (b) { b.textContent = on ? 'Bypass' : '+ Insert'; b.setAttribute('aria-pressed', on); b.title = on ? 'Remove Space from the audio path (1 Undo)' : 'Insert Space into the audio path (1 Undo)'; }
 }
 function buildMods() {
   const rowTop = el('div', { id: 'rowTop' }), bay = el('div', { id: 'patchBay' }, el('span', { textContent: 'Patch Bay' })), rowBot = el('div', { id: 'rowBot' });
   $('mods').append(rowTop, bay, rowBot);
   for (const m of MODS) {
-    const badge = (m.id === 'osc' || m.id === 'lfo') ? el('span', { className: 'srcbadge', id: 'src-' + m.id }) : null;
+    const badge = (m.id === 'osc' || m.id === 'lfo') ? el('span', { className: 'srcbadge', id: 'src-' + m.id })
+      : m.id === 'fx' ? el('button', { className: 'fx-btn', id: 'fxInsert', textContent: '+ Insert', onclick: toggleSpaceInsert }) : null;
     const h3 = badge ? el('h3', {}, m.name, badge) : el('h3', { textContent: m.name });
     const box = el('div', { className: `mod ${m.role} ${m.up ? 'up' : 'down'}${m.strip ? ' strip' : ''}`, id: 'm-' + m.id }, el('div', {}, h3, el('p', { textContent: m.say })));
     if (m.id === 'seq') { const st = el('div', { className: 'steps', id: 'steps' });
@@ -1014,7 +1086,7 @@ function buildMods() {
     if (m.up) box.append(js); else box.prepend(js);
     (m.up ? rowTop : rowBot).append(box);
   }
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'wires'; $('mods').append(svg);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'wires'; $('mods').append(svg, el('div', { id: 'cablePop', hidden: true, role: 'region', 'aria-label': 'Selected cable' }));
 }
 const FX_LABELS = [['Time', 'Repeat'], ['Size', 'Decay'], ['Tone', 'Drive']];
 function controls() {
@@ -1027,54 +1099,64 @@ function controls() {
   document.querySelectorAll('.waves button').forEach(b => b.setAttribute('aria-pressed', p[b.dataset.k] === +b.dataset.i));
   $('src-osc').textContent = p.oscWave === 5 && p.oscSrc ? p.oscSrc.name || 'Pad' : '';
   $('src-lfo').textContent = p.lfoShape === 4 && p.lfoSrc ? p.lfoSrc.name || 'Pad' : '';
+  syncSpaceState();
   for (let i = 0; i < 8; i++) { $('n' + i).value = p.notes[i]; const b = $('g' + i); b.textContent = NOTES[p.notes[i]]; const on = !!(p.on >> i & 1); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Step ${i + 1}, ${on ? 'on' : 'off'}`); }
 }
-let flows = [];
+let flows = [], laneMap = new Map();
 // Every socket faces the wide open Patch Bay, so each cord drapes cleanly across its own lane.
-function route(a, b, y, sameRow) {
+function route(a, b, y, sameRow, trim = 0) {
   const w = b.x - a.x, aw = Math.abs(w), k = Math.sign(w) || 1;
+  const sa = Math.sign(y - a.y) || 1, sb = Math.sign(y - b.y) || 1;
+  const ay = trim ? a.y + sa * Math.min(trim, Math.max(0, Math.abs(y - a.y) - 1)) : a.y;
+  const by = trim ? b.y + sb * Math.min(trim, Math.max(0, Math.abs(y - b.y) - 1)) : b.y;
   if (sameRow && aw < 170) {
     const cy = y + (y > a.y ? 6 : -6);
-    return `M${a.x} ${a.y}C${a.x} ${cy} ${b.x} ${cy} ${b.x} ${b.y}`;
+    return `M${a.x} ${ay}C${a.x} ${cy} ${b.x} ${cy} ${b.x} ${by}`;
   }
-  const sa = Math.sign(y - a.y) || 1, sb = Math.sign(y - b.y) || 1;
-  const q = Math.min(28, aw * .45, Math.abs(y - a.y), Math.abs(y - b.y));
+  const q = Math.min(28, aw * .45, Math.abs(y - ay), Math.abs(y - by));
   const midX = (a.x + b.x) / 2, sag = Math.min(7, aw / 85);
-  return `M${a.x} ${a.y}V${y - sa * q}Q${a.x} ${y} ${a.x + k * q} ${y}Q${midX} ${y + sag} ${b.x - k * q} ${y}Q${b.x} ${y} ${b.x} ${y - sb * q}V${b.y}`;
+  return `M${a.x} ${ay}V${y - sa * q}Q${a.x} ${y} ${a.x + k * q} ${y}Q${midX} ${y + sag} ${b.x - k * q} ${y}Q${b.x} ${y} ${b.x} ${y - sb * q}V${by}`;
 }
 function lanes() {
   const up = p => modOf(p).up, all = S.patch.cables.map(c => { const [a, b] = c.split('>').map(centre), [o, i] = c.split('>'); return { c, a, b, l: Math.min(a.x, b.x), r: Math.max(a.x, b.x), k: up(o) && up(i) ? 0 : !up(o) && !up(i) ? 2 : 1 }; });
   const top = centre('env.out').y + 22, bot = centre('osc.out').y - 22, used = [];
   for (const x of [...all].sort((p, q) => p.k - q.k || p.l - q.l)) { let n = used.findIndex(u => u.k === x.k && u.every(z => x.l > z.r + 28 || x.r < z.l - 28)); if (n < 0) { n = used.push(Object.assign([], { k: x.k })) - 1; } used[n].push(x); x.n = n; }
   const gap = used.length > 1 ? Math.min(28, Math.max(10, (bot - top) / (used.length - 1))) : 0, y0 = (top + bot - gap * (used.length - 1)) / 2;
-  for (const x of all) x.d = route(x.a, x.b, y0 + x.n * gap, x.k !== 1);
+  laneMap.clear();
+  for (const x of all) {
+    const y = y0 + x.n * gap;
+    x.y = y; x.d = route(x.a, x.b, y, x.k !== 1, 0); x.hd = route(x.a, x.b, y, x.k !== 1, 20);
+    laneMap.set(x.c, x);
+  }
   return all;
 }
 function centre(id) { const r = jacks[id].firstChild.getBoundingClientRect(), o = $('mods').getBoundingClientRect(); return { x: r.x + r.width / 2 - o.x, y: r.y + r.height / 2 - o.y }; }
 function wires(ghost) {
   const svg = $('wires'); svg.textContent = ''; flows = [];
   svg.classList.toggle('has-sel', !!ui.cable);
+  syncSpaceState();
   const add = (d, c, s, key) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); if (key) p.dataset.c = key; svg.append(p); return p; };
-  for (const { c, d } of lanes()) {
+  for (const { c, d, hd } of lanes()) {
     const a = c.split('>')[0], isSel = ui.cable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
     add(d, 'shd' + dimCls, null, c);
     add(d, 'back' + (isSel ? ' sel' : '') + dimCls, null, c);
     const main = add(d, dimCls.trim(), COL[modOf(a).role], c);
     flows.push([add(d, 'flow' + dimCls, null, c), OUTS.indexOf(a), 0, 0, main]);
-    const h = add(d, 'hit', null, c); h.onpointerdown = async e => { e.preventDefault(); if (ui.armed) arm(null); stopProbe(); ui.cable = c; const tok = ++probeTok; ui.probing = a; h.setPointerCapture(e.pointerId);
+    const h = add(hd, 'hit', null, c); h.onpointerdown = async e => { e.preventDefault(); if (ui.armed) arm(null); stopProbe(); ui.cable = c; const tok = ++probeTok; ui.probing = a; h.setPointerCapture(e.pointerId);
       const up = () => { if (tok === probeTok) stopProbe(); }; h.onpointerup = h.onpointercancel = h.onlostpointercapture = up;
       svg.classList.add('has-sel');
       svg.querySelectorAll('path[data-c]').forEach(q => { const on = q.dataset.c === c; q.classList.toggle('dim', !on && !q.classList.contains('hit')); if (q.classList.contains('back')) q.classList.toggle('sel', on); });
       cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a }); };
   }
   if (ghost) add(`M${ghost[0].x} ${ghost[0].y}Q${(ghost[0].x + ghost[1].x) / 2} ${Math.max(ghost[0].y, ghost[1].y) + 18} ${ghost[1].x} ${ghost[1].y}`, '', '#fff');
+  if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
 }
 function connect(a, b) {
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
   if (!S.patch.cables.includes(c)) { S.patch.cables.push(c); did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
-  arm(null); ui.cable = c; wires(); cableNote();
+  arm(null); ui.cable = null; note(); wires(); say(`Connected ${portName(o)} to ${portName(i)}.`);
 }
-function unplug(c) { S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); note(); say(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
+function unplug(c) { S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); cableNote(); say(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
 const fits = (a, b) => a !== b && OUTS.includes(a) !== OUTS.includes(b);
 function arm(id) {
   ui.armed = id; if (id) { ui.cable = null; stopProbe(); }
@@ -1097,17 +1179,39 @@ function note(t, ...b) {
   if (!b.length) noteTimer = setTimeout(() => { box.hidden = true; }, 4500);
 }
 function cableNote() {
-  const c = ui.cable; if (!c) return note(); const [a, b] = c.split('>'), idx = OUTS.indexOf(a), ctl = idx < 4;
-  const sc = el('canvas', { id: 'probeScope', width: 96, height: 28 }); sc.dataset.out = idx; sc.setAttribute('aria-hidden', 'true');
-  const l = btn(ui.listen ? 'Stop listening' : 'Listen', async () => {
+  const pop = $('cablePop'); if (!pop) return;
+  const c = ui.cable;
+  if (!c) { pop.hidden = true; pop.replaceChildren(); return; }
+  const [a, b] = c.split('>'), idx = OUTS.indexOf(a);
+  const sc = el('canvas', { id: 'probeScope', width: 68, height: 22 }); sc.dataset.out = idx; sc.setAttribute('aria-hidden', 'true');
+  const l = btn(ui.listen ? 'Stop' : 'Listen', async () => {
     if (ui.listen) { stopProbe(); cableNote(); return; }
     stopProbe(); const tok = ++probeTok; ui.listen = a; cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a });
   });
-  note(`${portName(a)} to ${portName(b)}.` + (ctl ? ' Control signal: blue trace + rising/falling tone.' : ''), sc, l, btn('Unplug', () => unplug(c)));
+  const x = el('button', { className: 'xbtn', textContent: '×', onclick: () => { ui.cable = null; stopProbe(); wires(); } });
+  x.setAttribute('aria-label', 'Close cable panel');
+  pop.replaceChildren(el('span', { textContent: `${portName(a)} → ${portName(b)}` }), sc, l, btn('Unplug', () => unplug(c)), x);
+  pop.hidden = false;
+  const ln = laneMap.get(c), mw = $('mods').clientWidth || 680, pw = Math.min(mw - 20, pop.offsetWidth || 320);
+  const mx = ln ? (ln.a.x + ln.b.x) / 2 : mw / 2;
+  const bay = $('patchBay'), by = bay ? bay.offsetTop + bay.offsetHeight / 2 : (ln ? ln.y : 230);
+  pop.style.left = Math.max(pw / 2 + 8, Math.min(mw - pw / 2 - 8, mx)) + 'px';
+  pop.style.top = by + 'px';
 }
 function dragJacks() {
   let from = null, start, moved;
-  $('mods').addEventListener('pointerdown', e => { const j = e.target.closest('.jack'); if (!j) { if (!e.target.closest('.hit') && ui.armed) { arm(null); note(); } return; } from = j.dataset.j; start = [e.clientX, e.clientY]; moved = false; audio(); });
+  $('mods').addEventListener('pointerdown', e => {
+    if (e.target.closest('#cablePop')) return;
+    const j = e.target.closest('.jack');
+    if (!j) {
+      if (!e.target.closest('.hit')) {
+        if (ui.armed) { arm(null); note(); }
+        if (ui.cable) { ui.cable = null; stopProbe(); wires(); }
+      }
+      return;
+    }
+    from = j.dataset.j; start = [e.clientX, e.clientY]; moved = false; audio();
+  });
   addEventListener('pointermove', e => { if (!from) return; if (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8) return;
     if (!moved) { moved = true; arm(from); } const o = $('mods').getBoundingClientRect(); wires([centre(from), { x: e.clientX - o.x, y: e.clientY - o.y }]); });
   addEventListener('pointerup', e => { if (!from) return; const f = from; from = null; if (!moved) return;
@@ -1343,14 +1447,14 @@ function launchPat(i) {
   }
 }
 function pattern() {
-  $('tabs').replaceChildren(...'ABCD'.split('').map((n, i) => {
+  $('tabs').replaceChildren(el('span', { className: 'patlbl', textContent: 'Edit' }), ...'ABCD'.split('').map((n, i) => {
     const b = btn(n, () => { ui.editPat = i; if (!ui.playing) ui.playPat = i; pattern(); });
     b.id = 'tab' + i; b.setAttribute('aria-pressed', i === ui.editPat); b.setAttribute('aria-label', `Edit pattern ${n}`); return b;
   }));
   $('launch').replaceChildren(...'ABCD'.split('').map((n, i) => {
     const b = btn(n, () => launchPat(i)); b.id = 'go' + i; b.classList.toggle('queued', i === ui.queued); b.setAttribute('aria-pressed', i === ui.playPat); return b;
   }));
-  $('cue').replaceChildren(...'ABCD'.split('').map((n, i) => {
+  $('cue').replaceChildren(el('span', { className: 'patlbl', textContent: 'Play' }), ...'ABCD'.split('').map((n, i) => {
     const b = btn(n, () => launchPat(i)); b.id = 'cue' + i; b.classList.toggle('queued', i === ui.queued); b.setAttribute('aria-pressed', i === ui.playPat); b.setAttribute('aria-label', `Play or queue pattern ${n}`); return b;
   }));
   const mismatch = ui.playing && ui.mode === 'loop' && ui.editPat !== ui.playPat;
@@ -1615,6 +1719,7 @@ function exitChallenge(restore) {
   if (location.hash.startsWith('#puzzle=')) history.replaceState(null, '', location.pathname + location.search);
   if (restore && snap) {
     stopProbe(); S.patch = clone(snap.patch); ui.live = snap.live; ui.cable = null;
+    last = JSON.stringify(S); save(); hist();
     sync('patch'); sync('all'); controls(); wires(); transport(); note('Restored your earlier patch. Any pads you caught were kept.');
   } else if (!restore) { commit(); }
   guide();
@@ -1790,14 +1895,14 @@ function drawFilterScreen(c, snap) {
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
 }
 function envHandles(w, h) {
-  const p = S.patch.p, x0 = 6, usable = Math.max(20, w - 15);
-  const aW = Math.pow((p.envA - .001) / 1.999, .4) * usable * .28;
-  const dW = Math.pow((p.envD - .02) / 2.98, .4) * usable * .34;
-  const rW = Math.pow((p.envR - .02) / 3.98, .4) * usable * .26;
-  const xA = x0 + Math.max(4, aW);
-  const xD = xA + Math.max(6, dW);
-  const xH = Math.min(w - 10, xD + usable * .12);
-  const xR = Math.min(w - 9, xH + Math.max(6, rW));
+  const p = S.patch.p, x0 = 6, usable = Math.max(20, w - 32);
+  const aW = Math.pow(Math.max(0, (p.envA - .001) / 1.999), .4) * usable * .26;
+  const dW = Math.pow(Math.max(0, (p.envD - .02) / 2.98), .4) * usable * .32;
+  const rW = Math.pow(Math.max(0, (p.envR - .02) / 3.98), .4) * usable * .26;
+  const xA = x0 + 4 + aW;
+  const xD = xA + 6 + dW;
+  const xH = xD + usable * .14;
+  const xR = Math.min(w - 9, xH + 6 + rW);
   const yTop = 9, yBot = h - 9, yS = yBot - Math.max(0, Math.min(1, p.envS)) * (yBot - yTop);
   return { x0, xA, xD, xH, xR, yTop, yS, yBot, usable };
 }
@@ -1814,16 +1919,16 @@ function attachEnvADSR(c) {
     const r = c.getBoundingClientRect(), mx = Math.max(6, Math.min(r.width - 6, ev.clientX - r.x - grip[0])), my = Math.max(6, Math.min(r.height - 6, ev.clientY - r.y - grip[1]));
     const eh = envHandles(r.width, r.height);
     if (drag === 'a') {
-      const f = Math.max(0, Math.min(1, (mx - eh.x0) / (eh.usable * .28)));
+      const f = Math.max(0, Math.min(1, (mx - (eh.x0 + 4)) / (eh.usable * .26)));
       S.patch.p.envA = .001 + Math.pow(f, 2.5) * 1.999;
       syncParamUI('envA');
     } else if (drag === 'ds') {
-      const f = Math.max(0, Math.min(1, (mx - eh.xA) / (eh.usable * .34)));
+      const f = Math.max(0, Math.min(1, (mx - (eh.xA + 6)) / (eh.usable * .32)));
       S.patch.p.envD = .02 + Math.pow(f, 2.5) * 2.98;
       S.patch.p.envS = Math.max(0, Math.min(1, (eh.yBot - my) / Math.max(1, eh.yBot - eh.yTop)));
       syncParamUI('envD'); syncParamUI('envS'); did('shape');
     } else if (drag === 'r') {
-      const f = Math.max(0, Math.min(1, (mx - eh.xH) / (eh.usable * .26)));
+      const f = Math.max(0, Math.min(1, (mx - (eh.xH + 6)) / (eh.usable * .26)));
       S.patch.p.envR = .02 + Math.pow(f, 2.5) * 3.98;
       syncParamUI('envR');
     }
@@ -2118,7 +2223,7 @@ addEventListener('keydown', e => {
   }
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? travel(future, past) : travel(past, future); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-  if (k === ' ') { e.preventDefault(); $('play').click(); return; }
+  if (k === ' ') { if (e.target.matches('button,summary,a,[role=button]')) return; e.preventDefault(); $('play').click(); return; }
   if (KEYS.includes(k)) key(KEYS.indexOf(k), true); else if (k >= '1' && k <= '8') hit(k - 1); else if (k === 'escape') { stopProbe(); arm(null); ui.cable = null; wires(); note(); if (ui.tapeReady && !ui.loomActive) dropTape(); }
   else if ((k === 'delete' || k === 'backspace') && ui.cable) { e.preventDefault(); unplug(ui.cable); }
 });
@@ -2228,7 +2333,9 @@ function encodeSongPayload() {
     const len = Math.min(sr * 8, p.recipe.len || Math.round(sr * 240 / S.bpm));
     const ke = (p.recipe.evs || []).filter(e => e.t === 'key').slice(0, 64).map(e => [e.at, e.deg]);
     const k0 = p.recipe.hand && p.recipe.st && p.recipe.st.key != null ? p.recipe.st.key : 0;
-    return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: p.recipe.st?.bpm || S.bpm, rng: p.recipe.st?.rng || 0x12345678, hand: p.recipe.hand ? 1 : 0, k0, ke, da: p.recipe.drumAmp || 0 };
+    const lp = +(p.recipe.st?.lfoPhase || 0).toFixed(4), ph = +(p.recipe.st?.phase || 0).toFixed(4);
+    const stStep = p.recipe.st?.step ?? -1, stBar = p.recipe.st?.bar ?? 0;
+    return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: p.recipe.st?.bpm || S.bpm, rng: p.recipe.st?.rng || 0x12345678, lp, ph, st: stStep, br: stBar, hand: p.recipe.hand ? 1 : 0, k0, ke, da: p.recipe.drumAmp || 0 };
   });
   const payload = { v: 1, bpm: S.bpm, pads: padsOut, pats: S.pats, song: S.song.map(b => [b.name, b.pat, b.bars, b.mute]), skipped };
   const s = JSON.stringify(payload);
@@ -2286,10 +2393,15 @@ function decodeSongUrl(hash) {
         e.sm.live = 1; e.sm.cut = q.p.filtCut; e.sm.amp = q.p.ampLevel; e.sm.vol = q.p.outVol;
         if (item.hand) { e.msg({ t: 'key', deg: Math.max(0, Math.min(10, Math.round(+item.k0 || 0))) }); }
         else e.msg({ t: 'play', mode: 'loop' });
+        if (Number.isFinite(+item.lp)) e.lfoPhase = ((+item.lp % 1) + 1) % 1;
+        if (Number.isFinite(+item.ph)) e.phase = ((+item.ph % 1) + 1) % 1;
+        if (!item.hand && Number.isFinite(+item.st) && +item.st >= -1) e.step = Math.round(+item.st);
+        if (!item.hand && Number.isFinite(+item.br) && +item.br >= -1) e.bar = Math.round(+item.br);
         const st = e.snapshot();
         const evs = Array.isArray(item.ke) ? item.ke.slice(0, 64).filter(x => Array.isArray(x) && Number.isFinite(+x[0])).map(([at, deg]) => ({ at: Math.max(0, Math.min(len, Math.round(+at))), t: 'key', deg: deg == null ? null : Math.max(0, Math.min(10, Math.round(+deg))) })) : [];
         const parents = [q.p.oscWave === 5 && q.p.oscSrc?.sid, q.p.lfoShape === 4 && q.p.lfoSrc?.sid].filter(Boolean);
-        const rec = { v: 1, len, sr, hand: !!item.hand, patch: clone(q), st, evs, parents, drumAmp: +item.da || 0 };
+        const preRoll = !item.hand && (q.p.fxMode || 0) < 2 && q.cables.some(c => c.endsWith('>fx.in'));
+        const rec = { v: 1, len, sr, hand: !!item.hand, patch: clone(q), st, evs, parents, drumAmp: +item.da || 0, preRoll };
         if (!nid) {
           const res = SongEngine.regrow(rec, localSmp, q);
           if (!res) { pending.splice(k, 1); omitted.push(String(item.n || 'Sound').slice(0, 16)); continue; }
@@ -2318,8 +2430,8 @@ function decodeSongUrl(hash) {
   } catch (e) { return null; }
 }
 function renderSharedBar() {
-  if (!ui.sharedSnap) { $('sharedBar').hidden = true; guide(); return; }
-  $('sharedBar').hidden = false;
+  if (!ui.sharedSnap) { $('sharedBar').hidden = true; hist(); guide(); return; }
+  $('sharedBar').hidden = false; hist();
   const omit = ui.sharedSnap.omitted?.length ? ` (Omitted non-recipe audio: ${ui.sharedSnap.omitted.join(', ')}.)` : '';
   $('sharedBar').replaceChildren(
     el('span', { textContent: `Previewing shared song — your saved song is untouched.${omit}` }),

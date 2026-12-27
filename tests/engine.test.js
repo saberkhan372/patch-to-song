@@ -516,3 +516,66 @@ test('Space FX: Echo produces delayed repeats, Room produces reverb tail, Grit a
   assert.ok(grit.out.subarray(0, 4000).some(x => Math.abs(x) > 0.25), 'Grit must produce strong driven output');
   assert.ok(grit.e.mixMeter >= 0 && grit.e.mixMeter <= 1.1, 'mixMeter should stay bounded');
 });
+
+test('recent() attaches per-beat recipes and recorded barLen across tempo changes', () => {
+  const recMsgs = [];
+  const e = new SongEngine(sr, m => { if (m.t === 'recent') recMsgs.push(m); });
+  const p = patch();
+  e.msg({ t: 'patch', patch: p });
+  e.msg({ t: 'set', v: { bpm: 80, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const buf = new Float32Array(128);
+  const bar80 = Math.round(sr * 240 / 80); // 3.0s at 80 BPM
+  for (let left = bar80 * 2 + 2048; left > 0; left -= 128) e.render(buf, Math.min(128, left));
+  // Change BPM to 160 before opening 30s tape
+  e.msg({ t: 'set', v: { bpm: 160 } });
+  e.msg({ t: 'recent', src: 'patch' });
+  const r = recMsgs.at(-1);
+  assert.ok(r && r.segs.length >= 2, 'recent() should return at least 2 bars');
+  const full = r.segs[0];
+  assert.ok(Math.abs(full.barLen - bar80) < 256, `recorded barLen should stay at 80 BPM (~${bar80}), got ${full.barLen}`);
+  assert.ok(Array.isArray(full.beatRecs) && full.beatRecs.length === 4, 'recent() should attach 4 beatRecs per bar');
+  for (let bi = 0; bi < 4; bi++) {
+    assert.ok(full.beatRecs[bi], `beat ${bi} must have a valid recipe`);
+    const reg = SongEngine.regrow(full.beatRecs[bi]);
+    assert.ok(reg && reg.d.length > sr * 0.65 && reg.d.length < sr * 0.85, `beat ${bi} should regrow to ~0.75s at 80 BPM (got ${reg ? (reg.d.length / sr).toFixed(2) : 0}s)`);
+  }
+});
+
+test('SongEngine.regrow warms up Space FX Echo/Room tails on bar > 0 while staying deterministic', () => {
+  const caps = [];
+  const e = new SongEngine(sr, m => { if (m.t === 'captured') caps.push(m); });
+  const fxPatch = {
+    p: {
+      on: 170, notes: [0, 3, 5, 7, 10, 7, 5, 3], lfoRate: 1.5, lfoShape: 0,
+      envA: 0.005, envD: 0.12, envS: 0.3, envR: 0.08,
+      oscTune: 0, oscMod: 0, oscWave: 2,
+      filtCut: 1800, filtRes: 0.3, filtMod: 0.3, filtMode: 0,
+      fxMode: 1, fxTime: 0.6, fxFeed: 0.8, fxMix: 0.85,
+      ampLevel: 0.9, outVol: 0.85
+    },
+    cables: ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'lfo.out>filter.mod', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>fx.in', 'fx.out>out.in']
+  };
+  e.msg({ t: 'patch', patch: fxPatch });
+  e.msg({ t: 'set', v: { bpm: 100, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const buf = new Float32Array(128);
+  const bar100 = Math.round(sr * 240 / 100);
+  // Let 2 full bars play so beat 0 of bar 2 has steady-state Room reverb tail from bar 1
+  for (let left = bar100 * 2 + 1024; left > 0; left -= 128) e.render(buf, Math.min(128, left));
+  e.msg({ t: 'capture', src: 'patch', beats: 4, id: 'patch' });
+  const cap = caps.at(-1);
+  assert.ok(cap && cap.d && cap.recipe, 'must capture Room FX bar with recipe');
+  const reg1 = SongEngine.regrow(cap.recipe);
+  const reg2 = SongEngine.regrow(cap.recipe);
+  assert.ok(reg1 && reg2 && reg1.d.length === reg2.d.length, 'Room regrow must succeed deterministically');
+  let diff = 0;
+  for (let i = 0; i < reg1.d.length; i++) diff = Math.max(diff, Math.abs(reg1.d[i] - reg2.d[i]));
+  assert.equal(diff, 0, 'two Room regrows must be bit-for-bit identical');
+  // First 1/16th (note 0 is OFF in on=170 = 0b10101010!) must carry audible warmed-up Room tail!
+  const rms = (arr, n) => Math.sqrt(arr.subarray(0, n).reduce((a, x) => a + x * x, 0) / n);
+  const liveFirst16 = rms(cap.d, Math.floor(bar100 / 16));
+  const regFirst16 = rms(reg1.d, Math.floor(bar100 / 16));
+  assert.ok(liveFirst16 > 0.03, `live bar should have Room tail on silent step 0 (got ${liveFirst16.toFixed(4)})`);
+  assert.ok(regFirst16 > liveFirst16 * 0.5, `regrown bar must preserve warmed-up Room tail (live=${liveFirst16.toFixed(4)}, reg=${regFirst16.toFixed(4)})`);
+});
