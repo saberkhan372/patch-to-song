@@ -156,7 +156,7 @@ async function load() {
   try { const db = await idb(), g = db.transaction('kv').objectStore('kv').get('work'); const r = await new Promise((a, j) => { g.onsuccess = () => a(g.result); g.onerror = j; }); db.close();
     if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = r.s; for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; last = JSON.stringify(S); } } catch (e) {}
 }
-function commit() { if (ui.sharedSnap) return; const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); }
+function commit() { if (ui.sharedSnap) return; const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); drawSong(); }
 function hist() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
 function travel(a, b) { if (!a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = JSON.parse(last); S.done = done; for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
 
@@ -267,7 +267,7 @@ function stop(capped) {
 function view(v) {
   stopProbe();
   ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song']]) $(id).setAttribute('aria-pressed', n === v);
-  $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); renderRippleBar(); note();
+  $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); note();
 }
 function transport() {
   $('play').textContent = ui.playing ? 'Stop' : ui.view === 'song' ? 'Play song' : 'Play loop'; $('play').setAttribute('aria-pressed', ui.playing);
@@ -1394,6 +1394,7 @@ function setMuteCell(c, i, r, val) {
   c.classList.toggle('off', val);
   c.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)} in ${b.name}, ${val ? 'silent' : 'playing'}`);
   if (paint) paint.changed = true;
+  drawPart(i);
   sync('all');
 }
 addEventListener('pointermove', e => {
@@ -1403,10 +1404,45 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerup', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) { if (p.mute) did('mute'); commit(); } });
 addEventListener('pointercancel', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) commit(); });
+/* Each part is a strip of tape: every hit drawn as its pad's silhouette, at the length you will hear it. */
+const BAR_PX = 48;
+function drawPart(i) {
+  const b = S.song[i], box = $('blk' + i), c = box?.querySelector('.ptape'); if (!b || !c || !c.clientWidth) return;
+  const [g, w, h] = fit(c), barW = w / b.bars, stepW = barW / 16, barSec = 240 / S.bpm;
+  g.fillStyle = '#F4C83B40'; for (let k = 1; k < b.bars; k++) g.fillRect(Math.round(k * barW), 0, 1, h);
+  for (const cell of box.querySelectorAll('.cell')) {
+    const r = +cell.dataset.r, y = cell.offsetTop - c.offsetTop + cell.offsetHeight / 2, room = cell.offsetHeight * .84;
+    g.fillStyle = COL.grid; g.fillRect(0, Math.round(y), w, 1);
+    const p = S.pads[r], steps = S.pats[b.pat][r], sil = steps && p ? silhouette(p) : null; if (!sil) continue;
+    const hits = []; for (let k = 0; k < b.bars * 16; k++) if (steps >> k % 16 & 1) hits.push(k);
+    g.fillStyle = b.mute >> r & 1 ? COL.off : COL.sound;
+    hits.forEach((k, j) => { // a pad cuts itself off when it plays again
+      const x = k * stepW, end = j + 1 < hits.length ? hits[j + 1] * stepW - .5 : w;
+      g.save(); g.beginPath(); g.rect(x, y - room / 2, end - x, room); g.clip();
+      traceSilhouette(g, sil, p.rev, x, y, Math.max(3, sil.sec / barSec * barW), room * Math.min(1, .25 + p.gain * .85));
+      g.restore();
+    });
+  }
+}
+function drawSong() { if (ui.view === 'song') S.song.forEach((_, i) => drawPart(i)); }
+let songAt = -1;
+function songHead(n) { // the playhead crosses the part that is playing
+  const i = n.playing && n.mode === 'song' ? n.block : -1, b = S.song[i], was = songAt; songAt = b ? i : -1;
+  if (was >= 0 && was !== songAt) { const old = $('blk' + was)?.querySelector('.phead'); if (old) old.hidden = true; }
+  if (!b || ui.view !== 'song') return;
+  const box = $('blk' + i), head = box?.querySelector('.phead'); if (!head) return;
+  let before = 0; for (let k = 0; k < i; k++) before += S.song[k].bars;
+  head.hidden = false;
+  head.style.left = Math.max(0, Math.min(1, (n.bar - before + n.step % 16 / 16) / b.bars)) * 100 + '%';
+  if (was === songAt || paint) return;
+  // follow the song only if the part that just ended was on screen, so scrolling away to edit stays put
+  const view = $('lanes').parentElement, v = view.getBoundingClientRect(), left = v.left + 84, on = e => { const r = e?.getBoundingClientRect(); return !!r && r.right > left + 8 && r.left < v.right - 8; };
+  const r = box.getBoundingClientRect(); if ((was < 0 || on($('blk' + was))) && (r.right > v.right || r.left < left)) view.scrollBy({ left: r.left - left, behavior: calm ? 'auto' : 'smooth' });
+}
 function song() {
   const b = bars(), t = Math.round(b * 240 / S.bpm); $('len').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} / 1:00 · ${b === 1 ? '1 bar' : b + ' bars'}${t >= 60 ? ' ✓' : ''}`;
   const mine = S.pads.some(p => p && !p.sid.startsWith('start'));
-  $('rule').replaceChildren('The song plays only your pads. ', mine ? 'Tap or drag across blocks to mute. ' : el('b', { textContent: 'Your patch is not on a pad yet, so catch it first or it will be missing here.' }));
+  $('rule').replaceChildren('The song plays only your pads. ', mine ? 'Each strip shows every hit. Tap or drag across a row to mute it. ' : el('b', { textContent: 'Your patch is not on a pad yet, so catch it first or it will be missing here.' }));
   const names = el('div', { className: 'names' }, el('span'), ...S.pads.map((p, i) => el('span', { textContent: p ? p.name : 'Pad ' + (i + 1), className: p ? '' : 'dim' })));
   $('lanes').replaceChildren(names, ...S.song.map((b, i) => {
     const ch = f => () => { f(); sync('all'); commit(); song(); };
@@ -1418,17 +1454,19 @@ function song() {
     const less = btn('−', ch(() => { b.bars = Math.max(1, b.bars - 1); })), more = btn('+', ch(() => { b.bars = Math.min(16, b.bars + 1); })), x = btn('×', ch(() => { S.song.splice(i, 1); }));
     less.setAttribute('aria-label', 'Shorter'); more.setAttribute('aria-label', 'Longer'); x.setAttribute('aria-label', 'Remove ' + b.name); x.disabled = S.song.length < 2; less.disabled = b.bars < 2;
     const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, dup, x), sel, el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
-    box.style.flex = `0 0 ${Math.max(132, b.bars * 36)}px`;
+    box.style.flex = `0 0 ${Math.max(132, b.bars * BAR_PX)}px`;
+    const roll = el('canvas', { className: 'ptape' }); roll.setAttribute('aria-hidden', 'true'); box.append(roll, el('i', { className: 'phead', hidden: true }));
     for (let r = 0; r < 8; r++) {
       const has = S.pats[b.pat][r] && S.pads[r], off = b.mute >> r & 1;
       const c = el('button', { className: 'cell' + (off ? ' off' : ''), disabled: !has });
-      c.dataset.bi = i; c.dataset.r = r;
+      c.dataset.bi = i; c.dataset.r = r; c.style.gridRow = r + 2;
       c.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)} in ${b.name}, ${off ? 'silent' : 'playing'}`);
       c.onpointerdown = e => { if (c.disabled || e.button > 0) return; e.preventDefault(); paint = { mute: !(S.song[i].mute >> r & 1), changed: false }; setMuteCell(c, i, r, paint.mute); };
       c.onclick = e => { if (e.detail === 0 && !c.disabled) { const val = !(S.song[i].mute >> r & 1); setMuteCell(c, i, r, val); if (val) did('mute'); commit(); } };
       box.append(c);
     }
     return box; }));
+  drawSong();
 }
 
 /* ---------- guide & predict-then-repair challenges ---------- */
@@ -1976,7 +2014,7 @@ function frame() {
     const st = n.playing ? n.step % 16 : -1;
     const gridSt = n.playing && n.cur === ui.editPat ? st : -1;
     if (st !== lastStep || gridSt !== frame.gst) { lastStep = st; frame.gst = gridSt; document.querySelectorAll('#grid button[data-s]').forEach(b => b.classList.toggle('now', +b.dataset.s === gridSt)); document.querySelectorAll('#handSteps button[data-hs]').forEach(b => b.classList.toggle('now', +b.dataset.hs === gridSt)); [...$('steps').children].forEach((d, i) => d.classList.toggle('now', st >= 0 && n.mode === 'loop' && i === st >> 1)); }
-    const bk = n.playing && n.mode === 'song' ? n.block : -1; if (bk !== lastBlk) { lastBlk = bk; } S.song.forEach((_, i) => $('blk' + i)?.classList.toggle('now', i === bk));
+    const bk = n.playing && n.mode === 'song' ? n.block : -1; if (bk !== lastBlk) { lastBlk = bk; } S.song.forEach((_, i) => $('blk' + i)?.classList.toggle('now', i === bk)); songHead(n);
     const hs = n.hits.join(); if (hs !== lastHits) { lastHits = hs; for (let i = 0; i < 8; i++) $('pad' + i).classList.toggle('hit', n.hits.includes(i)); }
     if (n.padPos && !ui.ear) { for (const [i, c] of padCanvases) { const pos = n.padPos[i]; if (pos != null || c.dataset.was) { drawPadWave(c, S.pads[i], pos ?? null); c.dataset.was = pos != null ? '1' : ''; } } }
     drawLiveTape(n); // stays dimly rolling in Ear mode too!
@@ -2321,7 +2359,8 @@ $('shareSong').onclick = async () => {
 };
 
 window.app = { get S() { return S; }, ui, smp, renderSong, encodeSongPayload, decodeSongUrl };
-const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods'));
+const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes')); 
+const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCords(); });
 all(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   ui.ready = true;
