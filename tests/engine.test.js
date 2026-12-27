@@ -401,3 +401,38 @@ test('Time Loom: Catch Loom captures stopped performance, Stop silences Hold, an
   const silent = run(1024);
   assert.ok(silent.every(x => Math.abs(x) < 1e-3), 'output should be silent after Stop kills Loom');
 });
+
+test('live tape peak stream and loomSnap capture heard drums even when Patch is off', () => {
+  const snaps = [], loomMsgs = [];
+  const e = new SongEngine(sr, m => {
+    if (m.t === 'snap') snaps.push(m);
+    if (m.t === 'loomData') loomMsgs.push(m);
+  });
+  const kick = new Float32Array(2048);
+  for (let i = 0; i < kick.length; i++) kick[i] = 0.8 * Math.sin(i * 0.08) * Math.exp(-i / 700);
+  e.msg({ t: 'patch', patch: patch() });
+  e.msg({ t: 'sample', id: 'k', d: kick, sr });
+  e.msg({ t: 'set', v: {
+    bpm: 120, patchOn: false,
+    pads: [{ sid: 'k', start: 0, end: 1, semi: 0, gain: 0.9, rev: false }],
+    pats: [[0b0001000100010001], [0]],
+    song: []
+  } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const buf = new Float32Array(128);
+  for (let left = sr; left > 0; left -= 128) e.render(buf, Math.min(128, left));
+  const lastSnap = snaps.at(-1);
+  assert.ok(lastSnap && lastSnap.tape && lastSnap.tape.length === 160, 'snap should carry 160 live tape peaks');
+  assert.equal(lastSnap.tapeHas, true);
+  assert.ok(lastSnap.tapeSpin > 5, 'tapeSpin should advance as sound plays');
+  assert.ok(lastSnap.tape.some(v => v > 0.1), 'live tape peaks should reflect heard drum hits');
+
+  e.msg({ t: 'loomSnap', src: 'all' });
+  const ld = loomMsgs.at(-1);
+  assert.ok(ld && ld.d && ld.d.length >= sr - 128, 'loomSnap(all) should return heard audio immediately');
+  assert.ok(ld.d.some(x => Math.abs(x) > 0.2), 'loomSnap(all) must contain drums even with Patch off');
+
+  e.msg({ t: 'loomSnap', src: 'patch' });
+  const lp = loomMsgs.at(-1);
+  assert.ok(lp && lp.d.every(x => Math.abs(x) < 1e-3), 'loomSnap(patch) should remain silent when Patch is off');
+});

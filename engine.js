@@ -37,6 +37,8 @@ class SongEngine {
     this.playMark = 0; this.beatMark = 0; this.barMark = 0; this.keyMark = -1; this.loomMark = -1;
     this.scA = [...OUTS, 'mix'].map(() => new Float32Array(1024)); this.scI = 0;
     this.scC = OUTS.map(() => new Float32Array(128)); this.scJ = 0; this.dec = 0;
+    this.tapeN = 160; this.tapePeaks = new Float32Array(this.tapeN); this.tapeIdx = 0;
+    this.tapeStep = Math.max(1, Math.floor(sr * 8 / this.tapeN)); this.tapeAcc = 0; this.tapeCnt = 0; this.tapeSpin = 0;
     this.sinceSnap = 0;
   }
   rand() {
@@ -174,6 +176,7 @@ class SongEngine {
         break;
       case 'capture': this.capture(m); break;
       case 'recent': this.recent(m); break;
+      case 'loomSnap': this.loomSnap(m); break;
     }
   }
   halt(cut = false) { // cut: the song was shortened under the playhead, so it did not reach its end
@@ -285,6 +288,14 @@ class SongEngine {
     }
     const clipped = SongEngine.clip(out, e.sr, recipe.hand);
     return clipped ? { d: clipped, sr: e.sr } : null;
+  }
+  loomSnap({ src = 'all' } = {}) {
+    const ring = src === 'patch' ? this.ringA : this.ringB;
+    const len = Math.floor(Math.min(this.sr * 8, this.total, this.ringLen));
+    const d = new Float32Array(Math.max(0, len));
+    const start = this.total - len;
+    for (let i = 0; i < len; i++) d[i] = ring[(start + i) % this.ringLen];
+    this.emit({ t: 'loomData', src, sr: this.sr, d });
   }
   recent({ src }) { // describe the bars still in the ring, then send their sound in small pieces so playback never stalls
     const end = this.total, start = Math.max(0, end - this.ringLen + Math.floor(this.sr / 2)), segs = [];
@@ -504,7 +515,15 @@ class SongEngine {
         }
       }
       this.quiet = Math.abs(mix) < 1e-4 ? this.quiet + 1 : 0;
-      if (this.playing || this.loom || this.quiet < sr) { const w = this.total % this.ringLen; this.ringA[w] = patch; this.ringB[w] = mix; this.ringL[w] = loomOut; this.total++; }
+      if (this.playing || this.loom || this.quiet < sr) {
+        const w = this.total % this.ringLen; this.ringA[w] = patch; this.ringB[w] = mix; this.ringL[w] = loomOut; this.total++;
+        const am = Math.abs(mix); if (am > this.tapeAcc) this.tapeAcc = am;
+        if (++this.tapeCnt >= this.tapeStep) {
+          this.tapePeaks[this.tapeIdx] = this.tapeAcc;
+          this.tapeIdx = (this.tapeIdx + 1) % this.tapeN;
+          this.tapeAcc = 0; this.tapeCnt = 0; this.tapeSpin++;
+        }
+      }
       // Listening to one cable: audio directly, control signals as a tone that rises and falls
       let y = mix;
       this.probeAmt += ((this.probe >= 0 ? 1 : 0) - this.probeAmt) * 0.004;
@@ -530,6 +549,7 @@ class SongEngine {
         v: Array.from(v), hits: this.voices.filter(q => q.age < sr / 10).map(q => q.pad),
         padPos: this.voices.reduce((m, q) => { const sl = Math.max(1, q.b - q.a); m[q.pad] = Math.max(0, Math.min(1, (q.pos - q.a) / sl)); return m; }, {}),
         loomPos: this.loom ? this.loom.pos / Math.max(1, this.loom.d.length) : -1,
+        tape: roll(this.tapePeaks, this.tapeIdx), tapeSpin: this.tapeSpin, tapeHas: this.total > 1024,
         scopes: this.scA.map((_, c) => c < 4 ? roll(this.scC[c], this.scJ) : roll(this.scA[c], this.scI)) });
     }
   }
