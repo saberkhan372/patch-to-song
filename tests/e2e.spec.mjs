@@ -323,7 +323,14 @@ async function generations(p) {
 }
 async function padAction(p, name) {
   await p.click('#edit summary');
-  await button(p, name, '#edit');
+  // A wrapped pad menu can extend out of its scroll container. Use its Tab
+  // order so this ancestry check still exercises the action on narrow layouts.
+  const choices = p.locator('#edit .menu button');
+  const index = (await choices.allTextContents()).indexOf(name);
+  expect(index).toBeGreaterThanOrEqual(0);
+  for (let i = 0; i <= index; i++) await p.keyboard.press('Tab');
+  await expect(choices.nth(index)).toBeFocused();
+  await p.keyboard.press('Enter');
 }
 async function root(p) {
   await p.click('#pad0');
