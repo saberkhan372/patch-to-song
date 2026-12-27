@@ -144,7 +144,8 @@ const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat:
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
-const idb = () => new Promise((r, j) => { const q = indexedDB.open('patch-to-song', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); });
+let dbOpen; // kept open, so a save made while the page is closing starts at once
+const idb = () => dbOpen ? Promise.resolve(dbOpen) : new Promise((r, j) => { const q = indexedDB.open('patch-to-song', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => { dbOpen = q.result; dbOpen.onversionchange = () => { dbOpen?.close(); dbOpen = null; }; dbOpen.onclose = () => { dbOpen = null; }; r(dbOpen); }; q.onerror = () => j(q.error); });
 let saveT, warned = false;
 function usedSampleIds(s = S) {
   const ids = new Set();
@@ -175,11 +176,11 @@ async function writeWork() {
     const mine = JSON.parse(last), used = {};
     for (const id of usedSampleIds(mine)) if (smp[id]) used[id] = smp[id];
     const db = await idb(), tx = db.transaction('kv', 'readwrite');
-    tx.objectStore('kv').put({ s: mine, smp: used }, 'work'); await new Promise((r, j) => { tx.oncomplete = r; tx.onabort = tx.onerror = () => j(tx.error); }); db.close(); }
+    tx.objectStore('kv').put({ s: mine, smp: used }, 'work'); tx.commit?.(); await new Promise((r, j) => { tx.oncomplete = r; tx.onabort = tx.onerror = () => j(tx.error); }); }
   catch (e) { if (!warned) { warned = true; note('This browser will not keep your work after you close the page.'); } }
 }
 async function load() {
-  try { const db = await idb(), g = db.transaction('kv').objectStore('kv').get('work'); const r = await new Promise((a, j) => { g.onsuccess = () => a(g.result); g.onerror = j; }); db.close();
+  try { const db = await idb(), g = db.transaction('kv').objectStore('kv').get('work'); const r = await new Promise((a, j) => { g.onsuccess = () => a(g.result); g.onerror = j; });
     if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = ensureGroove(r.s); for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; last = JSON.stringify(S); } } catch (e) {}
 }
 function commit(skipSongDraw) { if (ui.sharedSnap || ui.ch) return; const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); if (!skipSongDraw) drawSong(); }
@@ -266,6 +267,7 @@ function audio() {
     speaker = ctx.createGain(); node.connect(speaker); speaker.connect(ctx.destination); sync();
   })();
 }
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); }); addEventListener('pagehide', flushSave); // save at once when the app is hidden; on a closing tab the browser may still cut this short
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 
 let probeTok = 0, lastPat = -1;
@@ -1569,9 +1571,9 @@ function keepFocus(rebuild) { // rebuilding a list of controls must not drop a k
   const was = document.activeElement, path = [];
   let at = was;
   while (at && !at.id && at.parentElement) { path.unshift([...at.parentElement.children].indexOf(at)); at = at.parentElement; }
-  rebuild();
-  if (!was || was.isConnected || !at || !at.id) return;
-  path.reduce((n, i) => n && n.children[i], $(at.id))?.focus?.({ preventScroll: true });
+  const kb = kbFocus; rebuild();
+  if (!was || was.isConnected || !at || !at.id || (!kb && was.tagName === 'SELECT')) return;
+  path.reduce((n, i) => n && n.children[i], $(at.id))?.focus?.({ preventScroll: true }); kbFocus = kb;
 }
 function pattern() { keepFocus(drawPattern); }
 function drawPattern() {
@@ -1873,12 +1875,20 @@ function puzzleMatches(cur, ok) {
   const c1 = [...cur.cables].sort().join('|'), c2 = [...ok.cables].sort().join('|');
   if (c1 !== c2) return false;
   const a = cur.p, b = ok.p;
-  if ((a.on & 255) !== (b.on & 255) || JSON.stringify(a.notes) !== JSON.stringify(b.notes)) return false;
-  for (const k of ['oscWave', 'oscTune', 'lfoShape', 'filtMode', 'fxMode', 'scale']) if ((a[k] || 0) !== (b[k] || 0)) return false;
+  // Only what can be heard counts: follow the cables back from Out, and skip knobs on modules that never reach it
+  const reach = new Set(['out']); for (let n = 0; n !== reach.size;) { n = reach.size; for (const c of ok.cables) { const [o, i] = c.split('>'); if (reach.has(i.split('.')[0])) reach.add(o.split('.')[0]); } }
+  const used = port => ok.cables.some(c => c.split('>').includes(port)), melody = reach.has('seq') && used('seq.pitch');
+  const counts = k => k === 'scale' ? melody : k === 'oscMod' ? reach.has('osc') && used('osc.mod') : k === 'filtMod' ? reach.has('filter') && used('filter.mod')
+    : reach.has(k.startsWith('filt') ? 'filter' : k.slice(0, k.startsWith('fx') ? 2 : 3));
+  if (reach.has('seq') && (a.on & 255) !== (b.on & 255)) return false;
+  if (melody && a.notes.some((n, i) => b.on >> i & 1 && n !== b.notes[i])) return false;
+  for (const k of ['oscWave', 'oscTune', 'lfoShape', 'filtMode', 'fxMode', 'scale']) if (counts(k) && (a[k] || 0) !== (b[k] || 0)) return false;
   const logK = new Set(['filtCut', 'lfoRate', 'envA', 'envD', 'envR']);
   for (const [k, [lo, hi, int]] of Object.entries(CLAMP)) {
-    if (int || k === 'outVol') continue;
+    if (int || !counts(k)) continue;
     const va = a[k] ?? 0, vb = b[k] ?? 0;
+    if (k === 'outVol') { if (Math.abs(va - vb) > .25) return false; continue; } // loudness is taste, silence is not
+    if (/^env[ADR]$/.test(k) && Math.abs(va - vb) < .01) continue; // nobody hears 10 ms
     if (logK.has(k)) { if (Math.abs(Math.log(Math.max(1e-4, va) / Math.max(1e-4, vb))) > 0.25) return false; }
     else { if (Math.abs(va - vb) > (hi - lo) * 0.1) return false; }
   }
@@ -1935,7 +1945,9 @@ function exitChallenge(restore) {
   if (location.hash.startsWith('#puzzle=')) history.replaceState(null, '', location.pathname + location.search);
   if (restore && snap) {
     stopProbe(); S.patch = clone(snap.patch); ui.live = snap.live; ui.cable = null;
-    last = JSON.stringify(S); save(); hist();
+    const now = JSON.stringify(S), bare = j => JSON.stringify({ ...JSON.parse(j), done: 0 });
+    if (!ui.sharedSnap && bare(now) !== bare(last)) { past.push(last); if (past.length > 100) past.shift(); future = []; } // a pad caught in here is one Undo of its own
+    last = now; save(); hist();
     sync('patch'); sync('all'); controls(); wires(); transport(); note('Restored your earlier patch. Any pads you caught were kept.');
   } else if (!restore) { commit(); }
   hist(); guide();
@@ -1965,6 +1977,8 @@ function guide() {
     if (ui.ch.kind === 'makePuzzle') {
       $('gText').replaceChildren(el('b', { textContent: 'Break it for a friend: ' }), 'Unplug 1 cable or wreck 1–2 knobs, then copy the link. Your friend hears the working target first.');
       acts.replaceChildren(btn('Copy puzzle link', async () => {
+        if ([ui.ch.ok, S.patch].some(q => q.p.oscWave === 5 || q.p.lfoShape === 4)) { note('A puzzle link cannot carry pad sounds. Exit, choose another wave or LFO shape, then make the puzzle.'); return; }
+        if (puzzleMatches(S.patch, ui.ch.ok)) { note('Nothing sounds broken yet. Unplug a cable or move a knob further, then copy.'); return; }
         const code = encodePuzzle({ v: 1, ok: ui.ch.ok, bad: S.patch });
         if (!code) { note('Patch too large for a URL puzzle.'); return; }
         const url = location.origin + location.pathname + '#puzzle=' + code;
@@ -2464,7 +2478,10 @@ let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Cl
 
 const KEYS = 'asdfghjk', held = new Set();
 let kbFocus = false;
-addEventListener('pointerdown', () => { kbFocus = false; }, true);
+let lastPointer = -1e9; const pointed = () => { lastPointer = performance.now(); };
+addEventListener('pointerdown', () => { kbFocus = false; pointed(); }, true); addEventListener('pointerup', pointed, true);
+addEventListener('focusin', () => { if (performance.now() - lastPointer > 500) kbFocus = true; }, true); // focus moved without a pointer: keyboard or screen reader
+addEventListener('change', e => { if (!kbFocus && e.target.tagName === 'SELECT') e.target.blur(); }); // after picking from a menu, A-K play notes again
 addEventListener('keydown', e => { if (e.key === 'Tab') kbFocus = true; }, true);
 function labelKeys() { [...$('keys').children].forEach((b, i) => { b.firstChild.data = noteName(i); b.setAttribute('aria-label', 'Play ' + noteName(i)); }); }
 async function key(i, on) { const b = $('keys').children[i]; b.classList.toggle('on', on); if (on) { held.add(i); await audio(); if (held.has(i)) send({ t: 'key', deg: i }); } else if (held.delete(i)) { const r = [...held].pop(); send({ t: 'key', deg: r ?? null }); } }
@@ -2543,7 +2560,7 @@ async function renderSong() {
   e.msg({ t: 'patch', patch: S.patch }); for (const p of S.pads) if (p) e.msg({ t: 'sample', id: p.sid, ...smp[p.sid] });
   for (const id in variants) e.msg({ t: 'sample', id, ...variants[id] });
   e.msg({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song } }); e.msg({ t: 'play', mode: 'song' });
-  const parts = []; while (!done && parts.length < 4000) { const b = new Float32Array(8192); e.render(b, 8192); parts.push(b); if (parts.length % 40 === 0) await new Promise(r => setTimeout(r)); }
+  const parts = []; while (!done && parts.length < 4000) { const b = new Float32Array(8192); e.render(b, 8192); parts.push(b); if (ui.engine === 'fallback' || parts.length % 40 === 0) await new Promise(r => setTimeout(r)); }
   return encodeWav(parts, sr);
 }
 // Save the song: claude.ai's download feature when it is there, a normal browser download everywhere else.
@@ -2570,6 +2587,22 @@ if (window.claude?.use) window.claude.use('downloads').then(dl => { if (dl) offe
 else offerWav(browserSave);
 
 const MAX_SONG_HASH = 16500; // the whole "#song=..." text, checked the same way when copying and opening
+const MAX_KEYS = 256, MAX_TAKE = 16, MAX_EDITS = 64; // the longest hand-played take a link will replay
+const shareableTake = r => (r.len || 0) <= MAX_TAKE * (r.sr || 44100) && (r.evs || []).filter(e => e.t === 'key').length <= MAX_KEYS;
+function patchEdits(p) { // knob moves and re-plugs made while the sound was being caught, each as only what changed
+  if (!p.changed || !p.recipe) return [];
+  let evs = (p.recipe.evs || []).filter(e => e.t === 'patch');
+  if (evs.length > MAX_EDITS) evs = Array.from({ length: MAX_EDITS }, (_, i) => evs[Math.round(i * (evs.length - 1) / (MAX_EDITS - 1))]);
+  let was = p.recipe.patch || p.patch; const out = [];
+  for (const e of evs) {
+    const q = JSON.parse(e.patch), d = {}, j = JSON.stringify;
+    for (const k in q.p) if (j(q.p[k]) !== j(was.p[k])) d[k] = typeof q.p[k] === 'number' ? +q.p[k].toFixed(4) : q.p[k];
+    const c = j(q.cables) !== j(was.cables) ? q.cables : 0;
+    if (c || Object.keys(d).length) out.push(c ? [e.at, d, c] : [e.at, d]);
+    was = q;
+  }
+  return out;
+}
 function encodeSongPayload() {
   const skipped = [], shareableSids = new Set();
   // First pass: identify which pads can be shared (starter drums + recipe pads whose parents are also shareable)
@@ -2578,7 +2611,7 @@ function encodeSongPayload() {
   for (;;) { // each pass can unlock one more generation
     let added = false;
     S.pads.forEach((p, i) => {
-      if (!p || canShare[i] || !p.recipe) return;
+      if (!p || canShare[i] || !p.recipe || !shareableTake(p.recipe)) return;
       const need = [p.patch?.p?.oscWave === 5 && p.patch.p.oscSrc?.sid, p.patch?.p?.lfoShape === 4 && p.patch.p.lfoSrc?.sid].filter(Boolean);
       if (need.every(id => shareableSids.has(id))) { canShare[i] = true; shareableSids.add(p.sid); added = true; }
     });
@@ -2590,15 +2623,15 @@ function encodeSongPayload() {
     const base = { n: p.name, a: +p.start.toFixed(3), b: +p.end.toFixed(3), s: p.semi, g: +p.gain.toFixed(2), r: p.rev ? 1 : 0, aid: aidOf(p), f: p.frozen ? 1 : 0, ...(p.kt != null ? { kt: p.kt ? 1 : 0 } : {}) };
     if (/^start[012]$/.test(p.sid) && !p.changed) return { ...base, k: 'd', di: +p.sid[5], sid: p.sid };
     const sr = p.recipe.sr || 44100;
-    const len = Math.min(sr * 8, p.recipe.len || Math.round(sr * 240 / S.bpm));
-    const ke = (p.recipe.evs || []).filter(e => e.t === 'key').slice(0, 64).map(e => [e.at, e.deg]);
+    const len = Math.min(sr * MAX_TAKE, p.recipe.len || Math.round(sr * 240 / S.bpm));
+    const ke = (p.recipe.evs || []).filter(e => e.t === 'key').map(e => [e.at, e.deg]), pe = patchEdits(p);
     const rSt = p.recipe.st || {};
     const k0 = p.recipe.hand && rSt.key != null ? rSt.key : 0;
-    const lp = +(rSt.lfoPhase || 0).toFixed(4), ph = +(rSt.phase || 0).toFixed(4);
+    const lp = +(rSt.lfoPhase || 0).toFixed(9), ph = +(rSt.phase || 0).toFixed(4);
     const stStep = rSt.step ?? -1, stBar = rSt.bar ?? 0;
     const ss = [+(rSt.env || 0).toFixed(4), rSt.envUp ? 1 : 0, rSt.gateWas ? 1 : 0, +(rSt.toNext || 0).toFixed(3), +(rSt.sm?.fxT ?? .28).toFixed(5), +(rSt.hold || 0).toFixed(4), +(rSt.ic1 || 0).toFixed(4), +(rSt.ic2 || 0).toFixed(4), +(rSt.oscPos || 0).toFixed(2), rSt.oscGateWas ? 1 : 0];
     const sv = (rSt.v || []).map(x => +(x || 0).toFixed(4));
-    return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, da: p.recipe.drumAmp || 0 };
+    return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, ...(pe.length ? { pe } : {}), da: p.recipe.drumAmp || 0 };
   });
   const hasAcc = S.acc && S.acc.some(row => row.some(Boolean));
   const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.mv ? [b.tr || 0, b.mv] : b.tr ? [b.tr] : [])]), skipped };
@@ -2648,7 +2681,7 @@ function decodeSongUrl(hash) {
         let nid = item.sid && sidRemap.get(item.sid);
         const sr = [44100, 48000].includes(Math.round(+item.sr)) ? Math.round(+item.sr) : 44100;
         const pbpm = Math.max(60, Math.min(160, Math.round(+item.bpm || bpm)));
-        const len = Math.max(2048, Math.min(sr * 8, Math.round(+item.len || sr * 240 / pbpm)));
+        const len = Math.max(2048, Math.min(sr * MAX_TAKE, Math.round(+item.len || sr * 240 / pbpm)));
         const e = new SongEngine(sr);
         for (const id of [q.p.oscSrc?.sid, q.p.lfoSrc?.sid]) if (id && localSmp[id]) e.msg({ t: 'sample', id, ...localSmp[id] });
         e.rng = (+item.rng | 0) || 0x12345678;
@@ -2674,11 +2707,19 @@ function decodeSongUrl(hash) {
         }
         if (Array.isArray(item.sv)) for (let vi = 0; vi < Math.min(e.v.length, item.sv.length); vi++) if (Number.isFinite(+item.sv[vi])) e.v[vi] = Math.max(-4, Math.min(4, +item.sv[vi]));
         const st = e.snapshot();
-        const evs = Array.isArray(item.ke) ? item.ke.slice(0, 64).filter(x => Array.isArray(x) && Number.isFinite(+x[0])).map(([at, deg]) => ({ at: Math.max(0, Math.min(len, Math.round(+at))), t: 'key', deg: deg == null ? null : Math.max(0, Math.min(10, Math.round(+deg))) })) : [];
+        const evs = Array.isArray(item.ke) ? item.ke.slice(0, MAX_KEYS).filter(x => Array.isArray(x) && Number.isFinite(+x[0])).map(([at, deg]) => ({ at: Math.max(0, Math.min(len, Math.round(+at))), t: 'key', deg: deg == null ? null : Math.max(0, Math.min(10, Math.round(+deg))) })) : [];
+        let live = q;
+        if (Array.isArray(item.pe)) for (const x of item.pe.slice(0, MAX_EDITS)) {
+          if (!Array.isArray(x) || !Number.isFinite(+x[0]) || !x[1] || typeof x[1] !== 'object') continue;
+          const n = sanitizePatch({ p: { ...live.p, ...x[1] }, cables: Array.isArray(x[2]) ? x[2] : live.cables }); if (!n) continue;
+          for (const k of ['oscSrc', 'lfoSrc']) if (n.p[k] && n.p[k].sid !== q.p[k]?.sid) { const id = sidRemap.get(n.p[k].sid); if (id) n.p[k].sid = id; else delete n.p[k]; }
+          evs.push({ at: Math.max(0, Math.min(len, Math.round(+x[0]))), t: 'patch', patch: JSON.stringify(live = n) });
+        }
+        const edited = live !== q; if (edited) evs.sort((m, n) => m.at - n.at);
         const parents = [q.p.oscWave === 5 && q.p.oscSrc?.sid, q.p.lfoShape === 4 && q.p.lfoSrc?.sid].filter(Boolean);
         const rec = { v: 1, len, sr, hand: !!item.hand, patch: clone(q), st, evs, parents, drumAmp: +item.da || 0 };
         if (!nid) {
-          const res = SongEngine.regrow(rec, localSmp, q);
+          const res = SongEngine.regrow(rec, localSmp, edited ? undefined : q);
           if (!res) { pending.splice(k, 1); omitted.push(String(item.n || 'Sound').slice(0, 16)); continue; }
           if (rec.drumAmp) { let pk = 1e-6; for (const x of res.d) pk = Math.max(pk, Math.abs(x)); for (let j = 0; j < res.d.length; j++) res.d[j] *= rec.drumAmp / pk * Math.min(1, (res.d.length - j) / 800); }
           nid = newId(); localSmp[nid] = res;
@@ -2686,7 +2727,7 @@ function decodeSongUrl(hash) {
         }
         const naid = (item.aid && aidRemap.get(item.aid)) || nid;
         if (item.aid && !aidRemap.has(item.aid)) aidRemap.set(item.aid, naid);
-        const made = pad(String(item.n || 'Sound').slice(0, 16), nid, q, false, rec, naid);
+        const made = pad(String(item.n || 'Sound').slice(0, 16), nid, q, edited, rec, naid);
         made.start = Math.max(0, Math.min(.99, +item.a || 0)); made.end = Math.max(made.start + .01, Math.min(1, item.b == null ? 1 : +item.b));
         made.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); made.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
         made.rev = !!item.r; made.frozen = !!item.f; if (item.kt != null) made.kt = item.kt ? 1 : 0;
@@ -2733,6 +2774,7 @@ function renderSharedBar() {
   guide();
 }
 function loadSharedSong(res) {
+  if (ui.ch) exitChallenge(true); // put the student's own patch back before setting their work aside
   flushSave();
   if (location.hash.startsWith('#song=')) history.replaceState(null, '', location.pathname + location.search);
   if (ui.playing) stop(); stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null;
@@ -2746,7 +2788,7 @@ $('shareSong').onclick = async () => {
   const res = encodeSongPayload();
   if (res.err) { note(res.err); return; }
   const url = location.origin + location.pathname + '#song=' + res.code;
-  const skipMsg = res.skipped.length ? ` Skipped non-recipe pads (${res.skipped.join(', ')}) — use Save as WAV for full mixes.` : '';
+  const skipMsg = res.skipped.length ? ` Left out ${res.skipped.join(', ')} (recordings and very long takes do not fit in a link). Save as WAV keeps everything.` : '';
   const openA = el('a', { id: 'openSharedLink', href: '#song=' + res.code, textContent: 'Preview link', style: 'color:var(--screen-ink);font-weight:700;margin-left:8px;white-space:nowrap' });
   try { await navigator.clipboard.writeText(url); note(`Song link copied (${url.length} chars)!${skipMsg}`, openA); }
   catch (e) {
@@ -2766,10 +2808,15 @@ all(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   if (sh) loadSharedSong(sh);
   else if (pz) { all(); openFriendPuzzle(pz); }
   else if (new URLSearchParams(location.search).get('demo') === 'ratchet-teeth') loadDemo();
-  else all();
+  else { all(); badLink(); }
 });
+function badLink() {
+  if (!/^#(song|puzzle)=/.test(location.hash)) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  note('This link could not be opened. It may have been cut short when it was copied.');
+}
 addEventListener('hashchange', () => {
   const sh = decodeSongUrl(location.hash), pz = !sh && decodePuzzle(location.hash);
-  if (sh) loadSharedSong(sh); else if (pz) openFriendPuzzle(pz);
+  if (sh) loadSharedSong(sh); else if (pz) openFriendPuzzle(pz); else badLink();
 });
 }

@@ -150,6 +150,7 @@ class SongEngine {
         if (m.deg == null) { this.key = null; this.sinceKey = 0; }
         else {
           const freshHand = !this.playing && (this.keyMark < 0 || this.quiet > this.sr / 2);
+          this.quiet = 0; // record from this exact sample, even after a silence, so a replay lines up
           this.key = m.deg; this.keyPitch = degToOct(m.deg, this.p && this.p.scale); this.gateWas = false;
           if (freshHand) { this.keyMark = this.total; this.mark('hand'); this.saveSnap(); }
         }
@@ -228,23 +229,25 @@ class SongEngine {
     const part = this.song[this.block], id = part.id ?? this.block, at = this.blockBar * 16 + s, len = part.bars * 16;
     if (!this.bus || this.bus.id !== id) {
       if (this.bus) this.bus.v0 = this.bus.v1; // sounds still ringing from the last part hold its final value
-      this.buses.push(this.bus = { id, on: false, k: 'f', x: 1, v0: 1, v1: 1, s1: 0, s2: 0, sum: 0, n: 0 });
+      this.buses.push(this.bus = { id, on: false, k: 1, kx: -1, x: 1, v0: 1, v1: 1, s1: 0, s2: 0, sum: 0, n: 0 });
       if (part.mv) this.bus.x = SongEngine.move(part.mv, at / len);
     }
     const b = this.bus;
-    if (part.mv) { b.on = true; b.k = part.mv[0]; b.v0 = SongEngine.move(part.mv, at / len); b.v1 = SongEngine.move(part.mv, (at + 1) / len); }
+    if (part.mv) { b.on = true; b.k = part.mv[0] === 'f' ? 1 : 0; if (b.kx < 0) b.kx = b.k; b.v0 = SongEngine.move(part.mv, at / len); b.v1 = SongEngine.move(part.mv, (at + 1) / len); }
     else b.v0 = b.v1 = 1;
   }
   moveMix(b, frac) { // one sample of one part's sounds, through its move
     const to = b.v0 + (b.v1 - b.v0) * (b === this.bus ? frac : 1);
     b.x += (to - b.x) * 0.005; if (Math.abs(to - b.x) < 1e-5) b.x = to;
+    b.kx += (b.k - b.kx) * 0.005; if (Math.abs(b.k - b.kx) < 1e-5) b.kx = b.k; // 1 filter, 0 volume; glides if you switch mid-part
     let y = b.sum * b.x * b.x;
-    if (b.k === 'f') {
+    if (b.kx > 0) {
       const G = Math.tan(3.14159265 * Math.min(this.sr * 0.45, 90 * Math.pow(2, b.x * 7.6)) / this.sr), a1 = 1 / (1 + G * (G + 0.9));
       const v3 = b.sum - b.s2, bp = a1 * b.s1 + G * a1 * v3, low = b.s2 + G * bp;
       b.s1 = 2 * bp - b.s1; b.s2 = 2 * low - b.s2;
       const dry = Math.max(0, (b.x - 0.94) / 0.06); // fully open is exactly the untouched sound
-      y = dry >= 1 ? b.sum : low * (1 - dry) + b.sum * dry;
+      const f = dry >= 1 ? b.sum : low * (1 - dry) + b.sum * dry;
+      y = b.kx === 1 ? f : f * b.kx + y * (1 - b.kx);
     }
     if (b.x === 1 && b.v0 === 1 && b.v1 === 1 && !(b === this.bus && this.song[this.block]?.mv)) { b.on = false; b.s1 = b.s2 = 0; }
     return y;
