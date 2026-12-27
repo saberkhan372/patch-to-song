@@ -27,7 +27,8 @@ class SongEngine {
     this.playing = false; this.mode = 'loop'; this.patchOn = true; this.swing = 0;
     this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
     this.pats = []; this.acc = []; this.cur = 0; this.queued = null; this.song = [];
-    this.pads = []; this.samples = {}; this.voices = [];
+    this.pads = []; this.voices = [];
+    this.samples = Object.create(null); // ids can come from a link, so no inherited names
     this.loom = null;
     this.key = null; this.keyPitch = 0; this.sinceKey = 1e9;
     this.probe = -1; this.probePhase = 0; this.probeAmt = 0;
@@ -91,7 +92,7 @@ class SongEngine {
   }
   snapshot() {
     return {
-      sr: this.sr, bpm: this.bpm, mode: this.mode, cur: this.cur, patchOn: this.patchOn,
+      sr: this.sr, bpm: this.bpm, swing: this.swing, mode: this.mode, cur: this.cur, patchOn: this.patchOn,
       playing: this.playing, step: this.step, toNext: this.toNext, bar: this.bar,
       phase: this.phase, lfoPhase: this.lfoPhase, hold: this.hold,
       oscPos: this.oscPos, oscGateWas: this.oscGateWas,
@@ -254,7 +255,7 @@ class SongEngine {
     if (samples) for (const [id, s] of Object.entries(samples)) if (s && s.d) e.samples[id] = { d: s.d, sr: s.sr };
     const st = recipe.st;
     Object.assign(e, {
-      bpm: st.bpm, mode: st.mode, cur: st.cur, patchOn: st.patchOn,
+      bpm: st.bpm, swing: st.swing || 0, mode: st.mode, cur: st.cur, patchOn: st.patchOn,
       playing: st.playing, step: st.step, toNext: st.toNext, bar: st.bar,
       phase: st.phase, lfoPhase: st.lfoPhase, hold: st.hold,
       oscPos: st.oscPos || 0, oscGateWas: !!st.oscGateWas,

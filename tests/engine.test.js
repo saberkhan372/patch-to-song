@@ -671,3 +671,108 @@ test('Shared-link state tuple reproduces Echo + LFO Space FX recipe nearly sampl
   const relRms = Math.sqrt(sumSq / Math.max(1e-9, sigSq));
   assert.ok(relRms < 0.01, `shared-link Echo+LFO regrow must match local regrow within 1% RMS (got ${(relRms * 100).toFixed(3)}%)`);
 });
+
+/* ---------- song links: the real encode/decode functions, lifted out of app.js ---------- */
+function loadLinks() {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8');
+  const cut = (from, to) => {
+    const a = src.indexOf(from), b = src.indexOf(to, a);
+    assert.ok(a >= 0 && b > a, `app.js still contains "${from}" … "${to}"`);
+    return src.slice(a, b);
+  };
+  const { SongEngine, OUTS, INS } = require('../engine.js');
+  return new Function('SongEngine', 'OUTS', 'INS', `
+    const clone = o => JSON.parse(JSON.stringify(o));
+    ${cut('const BASE =', 'function ratchetTeeth')}
+    ${cut('function aidOf', 'function padParentAids')}
+    let S = fresh();
+    ${cut('const CLAMP =', 'function puzzleMatches')}
+    ${cut('const MAX_SONG_HASH', 'function renderSharedBar')}
+    return { get S() { return S; }, smp, pad, clone, mkPart, encodeSongPayload, decodeSongUrl, encodePuzzle, decodePuzzle };
+  `)(SongEngine, OUTS, INS);
+}
+function catchBar(p, samples = {}, set = {}, bars = 2) {
+  let got; const e = new SongEngine(sr, m => { if (m.t === 'captured') got = m; });
+  for (const [id, s] of Object.entries(samples)) e.msg({ t: 'sample', id, ...s });
+  e.msg({ t: 'patch', patch: p });
+  e.msg({ t: 'set', v: { bpm: 120, pats: [Array(8).fill(0)], ...set } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const b = new Float32Array(128);
+  for (let i = 0; i < bar * bars + 256; i += 128) e.render(b, 128);
+  e.msg({ t: 'capture', src: 'patch', beats: 4, id: 'patch' });
+  return got;
+}
+const relRms = (a, b) => { let d = 0, s = 0; for (let i = 0; i < a.length; i++) { d += (a[i] - b[i]) ** 2; s += a[i] ** 2; } return Math.sqrt(d / s); };
+const gated = (over = {}) => { const p = patch(); p.p = { ...p.p, notes: [0, 3, 5, 2, 0, 7, 4, 1], envR: .03, ...over }; p.cables = ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>out.in']; return p; };
+function family(app, n, { reversed = false, name = i => 'Gen ' + i } = {}) { // each pad's oscillator is the pad before it
+  const made = [];
+  for (let i = 0; i < n; i++) {
+    const p = gated();
+    if (i) { p.p.oscWave = 5; const q = made[i - 1]; p.p.oscSrc = { sid: q.sid, aid: q.aid, name: q.name, start: 0, end: 1, semi: 0, rev: false }; }
+    const c = catchBar(p, app.smp), id = 'sfam' + i;
+    app.smp[id] = { d: c.d, sr };
+    made.push(app.pad(name(i), id, p, false, c.recipe));
+  }
+  if (reversed) made.reverse();
+  for (let i = 0; i < 8; i++) app.S.pads[i] = made[i] || null;
+}
+
+test('Swing is part of a recipe: regrow and links reproduce a heavily swung catch', () => {
+  for (const swing of [30, 70, 100]) {
+    const p = gated(), c = catchBar(p, {}, { swing });
+    assert.equal(c.recipe.st.swing, swing);
+    assert.equal(relRms(c.d, SongEngine.regrow(c.recipe).d), 0, `regrow at Swing ${swing}`);
+    const app = loadLinks(); app.smp.s1 = { d: c.d, sr }; app.S.pads[3] = app.pad('Swung', 's1', p, false, c.recipe);
+    const out = app.decodeSongUrl('#song=' + app.encodeSongPayload().code), q = out.data.pads[3];
+    assert.equal(q.recipe.st.swing, swing);
+    assert.ok(relRms(c.d, out.localSmp[q.sid].d) < .01, `link at Swing ${swing}`);
+  }
+  const old = catchBar(gated()); delete old.recipe.st.swing; // recipes saved before this fix
+  assert.equal(relRms(old.d, SongEngine.regrow(old.recipe).d), 0);
+});
+
+test('song link keeps every generation of an 8-pad living family, in either pad order', () => {
+  for (const reversed of [false, true]) {
+    const app = loadLinks(); family(app, 8, { reversed });
+    const enc = app.encodeSongPayload(); assert.deepEqual(enc.skipped, []);
+    const out = app.decodeSongUrl('#song=' + enc.code);
+    assert.equal(out.data.pads.filter(Boolean).length, 8); assert.deepEqual(out.omitted, []);
+  }
+});
+
+test('song link with unresolvable parents still ends and reports what it left out', () => {
+  const app = loadLinks(); family(app, 3);
+  const o = JSON.parse(Buffer.from(app.encodeSongPayload().code, 'base64url')); o.pads[0] = null;
+  const out = app.decodeSongUrl('#song=' + Buffer.from(JSON.stringify(o)).toString('base64url'));
+  assert.equal(out.data.pads.filter(Boolean).length, 0); assert.deepEqual(out.omitted.sort(), ['Gen 1', 'Gen 2']);
+});
+
+test('song link length is judged in encoded bytes: non-Latin names are refused or open, never copied broken', () => {
+  const long = 'আমারসুন্দরগানটি';
+  let copied = 0, refused = 0;
+  const app = loadLinks(); family(app, 8, { name: i => long.slice(0, 15) + i });
+  for (let i = 0; i < 8; i++) { const q = app.S.pads[i].patch; if (i) { q.p.lfoShape = 4; q.p.lfoSrc = app.clone(q.p.oscSrc); } q.cables.push('lfo.out>filter.mod', 'env.out>filter.mod', 'lfo.out>osc.mod', 'lfo.out>fx.mod', 'env.out>osc.mod'); }
+  for (let i = 0; i < 8; i++) for (const k of ['envA', 'envD', 'envS', 'envR', 'lfoRate', 'filtCut', 'filtRes', 'filtMod', 'fxTime', 'fxFeed', 'fxMix', 'ampLevel', 'outVol']) app.S.pads[i].patch.p[k] = .1234567890123456;
+  for (const parts of [1, 8, 16, 24, 32]) for (const name of [long, 'x'.repeat(16), '🎛🎚🎧🎹🥁🎷🎺🎸']) {
+    app.S.song = Array.from({ length: parts }, () => app.mkPart(name, 0, 16, 255));
+    app.S.pats = app.S.pats.map(() => Array(8).fill(0xffff)); app.S.acc = app.clone(app.S.pats); app.S.swing = 67;
+    const enc = app.encodeSongPayload();
+    if (enc.err) { refused++; continue; }
+    copied++;
+    const out = app.decodeSongUrl('#song=' + enc.code);
+    assert.ok(out, `${parts} parts named ${name} (${enc.code.length}) must open`);
+    assert.equal(out.data.song[0].name, name.slice(0, 16)); assert.equal(out.data.swing, 67); assert.deepEqual(out.data.acc, app.S.acc);
+  }
+  assert.ok(copied && refused, `covers both sides of the limit (${copied} copied, ${refused} refused)`);
+});
+
+test('sample ids that name built-ins never reach the engine as samples', () => {
+  for (const sid of ['constructor', '__proto__', 'toString']) {
+    const p = gated({ oscWave: 5, lfoShape: 4 }); p.p.oscSrc = { sid }; p.p.lfoSrc = { sid };
+    const e = new SongEngine(sr); e.msg({ t: 'patch', patch: p }); e.msg({ t: 'play', mode: 'loop' });
+    const out = new Float32Array(4096); e.render(out, out.length);
+    assert.ok(out.every(x => x === 0));
+    const app = loadLinks(), pz = app.decodePuzzle('#puzzle=' + app.encodePuzzle({ v: 1, ok: p, bad: p }));
+    assert.equal(pz.ok.p.oscSrc, undefined); assert.equal(pz.bad.p.lfoSrc, undefined);
+  }
+});
