@@ -1,15 +1,15 @@
 // Sound engine. One class, used three ways: inside an AudioWorklet, inside a
 // fallback processor, and offline (starter drums, song export, regrow, tests).
 // Every signal is computed one sample at a time, so any output can feed any input.
-const OUTS = ['seq.pitch', 'seq.gate', 'lfo.out', 'env.out', 'osc.out', 'filter.out', 'amp.out'];
-const INS = ['osc.pitch', 'osc.mod', 'lfo.rate', 'env.gate', 'filter.in', 'filter.mod', 'amp.in', 'amp.mod', 'out.in'];
+const OUTS = ['seq.pitch', 'seq.gate', 'lfo.out', 'env.out', 'osc.out', 'filter.out', 'amp.out', 'fx.out'];
+const INS = ['osc.pitch', 'osc.mod', 'lfo.rate', 'env.gate', 'filter.in', 'filter.mod', 'amp.in', 'amp.mod', 'out.in', 'fx.in', 'fx.mod'];
 const PENTA = [0, 3, 5, 7, 10];
 const degToOct = d => (PENTA[d % 5] + 12 * Math.floor(d / 5)) / 12;
 
 class SongEngine {
   constructor(sr, emit) {
     this.sr = sr; this.emit = emit || (() => {});
-    this.v = new Float64Array(7);
+    this.v = new Float64Array(OUTS.length);
     this.ins = INS.map(() => []);
     this.p = null; this.bpm = 100;
     this.phase = 0; this.lfoPhase = 0; this.hold = 0;
@@ -17,7 +17,12 @@ class SongEngine {
     this.lfoEnv = null; this.lfoSliceDur = 1;
     this.env = 0; this.envUp = false; this.gateWas = false;
     this.ic1 = 0; this.ic2 = 0;
-    this.sm = { cut: 800, amp: 0.8, vol: 0.7, live: 0, patch: 1 };
+    this.sm = { cut: 800, amp: 0.8, vol: 0.7, live: 0, patch: 1, fxT: 0.28 };
+    this.fxMax = Math.floor(sr * 0.85); this.fxBuf = new Float32Array(this.fxMax); this.fxW = 0; this.fxLp = 0;
+    const sc = sr / 44100;
+    this.rvCombs = [1117, 1361, 1609, 1879].map(n => ({ d: new Float32Array(Math.max(32, Math.round(n * sc))), i: 0, lp: 0 }));
+    this.rvAps = [227, 557].map(n => ({ d: new Float32Array(Math.max(16, Math.round(n * sc))), i: 0 }));
+    this.fxHold = 0; this.fxCnt = 0; this.mixMeter = 0;
     this.rng = 0x12345678;
     this.playing = false; this.mode = 'loop'; this.patchOn = true;
     this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
@@ -256,8 +261,8 @@ class SongEngine {
       ic1: st.ic1, ic2: st.ic2, rng: st.rng,
       key: st.key, keyPitch: st.keyPitch, sinceKey: st.sinceKey
     });
-    e.sm = { ...st.sm };
-    e.v.set(st.v);
+    e.sm = { fxT: 0.28, ...st.sm };
+    e.v.set(st.v.slice(0, e.v.length));
     e.pats = [Array(8).fill(0), Array(8).fill(0), Array(8).fill(0), Array(8).fill(0)];
     const startPatch = patchOverride || recipe.patch;
     e.p = startPatch.p;
@@ -460,6 +465,48 @@ class SongEngine {
       sm.amp += (p.ampLevel - sm.amp) * 0.002;
       const lev = this.ins[7].length ? Math.max(0, Math.min(1.5, this.sum(7))) : 1;
       v[6] = Math.max(-3, Math.min(3, this.sum(6))) * lev * sm.amp;
+      // Space FX (0 = Echo tape delay, 1 = Room reverb, 2 = Grit analog drive/crush)
+      const fxIn = Math.max(-3, Math.min(3, this.sum(9)));
+      const fxMod = this.sum(10);
+      const fm = p.fxMode || 0, ft = p.fxTime ?? 0.28, ff = p.fxFeed ?? 0.45, fxm = p.fxMix ?? 0.45;
+      let fxWet = 0;
+      if (fm === 0) {
+        const tgtSec = Math.max(0.015, Math.min(0.75, (0.02 + ft * 0.63) * Math.pow(2, Math.max(-2, Math.min(2, fxMod * 0.6)))));
+        sm.fxT += (tgtSec - sm.fxT) * 0.002;
+        let rp = this.fxW - sm.fxT * sr; if (rp < 0) rp += this.fxMax;
+        const i0 = Math.floor(rp) % this.fxMax, i1 = (i0 + 1) % this.fxMax, fr = rp - Math.floor(rp);
+        const del = this.fxBuf[i0] * (1 - fr) + this.fxBuf[i1] * fr;
+        this.fxLp += (del - this.fxLp) * 0.42;
+        this.fxBuf[this.fxW] = Math.tanh(fxIn + this.fxLp * Math.min(0.92, ff));
+        this.fxW = (this.fxW + 1) % this.fxMax;
+        fxWet = del;
+      } else if (fm === 1) {
+        const fb = Math.min(0.91, 0.42 + ff * 0.48);
+        const damp = Math.max(0.08, Math.min(0.85, 0.16 + ft * 0.58 + fxMod * 0.2));
+        let rv = 0;
+        for (let c = 0; c < 4; c++) {
+          const cb = this.rvCombs[c], y0 = cb.d[cb.i];
+          cb.lp += (y0 - cb.lp) * damp;
+          cb.d[cb.i] = Math.tanh(fxIn * 0.5 + cb.lp * fb);
+          cb.i = (cb.i + 1) % cb.d.length;
+          rv += y0;
+        }
+        rv *= 0.35;
+        for (let a = 0; a < 2; a++) {
+          const ap = this.rvAps[a], buf = ap.d[ap.i], outA = -rv * 0.5 + buf;
+          ap.d[ap.i] = rv + buf * 0.5;
+          ap.i = (ap.i + 1) % ap.d.length;
+          rv = outA;
+        }
+        fxWet = Math.tanh(rv * 1.15);
+      } else {
+        const drv = Math.max(1, 1 + Math.max(0, ff + fxMod * 0.4) * 14);
+        const sat = Math.tanh((fxIn + 0.09 * fxIn * fxIn) * drv);
+        const holdN = Math.max(1, Math.round(1 + (1 - Math.max(0, Math.min(1, ft))) * 18));
+        if (++this.fxCnt >= holdN) { this.fxCnt = 0; this.fxHold = sat; }
+        fxWet = this.fxHold;
+      }
+      v[7] = fxIn * (1 - fxm) + fxWet * fxm;
       // Output
       sm.vol += (p.outVol - sm.vol) * 0.002;
       if (this.sinceKey < 1e9) this.sinceKey++;
@@ -507,6 +554,8 @@ class SongEngine {
         }
       }
       const mix = Math.tanh(patch * 0.8 + pads + loomOut);
+      const amM = Math.abs(mix);
+      this.mixMeter = amM > this.mixMeter ? amM : this.mixMeter * 0.9992;
       if (this.taking) {
         this.takeBuf[this.takeAt++] = mix; this.takeTotal++;
         if (this.takeTotal >= this.takeMax) this.flushTake(true, true);
@@ -536,8 +585,8 @@ class SongEngine {
         y = mix * (1 - this.probeAmt) + t * this.probeAmt;
       }
       out[i] = y;
-      for (let c = 4; c < 7; c++) this.scA[c][this.scI] = v[c];
-      this.scA[7][this.scI] = mix;
+      for (let c = 4; c < OUTS.length; c++) this.scA[c][this.scI] = v[c];
+      this.scA[OUTS.length][this.scI] = mix;
       this.scI = (this.scI + 1) & 1023;
       if (++this.dec >= sr / 90) { this.dec = 0; for (let c = 0; c < 4; c++) this.scC[c][this.scJ] = v[c]; this.scJ = (this.scJ + 1) & 127; }
     }
@@ -550,6 +599,7 @@ class SongEngine {
         v: Array.from(v), hits: this.voices.filter(q => q.age < sr / 10).map(q => q.pad),
         padPos: this.voices.reduce((m, q) => { const sl = Math.max(1, q.b - q.a); m[q.pad] = Math.max(0, Math.min(1, (q.pos - q.a) / sl)); return m; }, {}),
         loomPos: this.loom ? this.loom.pos / Math.max(1, this.loom.d.length) : -1,
+        mixMeter: this.mixMeter,
         tape: roll(this.tapePeaks, this.tapeIdx), tapeSpin: this.tapeSpin, tapeHas: this.total > 1024,
         scopes: this.scA.map((_, c) => c < 4 ? roll(this.scC[c], this.scJ) : roll(this.scA[c], this.scI)) });
     }

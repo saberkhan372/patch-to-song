@@ -66,19 +66,25 @@ details.more .menu hr{border:0;border-top:1px solid var(--line);margin:2px 0}
 #guide button.quiet{background:none;border:0;color:var(--ink);text-decoration:underline;padding:0 6px}
 
 body.ear .mod canvas,body.ear #wires .flow,body.ear .mdot{opacity:.12}
-body.ear #m-filter canvas,body.ear #m-env canvas{opacity:1}
+body.ear #m-filter canvas,body.ear #m-env canvas,body.ear #m-fx canvas{opacity:1}
 body.ear #liveTape{opacity:.28}
 body.hidevals .mod input[type=range],body.hidevals .mod output,body.hidevals .waves,body.hidevals #wires{opacity:0;pointer-events:none}
 
 /* Main musical workspace */
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.92fr) minmax(0,1fr);gap:0 16px;padding:5px max(12px,1.2vw) 4px}
+body.wide-rack main{grid-template-columns:minmax(0,1fr)}
+body.wide-rack #tPads{display:block}
+body.wide-rack:not([data-view=pads]) #right{display:none}
+body.wide-rack[data-view=pads] #stage{display:none}
 main>div{overflow:auto;padding:2px 2px 3px;display:flex;flex-direction:column;gap:7px;min-height:0}
 section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
 [data-view=song] #patch,body:not([data-view=song]) #song{display:none}
 .pan{overflow-x:auto;overflow-y:hidden;flex:1 0 auto;display:flex}
 
-/* Hardware Modular Rack */
-#mods{position:relative;flex:1;min-width:660px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(0,1fr) minmax(0,1fr);align-content:stretch;gap:46px 10px}
+/* Hardware Modular Rack: 2 rows sharing one clean central cable highway */
+#mods{position:relative;flex:1;min-width:680px;display:flex;flex-direction:column;gap:46px}
+#rowTop{flex:1 1 0;min-height:0;display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+#rowBot{flex:1 1 0;min-height:0;display:grid;grid-template-columns:1.34fr 1.34fr 1.34fr .86fr .56fr;gap:8px}
 .mod{position:relative;border-radius:8px;padding:6px 8px;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip),inset 0 1px 0 #ffffffcc;display:flex;flex-direction:column;gap:3px;transition:outline-color .12s,box-shadow .12s,background .12s}
 .mod.drop-ok{outline:3px dashed var(--sound);outline-offset:-3px;background:#FFF7F4}
 .mod.osc-drop{outline:3px solid var(--sound);outline-offset:-2px;background:#FFF3EE;box-shadow:0 0 0 4px #FF6E5044}
@@ -86,7 +92,6 @@ section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
 .mod.up{padding-bottom:0}.mod.down{padding-top:0}
 .mod.time{border-top:4px solid var(--time)}.mod.modu{border-top:4px solid var(--mod)}.mod.sound{border-top:4px solid var(--sound)}
 .mod.down.sound{border-top:1.5px solid var(--line);border-bottom:4px solid var(--sound)}
-.mod.wide{grid-column:span 2}
 .mod h3{font-size:15px;font-weight:700;line-height:1.1;display:flex;justify-content:flex-start;align-items:center;gap:6px;letter-spacing:-.01em}
 .mod h3::before{content:"";width:8px;height:8px;border-radius:50%;flex:none;background:var(--sound);box-shadow:inset 0 1px 1px #00000033}
 .mod.time h3::before{background:var(--time)}.mod.modu h3::before{background:var(--mod)}
@@ -94,8 +99,23 @@ section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
 .srcbadge{font-size:11px;font-weight:700;background:var(--ink);color:var(--plate);padding:1px 6px;border-radius:4px;max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
 .srcbadge:empty{display:none}
 .mod canvas{width:100%;height:30px;flex:1 1 30px;min-height:22px;max-height:56px;background:var(--screen);border-radius:5px;border:1px solid #352F3C;box-shadow:inset 0 2px 5px #00000066;display:block}
-#m-filter canvas,#m-env canvas{min-height:42px;flex:1 1 50px;max-height:74px;cursor:crosshair;touch-action:none}
+#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:42px;flex:1 1 50px;max-height:74px;cursor:crosshair;touch-action:none}
 #m-env .jacks,#m-lfo .jacks{margin-top:auto}
+/* Vertical mixer strips for Amp & Output */
+.mod.strip{padding:0 5px 5px}
+.mod.strip h3{justify-content:center;font-size:14px}
+.mod.strip .jacks{margin:-15px -3px 0}
+.mod.strip .jack{min-width:34px;font-size:10px}
+.vbody{flex:1 1 0;min-height:0;display:flex;align-items:stretch;justify-content:center;gap:6px;padding-top:2px;overflow:hidden}
+label.vp{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:0;font-size:11px;font-weight:700;color:var(--soft)}
+label.vp output{color:var(--ink);font-size:11px;font-variant-numeric:tabular-nums;flex:none}
+label.vp>span:last-child{flex:none}
+.vsl{position:relative;flex:1 1 0;min-height:0;width:26px;display:flex;align-items:center;justify-content:center;contain:size}
+.vsl input[type=range]{writing-mode:vertical-lr;direction:rtl;width:24px;height:100%;min-height:0;contain:size;touch-action:none}
+.vsl input[type=range]::-webkit-slider-runnable-track{width:5px;height:100%}
+.vsl input[type=range]::-webkit-slider-thumb{margin:0 0 0 -7px}
+.vsl .mdot{left:50%!important;margin:-5px 0 0 -5px}
+#outMeter{width:15px!important;height:auto;align-self:stretch;min-height:0!important;max-height:none!important;flex:0 0 15px!important;border-radius:4px;contain:size;margin:14px 0 14px}
 .params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 9px}
 .params label:only-child{grid-column:1/-1}
 label.p{display:block;font-size:12px;line-height:1.05;color:var(--soft);font-weight:600}
@@ -325,7 +345,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 /* Responsive Breakpoints */
 @media(max-width:1240px){
   main{grid-template-columns:minmax(0,1fr)}
-  h1{display:none}
+  h1,#wideBtn{display:none}
   #tPads{display:block}
   [data-view=pads] #stage>section{display:none}
   [data-view=pads] #stage{flex:none;overflow:visible;padding-bottom:0;display:none}
@@ -343,8 +363,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   header{min-height:46px;padding-block:3px}
   header button,header select,details.more summary{min-height:36px;height:36px;line-height:34px}
   main{padding-block:3px}
-  #mods{row-gap:34px}.mod{padding:4px 7px;gap:2px}
-  .mod canvas{min-height:18px;height:22px}#m-filter canvas,#m-env canvas{min-height:32px;height:34px}
+  #mods{gap:28px}.mod{padding:4px 7px;gap:2px}
+  .mod canvas{min-height:18px;height:22px}#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:26px;height:28px}
   .waves button{min-height:24px}input[type=range]{height:18px}
   #tapeBar{min-height:44px;padding-block:3px}#liveTape{height:34px}#back,#openLoom,#tapeCatch{min-height:36px}
   #deck{padding-block:4px}.pad{height:50px}
@@ -367,6 +387,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  <select id="preset" aria-label="Load a patch"></select>
  <span class="grow"></span>
  <button id="takePill" hidden aria-label="Stop recording live take">● Stop 0:00</button>
+ <button id="wideBtn" aria-pressed="false" title="Expand Patch rack to full width">⤢ Wide</button>
  <button id="undo">Undo</button>
  <button id="earBtn" aria-pressed="false" title="Hide scopes and animations to focus by ear">Ear</button>
  <details class="more" id="appMenu"><summary aria-label="More tools and menu">⋯</summary><div class="menu">

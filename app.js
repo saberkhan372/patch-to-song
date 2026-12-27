@@ -16,8 +16,10 @@ const MODS = [
    params: [['oscTune', 'Tune', -24, 24, 0, semi], ['oscMod', 'Wobble', 0, 1, 0, pct]], ins: { pitch: 'Pitch', mod: 'Wobble' }, outs: { out: 'Out' } },
  { id: 'filter', name: 'Filter', role: 'sound', say: 'Removes part of the tone', scope: 'filter.out', pick: ['filtMode', ['Low', 'Band', 'High']],
    params: [['filtCut', 'Cutoff', 40, 14000, 1, hz], ['filtRes', 'Peak', 0, 1, 0, pct], ['filtMod', 'Sweep', -1, 1, 0, pct]], ins: { in: 'In', mod: 'Sweep' }, outs: { out: 'Out' } },
- { id: 'amp', name: 'Amp', role: 'sound', say: 'Opens and shuts the sound', scope: 'amp.out', params: [['ampLevel', 'Level', 0, 1, 0, pct]], ins: { in: 'In', mod: 'Level' }, outs: { out: 'Out' } },
- { id: 'out', name: 'Output', role: 'sound', say: 'What you hear', scope: 'mix', params: [['outVol', 'Volume', 0, 1, 0, pct]], ins: { in: 'In' } },
+ { id: 'fx', name: 'Space', role: 'sound', say: 'Echo, room, or warm analog grit', scope: 'fx.out', pick: ['fxMode', ['Echo', 'Room', 'Grit']],
+   params: [['fxTime', 'Time', 0, 1, 0, v => (S.patch.p.fxMode || 0) === 0 ? Math.round(20 + (v ?? .28) * 630) + 'ms' : pct(v ?? .28)], ['fxFeed', 'Repeat', 0, 1, 0, v => pct(v ?? .45)], ['fxMix', 'Mix', 0, 1, 0, v => pct(v ?? .45)]], ins: { in: 'In', mod: 'Mod' }, outs: { out: 'Out' } },
+ { id: 'amp', name: 'Amp', role: 'sound', strip: 1, say: 'Opens and shuts the sound', params: [['ampLevel', 'Level', 0, 1, 0, pct]], ins: { in: 'In', mod: 'Level' }, outs: { out: 'Out' } },
+ { id: 'out', name: 'Out', role: 'sound', strip: 1, meter: 1, say: 'What you hear', params: [['outVol', 'Vol', 0, 1, 0, pct]], ins: { in: 'In' } },
 ];
 const ICON = { Sine: 'M1 8C5-3 8-3 12 8S19 19 23 8', Triangle: 'M1 8L6.500 2L17.500 14L23 8', Saw: 'M1 14L12 2V14L23 2V14', Square: 'M1 14V2H12V14H23V2', Ramp: 'M1 2L12 14V2L23 14V2', Noise: 'M1 9L4 3L7 13L10 5L13 11L16 2L19 14L23 7', Random: 'M1 10H6V3H12V13H17V6H23', Pad: 'M2 12L5 5L8 10L11 2L15 12L18 6L22 12' };
 const modOf = port => MODS.find(m => m.id === port.split('.')[0]);
@@ -27,16 +29,18 @@ const NOTES = [...Array(11)].map((_, d) => ['A', 'C', 'D', 'E', 'G'][d % 5]);
 
 /* ---------- patches ---------- */
 const BASE = ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>out.in'];
-const mk = (p, extra = []) => ({ p: { notes: [0, 0, 3, 0, 5, 3, 1, 2], on: 0b11111011, oscWave: 2, oscTune: 0, oscMod: .05, lfoRate: 2, lfoShape: 0, envA: .004, envD: .35, envS: .3, envR: .25, filtMode: 0, filtCut: 600, filtRes: .35, filtMod: .35, ampLevel: .8, outVol: .75, ...p }, cables: [...BASE, ...extra] });
+const FX_BASE = ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>fx.in', 'fx.out>out.in'];
+const mk = (p, extra = [], base = BASE) => ({ p: { notes: [0, 0, 3, 0, 5, 3, 1, 2], on: 0b11111011, oscWave: 2, oscTune: 0, oscMod: .05, lfoRate: 2, lfoShape: 0, envA: .004, envD: .35, envS: .3, envR: .25, filtMode: 0, filtCut: 600, filtRes: .35, filtMod: .35, fxMode: 0, fxTime: .28, fxFeed: .45, fxMix: .45, ampLevel: .8, outVol: .75, ...p }, cables: [...base, ...extra] });
 const drum = { notes: Array(8).fill(0), on: 1, envA: .001, envS: 0, outVol: 1, ampLevel: 1, filtRes: 0 };
 const PRESETS = {
  'Rubber bass': mk({}),
  'Kick drum': mk({ ...drum, oscWave: 0, oscTune: -14, oscMod: .8, envD: .28, envR: .28, filtCut: 6000, filtMod: 0 }, ['env.out>osc.mod']),
  'Snare': mk({ ...drum, oscWave: 4, envD: .16, envR: .16, filtMode: 1, filtCut: 1900, filtMod: 0 }),
  'Hi-hat': mk({ ...drum, oscWave: 4, envD: .05, envR: .05, filtMode: 2, filtCut: 7500, filtMod: 0, ampLevel: .5 }),
- 'Glass bell': mk({ notes: [5, 8, 7, 10, 5, 8, 6, 9], on: 0b01011011, oscWave: 1, oscTune: 12, envD: 1.2, envS: 0, envR: 1.2, filtCut: 2500, filtMod: .2, oscMod: .02 }, ['env.out>filter.mod']),
- 'Breathing pad': mk({ notes: [0, 0, 0, 0, 3, 3, 3, 3], on: 255, oscTune: 12, envA: .5, envD: 1, envS: .8, envR: 1.5, filtCut: 700, filtMod: .3, lfoRate: .4 }, ['lfo.out>filter.mod']),
- 'Growl': mk({ oscWave: 3, oscTune: -12, lfoRate: 7, filtCut: 450, filtMod: .45, filtRes: .6, envS: .7 }, ['lfo.out>filter.mod']),
+ 'Glass bell': mk({ notes: [5, 8, 7, 10, 5, 8, 6, 9], on: 0b01011011, oscWave: 1, oscTune: 12, envD: 1.2, envS: 0, envR: 1.2, filtCut: 2500, filtMod: .2, oscMod: .02, fxMode: 0, fxTime: .34, fxFeed: .52, fxMix: .42 }, ['env.out>filter.mod'], FX_BASE),
+ 'Breathing pad': mk({ notes: [0, 0, 0, 0, 3, 3, 3, 3], on: 255, oscTune: 12, envA: .5, envD: 1, envS: .8, envR: 1.5, filtCut: 700, filtMod: .3, lfoRate: .4, fxMode: 1, fxTime: .6, fxFeed: .72, fxMix: .52 }, ['lfo.out>filter.mod'], FX_BASE),
+ 'Dub echo': mk({ notes: [0, 3, 5, 0, 7, 5, 3, 2], on: 0b01010011, oscWave: 2, oscTune: 0, envA: .003, envD: .16, envS: 0, envR: .12, filtCut: 1100, filtRes: .45, filtMod: .3, lfoRate: .55, fxMode: 0, fxTime: .42, fxFeed: .68, fxMix: .55 }, ['env.out>filter.mod', 'lfo.out>fx.mod'], FX_BASE),
+ 'Growl': mk({ oscWave: 3, oscTune: -12, lfoRate: 7, filtCut: 450, filtMod: .45, filtRes: .6, envS: .7, fxMode: 2, fxTime: .72, fxFeed: .62, fxMix: .55 }, ['lfo.out>filter.mod'], FX_BASE),
  'Bare parts': { ...mk({}), cables: ['osc.out>out.in'] },
 };
 
@@ -909,7 +913,7 @@ addEventListener('resize', () => { if (ui.rewind && !$('rewind').hidden && past3
 
 /* ---------- drawing the patch ---------- */
 const jacks = {}, scopes = [], outs = [], mdots = {};
-const MOD_MAP = { filtCut: 'filter.mod', oscTune: 'osc.mod', ampLevel: 'amp.mod', lfoRate: 'lfo.rate' };
+const MOD_MAP = { filtCut: 'filter.mod', oscTune: 'osc.mod', ampLevel: 'amp.mod', lfoRate: 'lfo.rate', fxTime: 'fx.mod' };
 const toPos = ([, , lo, hi, log], v) => log ? Math.log(v / lo) / Math.log(hi / lo) * 1000 : (v - lo) / (hi - lo) * 1000;
 const toVal = ([, , lo, hi, log], x) => log ? lo * Math.pow(hi / lo, x / 1000) : lo + (hi - lo) * x / 1000;
 function bindPadTo(kind, idx) {
@@ -927,10 +931,12 @@ function bindPadTo(kind, idx) {
   }
 }
 function buildMods() {
+  const rowTop = el('div', { id: 'rowTop' }), rowBot = el('div', { id: 'rowBot' });
+  $('mods').append(rowTop, rowBot);
   for (const m of MODS) {
     const badge = (m.id === 'osc' || m.id === 'lfo') ? el('span', { className: 'srcbadge', id: 'src-' + m.id }) : null;
     const h3 = badge ? el('h3', {}, m.name, badge) : el('h3', { textContent: m.name });
-    const box = el('div', { className: `mod ${m.role} ${m.up ? 'up' : 'down'}${m.wide ? ' wide' : ''}`, id: 'm-' + m.id }, el('div', {}, h3, el('p', { textContent: m.say })));
+    const box = el('div', { className: `mod ${m.role} ${m.up ? 'up' : 'down'}${m.strip ? ' strip' : ''}`, id: 'm-' + m.id }, el('div', {}, h3, el('p', { textContent: m.say })));
     if (m.id === 'seq') { const st = el('div', { className: 'steps', id: 'steps' });
       for (let i = 0; i < 8; i++) { const r = el('input', { type: 'range', min: 0, max: 10, id: 'n' + i }); r.setAttribute('aria-label', `Note ${i + 1}`);
         const b = el('button', { id: 'g' + i });
@@ -939,9 +945,10 @@ function buildMods() {
       box.append(st); }
     if (m.scope) {
       const c = el('canvas', { height: 42 });
-      const idx = m.scope === 'mix' ? 7 : OUTS.indexOf(m.scope);
+      const idx = m.scope === 'mix' ? OUTS.length : OUTS.indexOf(m.scope);
       if (m.id === 'filter') { c.setAttribute('aria-label', 'Filter XY screen. Drag sideways for Cutoff, up and down for Peak.'); attachFilterXY(c); }
       else if (m.id === 'env') { c.setAttribute('aria-label', 'Envelope ADSR screen. Drag Attack, Decay/Sustain, or Release points.'); attachEnvADSR(c); }
+      else if (m.id === 'fx') { c.setAttribute('aria-label', 'Space FX XY screen. Drag sideways for Time/Size/Tone, up and down for Repeat/Decay/Drive.'); attachFxXY(c); }
       else c.setAttribute('aria-hidden', 'true');
       scopes.push([c, idx]); box.append(c);
     }
@@ -955,24 +962,47 @@ function buildMods() {
         }
         S.patch.p[k] = i; sync('patch'); if (!ui.ch) commit(); controls();
       }; w.append(b); }); box.append(w); }
-    if (m.params) { const w = el('div', { className: 'params' });
+    if (m.strip && m.params) {
+      const vb = el('div', { className: 'vbody' });
+      for (const d of m.params) {
+        const o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, id: 'p-' + d[0] });
+        r.setAttribute('aria-label', m.name + ' ' + d[1]);
+        r.oninput = () => { S.patch.p[d[0]] = toVal(d, r.value); o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); checkChallenge(); };
+        r.onchange = () => { if (!ui.ch) commit(); };
+        const wrap = el('span', { className: 'vsl' }, r);
+        if (MOD_MAP[d[0]]) { const dot = el('i', { className: 'mdot', hidden: true }); wrap.append(dot); mdots[d[0]] = [dot, d, MOD_MAP[d[0]]]; }
+        vb.append(el('label', { className: 'vp' }, o, wrap, el('span', { textContent: d[1] })));
+        outs.push([d, r, o]);
+      }
+      if (m.meter) {
+        const mc = el('canvas', { id: 'outMeter' }); mc.setAttribute('aria-hidden', 'true');
+        vb.append(mc);
+      }
+      box.append(vb);
+    } else if (m.params) { const w = el('div', { className: 'params' });
       for (const d of m.params) { const o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, id: 'p-' + d[0] });
         r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         const wrap = el('span', { className: 'sl' }, r);
         if (MOD_MAP[d[0]]) { const dot = el('i', { className: 'mdot', hidden: true }); wrap.append(dot); mdots[d[0]] = [dot, d, MOD_MAP[d[0]]]; }
-        w.append(el('label', { className: 'p' }, el('span', {}, d[1], o), wrap)); outs.push([d, r, o]); }
+        const lbl = el('span', { id: 'lbl-' + d[0], textContent: d[1] });
+        w.append(el('label', { className: 'p' }, el('span', {}, lbl, o), wrap)); outs.push([d, r, o]); }
       box.append(w); }
-        const js = el('div', { className: 'jacks' });
+    const js = el('div', { className: 'jacks' });
     for (const dir of ['ins', 'outs']) for (const k in m[dir] || {}) { const id = m.id + '.' + k, b = el('button', { className: 'jack' }, el('i'), m[dir][k]); b.dataset.d = dir.slice(0, -1); b.dataset.j = id; b.setAttribute('aria-label', `${portName(id)}, ${dir === 'ins' ? 'input' : 'output'}`); jacks[id] = b; js.append(b); }
     if (m.up) box.append(js); else box.prepend(js);
-        $('mods').append(box);
+    (m.up ? rowTop : rowBot).append(box);
   }
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'wires'; $('mods').append(svg);
 }
+const FX_LABELS = [['Time', 'Repeat'], ['Size', 'Decay'], ['Tone', 'Drive']];
 function controls() {
   const p = S.patch.p;
+  if (p.fxMode == null) p.fxMode = 0; if (p.fxTime == null) p.fxTime = .28; if (p.fxFeed == null) p.fxFeed = .45; if (p.fxMix == null) p.fxMix = .45;
   for (const [d, r, o] of outs) { r.value = toPos(d, p[d[0]]); o.textContent = d[5](p[d[0]]); }
+  const fl = FX_LABELS[p.fxMode || 0] || FX_LABELS[0];
+  if ($('lbl-fxTime')) $('lbl-fxTime').textContent = fl[0];
+  if ($('lbl-fxFeed')) $('lbl-fxFeed').textContent = fl[1];
   document.querySelectorAll('.waves button').forEach(b => b.setAttribute('aria-pressed', p[b.dataset.k] === +b.dataset.i));
   $('src-osc').textContent = p.oscWave === 5 && p.oscSrc ? p.oscSrc.name || 'Pad' : '';
   $('src-lfo').textContent = p.lfoShape === 4 && p.lfoSrc ? p.lfoSrc.name || 'Pad' : '';
@@ -1071,7 +1101,7 @@ async function hit(i) {
   }
   ui.pad = i; pads(); edit(); if (!S.pads[i]) return; await audio(); send({ t: 'pad', i });
 }
-const GPOS = { seq: [4, 2], env: [14, 2], lfo: [24, 2], osc: [4, 10], filter: [12, 10], amp: [20, 10], out: [26, 10] };
+const GPOS = { seq: [4, 2], env: [14, 2], lfo: [24, 2], osc: [4, 10], filter: [10, 10], fx: [16, 10], amp: [22, 10], out: [26, 10] };
 function padGlyph(p) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 28 12'); s.setAttribute('class', 'pglyph'); s.setAttribute('aria-hidden', 'true');
   if (!p) return s;
@@ -1411,7 +1441,7 @@ const CHALLENGES = [
      { id: 'Nothing', say: 'Nothing changed! Good catch — trust your ears, not the bar flip.', apply: () => {} },
    ] },
 ];
-const CLAMP = { oscWave: [0, 5, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], ampLevel: [0, 1], outVol: [0, 1] };
+const CLAMP = { oscWave: [0, 5, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], fxMode: [0, 2, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1], outVol: [0, 1] };
 function sanitizePatch(raw) {
   if (!raw || typeof raw !== 'object' || !raw.p || !Array.isArray(raw.cables)) return null;
   const base = mk({});
@@ -1734,6 +1764,91 @@ function drawEnvScreen(c, snap) {
     g.lineWidth = 1.8; g.strokeStyle = '#F7F2EB'; g.stroke();
   }
 }
+function attachFxXY(c) {
+  let down = false;
+  const apply = e => {
+    const r = c.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(1, (e.clientX - r.x - 8) / Math.max(1, r.width - 16)));
+    const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - 8) / Math.max(1, r.height - 16)));
+    S.patch.p.fxTime = nx; S.patch.p.fxFeed = ny;
+    syncParamUI('fxTime'); syncParamUI('fxFeed');
+    sync('patch'); checkChallenge(); ui.dirty = 1;
+  };
+  c.onpointerdown = e => { if (document.body.classList.contains('hidevals')) return; e.preventDefault(); c.setPointerCapture(e.pointerId); down = true; audio(); apply(e); };
+  c.onpointermove = e => { if (down) apply(e); };
+  c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (!ui.ch) commit(); };
+}
+function drawFxScreen(c, snap) {
+  const [g, w, h] = fit(c), p = S.patch.p, hide = document.body.classList.contains('hidevals');
+  if (hide) return;
+  const fm = p.fxMode || 0, ft = p.fxTime ?? .28, ff = p.fxFeed ?? .45;
+  const hx = 8 + ft * (w - 16), hy = h - 8 - ff * (h - 16);
+  const patched = S.patch.cables.some(cb => cb.endsWith('>fx.in'));
+  if (!ui.ear) {
+    g.strokeStyle = '#362F3E'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(hx, 0); g.lineTo(hx, h); g.moveTo(0, hy); g.lineTo(w, hy); g.stroke();
+    if (fm === 0) {
+      // Echo tap train
+      const gap = Math.max(7, 8 + ft * (w * .24));
+      for (let k = 0; k < 14; k++) {
+        const x = 10 + k * gap; if (x > w - 6) break;
+        const amp = Math.pow(Math.max(.18, ff * .92), k);
+        const bh = Math.max(2, amp * (h - 12));
+        g.fillStyle = k === 0 ? COL.time : COL.sound;
+        g.globalAlpha = patched ? Math.max(.2, amp) : Math.max(.15, amp * .45);
+        g.fillRect(x, h - 5 - bh, 3.5, bh);
+      }
+      g.globalAlpha = 1;
+    } else if (fm === 1) {
+      // Room reflection cloud
+      const cols = 32, spread = .25 + ft * .75;
+      for (let k = 0; k < cols; k++) {
+        const u = k / (cols - 1), env = Math.exp(-u * (3.8 - ff * 2.9));
+        const jitter = .6 + .4 * Math.abs(Math.sin(k * 12.7 + ft * 9));
+        const bh = Math.max(2, env * jitter * spread * (h - 10));
+        g.fillStyle = COL.modu; g.globalAlpha = patched ? .25 + env * .7 : .25;
+        g.fillRect(6 + u * (w - 14), h / 2 - bh / 2, 2.5, bh);
+      }
+      g.globalAlpha = 1;
+    } else {
+      // Grit transfer wave
+      const drv = 1 + ff * 12, steps = Math.max(4, Math.round(4 + ft * 28));
+      g.beginPath();
+      for (let x = 0; x <= 64; x++) {
+        const u = x / 64, raw = Math.sin(u * 6.283);
+        const q = Math.round(raw * steps) / steps;
+        const s = Math.tanh((q + .09 * q * q) * drv);
+        const y = h / 2 - s * (h / 2 - 6);
+        if (x === 0) g.moveTo(4 + u * (w - 8), y); else g.lineTo(4 + u * (w - 8), y);
+      }
+      g.strokeStyle = COL.sound; g.lineWidth = 2.2; g.globalAlpha = patched ? 1 : .5; g.stroke(); g.globalAlpha = 1;
+    }
+    if (snap && (snap.playing || !snap.quiet)) {
+      let sum = 0, has = false;
+      for (const cb of S.patch.cables) if (cb.endsWith('>fx.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
+      if (has) {
+        const mx = 8 + Math.max(0, Math.min(1, ft + sum * .25)) * (w - 16);
+        g.beginPath(); g.arc(mx, hy, 4.2, 0, 6.283); g.fillStyle = COL.modu; g.fill();
+      }
+    }
+  }
+  g.beginPath(); g.arc(hx, hy, 5.2, 0, 6.283);
+  g.fillStyle = fm === 1 ? COL.modu : COL.sound; g.fill();
+  g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
+}
+function drawOutMeter(snap) {
+  const c = $('outMeter'); if (!c || !c.clientWidth) return;
+  const [g, w, h] = fit(c);
+  const segs = 12, gap = 2, sh = (h - 6 - (segs - 1) * gap) / segs;
+  const lv = (snap && !ui.ear) ? Math.min(1, Math.pow(snap.mixMeter || 0, .65)) : 0;
+  const lit = Math.round(lv * segs);
+  for (let i = 0; i < segs; i++) {
+    const y = h - 3 - (i + 1) * sh - i * gap;
+    const on = i < lit;
+    g.fillStyle = on ? (i >= 10 ? COL.sound : i >= 7 ? COL.time : '#63D471') : '#342D3B';
+    g.fillRect(2, y, w - 4, Math.max(2, sh));
+  }
+}
 
 /* ---------- animation ---------- */
 function drawPeelPreviewOnScope(c, i) {
@@ -1791,8 +1906,10 @@ function frame() {
         if (drawPeelPreviewOnScope(c, i)) continue;
         if (i === 5) drawFilterScreen(c, null);
         else if (i === 3) drawEnvScreen(c, null);
+        else if (i === 7) drawFxScreen(c, null);
         else { const [g, w, h] = fit(c); line(c, i, [g, rest(i, w, h)], true); }
       }
+      drawOutMeter(null);
     }
     return;
   }
@@ -1802,12 +1919,14 @@ function frame() {
       if (drawPeelPreviewOnScope(c, i)) continue;
       if (i === 5) { drawFilterScreen(c, n); continue; }
       if (i === 3) { drawEnvScreen(c, n); continue; }
+      if (i === 7) { drawFxScreen(c, n); continue; }
       const [g, w, h] = fit(c), d = n.scopes[i], ctl = i < 4;
-      if (!n.playing && i !== 2 && i !== 7 && n.quiet) { line(c, i, [g, rest(i, w, h)], true); continue; }
+      if (!n.playing && i !== 2 && i !== OUTS.length && n.quiet) { line(c, i, [g, rest(i, w, h)], true); continue; }
       let a = 0, len = ctl ? 128 : 480; if (!ctl) { while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++; if (a >= 500) a = 0; }
       g.beginPath(); for (let k = 0; k < len; k++) { const y = h / 2 - Math.max(-1, Math.min(1, d[a + k])) * (h / 2 - 4); g.lineTo(k / (len - 1) * w, y); }
       g.strokeStyle = ctl ? COL.modu : COL.sound; g.lineWidth = 2.5; g.stroke();
     }
+    drawOutMeter(n);
     const st = n.playing ? n.step % 16 : -1;
     const gridSt = n.playing && n.cur === ui.editPat ? st : -1;
     if (st !== lastStep || gridSt !== frame.gst) { lastStep = st; frame.gst = gridSt; document.querySelectorAll('#grid button[data-s]').forEach(b => b.classList.toggle('now', +b.dataset.s === gridSt)); document.querySelectorAll('#handSteps button[data-hs]').forEach(b => b.classList.toggle('now', +b.dataset.hs === gridSt)); [...$('steps').children].forEach((d, i) => d.classList.toggle('now', st >= 0 && n.mode === 'loop' && i === st >> 1)); }
@@ -1833,8 +1952,11 @@ function frame() {
       if (key === 'filtCut') v = Math.max(40, Math.min(14000, p.filtCut * Math.pow(2, Math.max(-9, Math.min(9, sum * p.filtMod * 5)))));
       else if (key === 'oscTune') v = Math.max(-24, Math.min(24, p.oscTune + sum * p.oscMod * 48));
       else if (key === 'lfoRate') v = Math.max(.05, Math.min(30, p.lfoRate * Math.pow(2, Math.max(-4, Math.min(4, sum * 2)))));
+      else if (key === 'fxTime') v = Math.max(0, Math.min(1, (p.fxTime ?? .28) + sum * .25));
       else if (key === 'ampLevel') v = Math.max(0, Math.min(1, p.ampLevel * Math.max(0, Math.min(1.5, sum))));
-      dot.hidden = false; dot.style.left = Math.max(3, Math.min(97, toPos(d, v) / 10)) + '%';
+      dot.hidden = false;
+      if (key === 'ampLevel') dot.style.top = Math.max(4, Math.min(96, 100 - toPos(d, v) / 10)) + '%';
+      else dot.style.left = Math.max(3, Math.min(97, toPos(d, v) / 10)) + '%';
     }
     const ps = $('probeScope');
     if (ps && ps.clientWidth) {
@@ -1865,6 +1987,14 @@ $('nudge').onclick = () => { closeMenu(); const a = [...outs].filter(([d]) => ![
   sync('patch'); commit(); controls(); note(`Changed ${a.map(x => x[0][1]).join(', ')} and note ${i + 1}.`); };
 $('tryCh').onclick = () => { closeMenu(); loadChallenge(ui.ch && ui.ch.i != null ? (ui.ch.i + 1) % CHALLENGES.length : 0); };
 $('earBtn').onclick = () => { ui.ear = !ui.ear; applyEar(); note(ui.ear ? 'Ear view on — scopes and signal motion hidden so you can listen first.' : 'Ear view off.'); };
+$('wideBtn').onclick = () => {
+  ui.wideRack = !ui.wideRack;
+  document.body.classList.toggle('wide-rack', ui.wideRack);
+  $('wideBtn').setAttribute('aria-pressed', ui.wideRack);
+  $('wideBtn').textContent = ui.wideRack ? '⤡ Split' : '⤢ Wide';
+  if (!ui.wideRack && ui.view === 'pads') view('patch');
+  requestAnimationFrame(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); });
+};
 $('play').onclick = () => ui.playing ? stop() : play(ui.view === 'song' ? 'song' : 'loop');
 $('tPatch').onclick = () => view('patch'); $('tPads').onclick = () => view('pads'); $('tSong').onclick = () => view('song');
 $('mKeys').onclick = () => setHandMode('keys'); $('mSteps').onclick = () => setHandMode('steps');

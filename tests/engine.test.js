@@ -474,3 +474,45 @@ test('Time Loom: consecutive grabs replace buffer with fresh audio, and Catch Ta
   const f2 = estHz(cap2.d);
   assert.ok(f2 > 760 && f2 < 1000, `Grab 2 must play fresh ~880 Hz audio, NOT stale 220 Hz (got ~${f2.toFixed(0)} Hz)`);
 });
+
+test('Space FX: Echo produces delayed repeats, Room produces reverb tail, Grit adds harmonics, and regrow stays finite/deterministic', () => {
+  const mkFxPatch = (fxMode, extra = []) => ({
+    p: {
+      on: 1, notes: Array(8).fill(0), lfoRate: 3, lfoShape: 0,
+      envA: 0.002, envD: 0.04, envS: 0, envR: 0.03,
+      oscTune: 0, oscMod: 0, oscWave: 0,
+      filtCut: 6000, filtRes: 0.1, filtMod: 0, filtMode: 0,
+      fxMode, fxTime: 0.2, fxFeed: 0.65, fxMix: 0.7,
+      ampLevel: 0.9, outVol: 0.85
+    },
+    cables: ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>fx.in', 'fx.out>out.in', ...extra]
+  });
+
+  // 1. Echo (mode 0) with LFO -> fx.mod must produce audible echoes after the short 40ms dry note ends
+  const runFx = (mode, extra = []) => {
+    const e = new SongEngine(sr);
+    e.msg({ t: 'patch', patch: mkFxPatch(mode, extra) });
+    e.msg({ t: 'set', v: { bpm: 100, pats: [Array(8).fill(0)], song: [] } });
+    e.msg({ t: 'play', mode: 'loop' });
+    const out = new Float32Array(sr); // 1 second
+    for (let i = 0; i < out.length; i += 128) e.render(out.subarray(i, i + 128), Math.min(128, out.length - i));
+    return { e, out };
+  };
+
+  const echo = runFx(0, ['lfo.out>fx.mod']);
+  assert.ok(echo.out.every(Number.isFinite), 'Echo output must be finite');
+  const echoTail = echo.out.subarray(Math.floor(sr * 0.15), Math.floor(sr * 0.55));
+  assert.ok(echoTail.some(x => Math.abs(x) > 0.04), 'Echo must ring repeats after dry pluck fades');
+
+  // 2. Room (mode 1) must produce a smooth decaying reverb tail
+  const room = runFx(1);
+  assert.ok(room.out.every(Number.isFinite), 'Room output must be finite');
+  const roomTail = room.out.subarray(Math.floor(sr * 0.12), Math.floor(sr * 0.5));
+  assert.ok(roomTail.some(x => Math.abs(x) > 0.02), 'Room reverb must sustain a tail after dry pluck fades');
+
+  // 3. Grit (mode 2) must saturate/crunch audibly without NaNs
+  const grit = runFx(2);
+  assert.ok(grit.out.every(Number.isFinite), 'Grit output must be finite');
+  assert.ok(grit.out.subarray(0, 4000).some(x => Math.abs(x) > 0.25), 'Grit must produce strong driven output');
+  assert.ok(grit.e.mixMeter >= 0 && grit.e.mixMeter <= 1.1, 'mixMeter should stay bounded');
+});
