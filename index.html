@@ -81,11 +81,13 @@ section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
 [data-view=song] #patch,body:not([data-view=song]) #song{display:none}
 .pan{overflow-x:auto;overflow-y:hidden;flex:1 0 auto;display:flex}
 
-/* Hardware Modular Rack: 2 rows sharing one clean central cable highway */
-#mods{position:relative;flex:1;min-width:680px;display:flex;flex-direction:column;gap:46px}
-#rowTop{flex:1 1 0;min-height:0;display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
-#rowBot{flex:1 1 0;min-height:0;display:grid;grid-template-columns:1.34fr 1.34fr 1.34fr .86fr .56fr;gap:8px}
-.mod{position:relative;border-radius:8px;padding:6px 8px;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip),inset 0 1px 0 #ffffffcc;display:flex;flex-direction:column;gap:3px;transition:outline-color .12s,box-shadow .12s,background .12s}
+/* Hardware Modular Rack: compact modules + wide open central Patch Bay */
+#mods{position:relative;flex:1;min-width:680px;display:flex;flex-direction:column;gap:0;justify-content:space-between}
+#rowTop{flex:0 1 206px;min-height:180px;display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+#patchBay{flex:1 1 88px;min-height:46px;margin:2px 2px;border-radius:10px;background:radial-gradient(#C2B9A3 1px,transparent 1px) 8px 8px/16px 16px,#E2DCCB77;border:1px dashed #C4BDA899;display:flex;align-items:center;justify-content:center;pointer-events:none;position:relative;z-index:1}
+#patchBay span{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#918874;opacity:.65}
+#rowBot{flex:0 1 218px;min-height:192px;display:grid;grid-template-columns:1.34fr 1.34fr 1.34fr .86fr .56fr;gap:8px}
+.mod{position:relative;border-radius:8px;padding:6px 8px;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip),inset 0 1px 0 #ffffffcc;display:flex;flex-direction:column;gap:4px;transition:outline-color .12s,box-shadow .12s,background .12s;z-index:2}
 .mod.drop-ok{outline:3px dashed var(--sound);outline-offset:-3px;background:#FFF7F4}
 .mod.osc-drop{outline:3px solid var(--sound);outline-offset:-2px;background:#FFF3EE;box-shadow:0 0 0 4px #FF6E5044}
 .mod.lfo-drop{outline:3px solid var(--mod);outline-offset:-2px;background:#EFF8FF;box-shadow:0 0 0 4px #5EB9F044}
@@ -98,9 +100,9 @@ section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
 .mod p{display:none}
 .srcbadge{font-size:11px;font-weight:700;background:var(--ink);color:var(--plate);padding:1px 6px;border-radius:4px;max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
 .srcbadge:empty{display:none}
-.mod canvas{width:100%;height:30px;flex:1 1 30px;min-height:22px;max-height:56px;background:var(--screen);border-radius:5px;border:1px solid #352F3C;box-shadow:inset 0 2px 5px #00000066;display:block}
-#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:42px;flex:1 1 50px;max-height:74px;cursor:crosshair;touch-action:none}
-#m-env .jacks,#m-lfo .jacks{margin-top:auto}
+.mod canvas{width:100%;height:44px;flex:1 1 44px;min-height:28px;max-height:none;background:var(--screen);border-radius:5px;border:1px solid #352F3C;box-shadow:inset 0 2px 5px #00000066;display:block}
+#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:46px;flex:1 1 56px;max-height:none;cursor:crosshair;touch-action:none}
+#m-env .jacks,#m-lfo .jacks{margin-top:4px}
 /* Vertical mixer strips for Amp & Output */
 .mod.strip{padding:0 5px 5px}
 .mod.strip h3{justify-content:center;font-size:14px}
@@ -154,11 +156,14 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .jack.can i{outline:3px dashed var(--ink);outline-offset:2px}
 .point{animation:pt 1s 4}@keyframes pt{50%{box-shadow:0 0 0 5px var(--time);outline:3px solid var(--ink)}}
 
-/* Patch cables SVG */
-#wires{position:absolute;inset:0;width:100%;height:100%;z-index:2;overflow:visible;pointer-events:none}
-#wires path{fill:none;stroke-linecap:round}#wires .hit{stroke:transparent;stroke-width:24;pointer-events:stroke;cursor:pointer;touch-action:none}
-#wires .back{stroke:#1E1A22;stroke-width:10}#wires .sel{stroke:var(--time);stroke-width:13}
-#wires .flow{stroke:#fff;stroke-width:2.8;stroke-dasharray:3 15}
+/* Patch cables SVG (draped hardware cords over open Patch Bay) */
+#wires{position:absolute;inset:0;width:100%;height:100%;z-index:4;overflow:visible;pointer-events:none}
+#wires path{fill:none;stroke-linecap:round;transition:opacity .12s ease}
+#wires .hit{stroke:transparent;stroke-width:24;pointer-events:stroke;cursor:pointer;touch-action:none}
+#wires .shd{stroke:#1E1A2228;stroke-width:11;transform:translateY(3px)}
+#wires .back{stroke:#1E1A22;stroke-width:9.5}#wires .sel{stroke:var(--time);stroke-width:13}
+#wires .flow{stroke:#fff;stroke-width:2.6;stroke-dasharray:3 15}
+#wires.has-sel path.dim{opacity:.28}
 
 /* Sequencer vertical faders */
 .steps{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;position:relative;z-index:3;min-height:0}
@@ -363,8 +368,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   header{min-height:46px;padding-block:3px}
   header button,header select,details.more summary{min-height:36px;height:36px;line-height:34px}
   main{padding-block:3px}
-  #mods{gap:28px}.mod{padding:4px 7px;gap:2px}
-  .mod canvas{min-height:18px;height:22px}#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:26px;height:28px}
+  #rowTop{flex:0 1 174px;min-height:160px}#rowBot{flex:0 1 184px;min-height:170px}
+  #patchBay{flex:1 1 40px;min-height:34px}#patchBay span{display:none}
+  .mod{padding:4px 7px;gap:2px}
+  .mod canvas{min-height:20px;height:24px}#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:26px;height:30px}
   .waves button{min-height:24px}input[type=range]{height:18px}
   #tapeBar{min-height:44px;padding-block:3px}#liveTape{height:34px}#back,#openLoom,#tapeCatch{min-height:36px}
   #deck{padding-block:4px}.pad{height:50px}

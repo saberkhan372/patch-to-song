@@ -931,8 +931,8 @@ function bindPadTo(kind, idx) {
   }
 }
 function buildMods() {
-  const rowTop = el('div', { id: 'rowTop' }), rowBot = el('div', { id: 'rowBot' });
-  $('mods').append(rowTop, rowBot);
+  const rowTop = el('div', { id: 'rowTop' }), bay = el('div', { id: 'patchBay' }, el('span', { textContent: 'Patch Bay' })), rowBot = el('div', { id: 'rowBot' });
+  $('mods').append(rowTop, bay, rowBot);
   for (const m of MODS) {
     const badge = (m.id === 'osc' || m.id === 'lfo') ? el('span', { className: 'srcbadge', id: 'src-' + m.id }) : null;
     const h3 = badge ? el('h3', {}, m.name, badge) : el('h3', { textContent: m.name });
@@ -1009,30 +1009,44 @@ function controls() {
   for (let i = 0; i < 8; i++) { $('n' + i).value = p.notes[i]; const b = $('g' + i); b.textContent = NOTES[p.notes[i]]; const on = !!(p.on >> i & 1); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Step ${i + 1}, ${on ? 'on' : 'off'}`); }
 }
 let flows = [];
-// Every socket faces the channel between the two rows, so a cable only ever drops
-// into the channel, runs along a lane of its own, and turns into its socket.
-function route(a, b, y) {
-  const w = b.x - a.x, k = Math.sign(w) || 1, sa = Math.sign(y - a.y), sb = Math.sign(y - b.y), q = Math.min(10, Math.abs(w) / 2, Math.abs(y - a.y), Math.abs(y - b.y));
-  return `M${a.x} ${a.y}V${y - sa * q}Q${a.x} ${y} ${a.x + k * q} ${y}H${b.x - k * q}Q${b.x} ${y} ${b.x} ${y - sb * q}V${b.y}`;
+// Every socket faces the wide open Patch Bay, so each cord drapes cleanly across its own lane.
+function route(a, b, y, sameRow) {
+  const w = b.x - a.x, aw = Math.abs(w), k = Math.sign(w) || 1;
+  if (sameRow && aw < 170) {
+    const cy = y + (y > a.y ? 6 : -6);
+    return `M${a.x} ${a.y}C${a.x} ${cy} ${b.x} ${cy} ${b.x} ${b.y}`;
+  }
+  const sa = Math.sign(y - a.y) || 1, sb = Math.sign(y - b.y) || 1;
+  const q = Math.min(28, aw * .45, Math.abs(y - a.y), Math.abs(y - b.y));
+  const midX = (a.x + b.x) / 2, sag = Math.min(7, aw / 85);
+  return `M${a.x} ${a.y}V${y - sa * q}Q${a.x} ${y} ${a.x + k * q} ${y}Q${midX} ${y + sag} ${b.x - k * q} ${y}Q${b.x} ${y} ${b.x} ${y - sb * q}V${b.y}`;
 }
 function lanes() {
   const up = p => modOf(p).up, all = S.patch.cables.map(c => { const [a, b] = c.split('>').map(centre), [o, i] = c.split('>'); return { c, a, b, l: Math.min(a.x, b.x), r: Math.max(a.x, b.x), k: up(o) && up(i) ? 0 : !up(o) && !up(i) ? 2 : 1 }; });
-  const top = centre('env.out').y + 26, bot = centre('osc.out').y - 26, used = [];
-  for (const x of [...all].sort((p, q) => p.k - q.k || p.l - q.l)) { let n = used.findIndex(u => u.k === x.k && u.every(z => x.l > z.r + 14 || x.r < z.l - 14)); if (n < 0) { n = used.push(Object.assign([], { k: x.k })) - 1; } used[n].push(x); x.n = n; }
-  const gap = used.length > 1 ? Math.min(13, (bot - top) / (used.length - 1)) : 0, y0 = (top + bot - gap * (used.length - 1)) / 2;
-  for (const x of all) x.d = route(x.a, x.b, y0 + x.n * gap);
+  const top = centre('env.out').y + 22, bot = centre('osc.out').y - 22, used = [];
+  for (const x of [...all].sort((p, q) => p.k - q.k || p.l - q.l)) { let n = used.findIndex(u => u.k === x.k && u.every(z => x.l > z.r + 28 || x.r < z.l - 28)); if (n < 0) { n = used.push(Object.assign([], { k: x.k })) - 1; } used[n].push(x); x.n = n; }
+  const gap = used.length > 1 ? Math.min(28, Math.max(10, (bot - top) / (used.length - 1))) : 0, y0 = (top + bot - gap * (used.length - 1)) / 2;
+  for (const x of all) x.d = route(x.a, x.b, y0 + x.n * gap, x.k !== 1);
   return all;
 }
 function centre(id) { const r = jacks[id].firstChild.getBoundingClientRect(), o = $('mods').getBoundingClientRect(); return { x: r.x + r.width / 2 - o.x, y: r.y + r.height / 2 - o.y }; }
 function wires(ghost) {
   const svg = $('wires'); svg.textContent = ''; flows = [];
-  const add = (d, c, s) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); svg.append(p); return p; };
-  for (const { c, d } of lanes()) { const a = c.split('>')[0];
-    add(d, 'back' + (ui.cable === c ? ' sel' : '')); const main = add(d, '', COL[modOf(a).role]); flows.push([add(d, 'flow'), OUTS.indexOf(a), 0, 0, main]);
-    const h = add(d, 'hit'); h.onpointerdown = async e => { e.preventDefault(); if (ui.armed) arm(null); stopProbe(); ui.cable = c; const tok = ++probeTok; ui.probing = a; h.setPointerCapture(e.pointerId);
+  svg.classList.toggle('has-sel', !!ui.cable);
+  const add = (d, c, s, key) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); if (key) p.dataset.c = key; svg.append(p); return p; };
+  for (const { c, d } of lanes()) {
+    const a = c.split('>')[0], isSel = ui.cable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
+    add(d, 'shd' + dimCls, null, c);
+    add(d, 'back' + (isSel ? ' sel' : '') + dimCls, null, c);
+    const main = add(d, dimCls.trim(), COL[modOf(a).role], c);
+    flows.push([add(d, 'flow' + dimCls, null, c), OUTS.indexOf(a), 0, 0, main]);
+    const h = add(d, 'hit', null, c); h.onpointerdown = async e => { e.preventDefault(); if (ui.armed) arm(null); stopProbe(); ui.cable = c; const tok = ++probeTok; ui.probing = a; h.setPointerCapture(e.pointerId);
       const up = () => { if (tok === probeTok) stopProbe(); }; h.onpointerup = h.onpointercancel = h.onlostpointercapture = up;
-      document.querySelectorAll('#wires .back').forEach((q, i) => q.classList.toggle('sel', S.patch.cables[i] === c)); cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a }); }; }
-  if (ghost) add(`M${ghost[0].x} ${ghost[0].y}L${ghost[1].x} ${ghost[1].y}`, '', '#fff');
+      svg.classList.add('has-sel');
+      svg.querySelectorAll('path[data-c]').forEach(q => { const on = q.dataset.c === c; q.classList.toggle('dim', !on && !q.classList.contains('hit')); if (q.classList.contains('back')) q.classList.toggle('sel', on); });
+      cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a }); };
+  }
+  if (ghost) add(`M${ghost[0].x} ${ghost[0].y}Q${(ghost[0].x + ghost[1].x) / 2} ${Math.max(ghost[0].y, ghost[1].y) + 18} ${ghost[1].x} ${ghost[1].y}`, '', '#fff');
 }
 function connect(a, b) {
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
