@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id), el = (t, o = {}, ...k) => { const e
 const clone = o => JSON.parse(JSON.stringify(o)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- modules ---------- */
-const hz = v => v >= 1000 ? (v / 1000).toFixed(1) + 'kHz' : v < 20 ? v.toFixed(1) + 'Hz' : Math.round(v) + 'Hz';
+const hz = v => v >= 9950 ? Math.round(v / 1000) + 'kHz' : v >= 1000 ? (v / 1000).toFixed(1) + 'kHz' : v < 20 ? v.toFixed(1) + 'Hz' : Math.round(v) + 'Hz';
 const sec = v => v < .1 ? Math.round(v * 1000) + 'ms' : v.toFixed(v < 1 ? 2 : 1) + 's', pct = v => Math.round(v * 100) + '%';
 const semi = v => (v > 0 ? '+' : '') + Math.round(v);
 const MODS = [
@@ -922,6 +922,18 @@ addEventListener('resize', () => { if (ui.rewind && !$('rewind').hidden && past3
 
 /* ---------- drawing the patch ---------- */
 const jacks = {}, scopes = [], outs = [], mdots = {};
+// These live on a playable screen, so they show as numbers instead of sliders. Drag a number to change only that value.
+const ON_SCREEN = new Set(['envA', 'envD', 'envS', 'envR', 'filtCut', 'filtRes', 'fxTime', 'fxFeed']);
+function showParam(d, r, o) {
+  const t = d[5](S.patch.p[d[0]]);
+  r.value = toPos(d, S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t);
+}
+function scrubNumber(box, r) { // 200 px sideways covers the whole range
+  let from = null;
+  box.onpointerdown = e => { if (e.button > 0 || document.body.classList.contains('hidevals')) return; e.preventDefault(); r.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId); from = { x: e.clientX, v: +r.value, moved: false }; audio(); };
+  box.onpointermove = e => { if (!from) return; const dx = e.clientX - from.x; if (!from.moved && Math.abs(dx) < 3) return; from.moved = true; r.value = from.v + dx * 5; r.oninput(); };
+  box.onpointerup = box.onpointercancel = () => { if (!from) return; const m = from.moved; from = null; if (m) r.onchange(); };
+}
 const MOD_MAP = { filtCut: 'filter.mod', oscTune: 'osc.mod', ampLevel: 'amp.mod', lfoRate: 'lfo.rate', fxTime: 'fx.mod' };
 const toPos = ([, , lo, hi, log], v) => log ? Math.log(v / lo) / Math.log(hi / lo) * 1000 : (v - lo) / (hi - lo) * 1000;
 const toVal = ([, , lo, hi, log], x) => log ? lo * Math.pow(hi / lo, x / 1000) : lo + (hi - lo) * x / 1000;
@@ -989,9 +1001,14 @@ function buildMods() {
       }
       box.append(vb);
     } else if (m.params) { const w = el('div', { className: 'params' });
-      for (const d of m.params) { const o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, id: 'p-' + d[0] });
-        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
+      if (m.params.some(d => ON_SCREEN.has(d[0]))) w.classList.add('compact');
+      for (const d of m.params) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: num ? 10 : 1, id: 'p-' + d[0] });
+        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
+        if (num) {
+          const box = el('label', { className: 'num', title: 'Drag sideways to change only this, or click and use the arrow keys' }, el('span', { id: 'lbl-' + d[0], textContent: d[1] }), o, r);
+          scrubNumber(box, r); w.append(box); outs.push([d, r, o]); continue;
+        }
         const wrap = el('span', { className: 'sl' }, r);
         if (MOD_MAP[d[0]]) { const dot = el('i', { className: 'mdot', hidden: true }); wrap.append(dot); mdots[d[0]] = [dot, d, MOD_MAP[d[0]]]; }
         const lbl = el('span', { id: 'lbl-' + d[0], textContent: d[1] });
@@ -1008,7 +1025,7 @@ const FX_LABELS = [['Time', 'Repeat'], ['Size', 'Decay'], ['Tone', 'Drive']];
 function controls() {
   const p = S.patch.p;
   if (p.fxMode == null) p.fxMode = 0; if (p.fxTime == null) p.fxTime = .28; if (p.fxFeed == null) p.fxFeed = .45; if (p.fxMix == null) p.fxMix = .45;
-  for (const [d, r, o] of outs) { r.value = toPos(d, p[d[0]]); o.textContent = d[5](p[d[0]]); }
+  for (const [d, r, o] of outs) showParam(d, r, o);
   const fl = FX_LABELS[p.fxMode || 0] || FX_LABELS[0];
   if ($('lbl-fxTime')) $('lbl-fxTime').textContent = fl[0];
   if ($('lbl-fxFeed')) $('lbl-fxFeed').textContent = fl[1];
@@ -1411,7 +1428,7 @@ function song() {
 const STEPS = [
  ['play', 'Hear it.', 'Press Play loop. The Sequencer is playing a bass patch over three drum pads.', 'play', 'patch'],
  ['cable', 'Make it move.', 'Drag a cable from LFO Out to Filter Sweep. The slow wave now opens and closes the Filter.', 'm-lfo', 'patch'],
- ['shape', 'Shape the note.', 'Move Decay and Sustain in the Envelope. Low values pluck; high values sing.', 'm-env', 'patch'],
+ ['shape', 'Shape the note.', 'Drag the middle dot on the Envelope screen. Low plucks, high sings.', 'm-env', 'patch'],
  ['capture', 'Keep it.', 'When you like a bar, press Catch. You are always being recorded, so you can decide afterward.', 'capture', 'patch'],
  ['step', 'Play it back.', 'Switch on a step in your new sound’s row of the pattern (turn Patch off anytime to hear it solo).', 'grid', 'pads'],
  ['mute', 'Take something away.', 'In the song, silence a sound in one part. What you remove makes its return matter.', 'lanes', 'song'],
@@ -1444,7 +1461,7 @@ const CHALLENGES = [
    apply() { S.patch.p.envD = .04; S.patch.p.envS = 0; },
    sayRight: 'Right — low Decay and Sustain shut each note off fast.',
    sayWrong: 'Listen — low Decay and Sustain turn each note into a short pluck.',
-   repairPrompt: 'Repair: raise Envelope Sustain past 50% so each note holds and sings.',
+   repairPrompt: 'Repair: drag the middle dot on the Envelope screen up, until Sustain passes 50% and each note sings.',
    fixed: () => S.patch.p.envS >= .5 && S.patch.cables.includes('osc.out>filter.in') && S.patch.cables.includes('filter.out>amp.in') && S.patch.cables.includes('amp.out>out.in'),
    doneSay: 'Nice — Sustain controls whether a synth voice plucks or holds.' },
  { title: 'Challenge 4/5 · Same Rhythm, Different Wire', kind: 'wire',
@@ -1659,10 +1676,10 @@ function did(k) { if (S.done[k]) return; S.done[k] = 1; const o = JSON.parse(las
 function syncParamUI(key) {
   const entry = outs.find(([d]) => d[0] === key);
   if (!entry) return;
-  const [d, r, o] = entry;
-  r.value = toPos(d, S.patch.p[key]);
-  o.textContent = d[5](S.patch.p[key]);
+  showParam(...entry);
 }
+/* Picking up a dot keeps it where it is; pressing away from it brings it to you. */
+const gripOffset = (x, y, hx, hy) => Math.hypot(x - hx, y - hy) <= 24 ? [x - hx, y - hy] : [0, 0];
 function filterXYPos(w, h) {
   const p = S.patch.p;
   const nx = Math.max(0, Math.min(1, Math.log(p.filtCut / 40) / Math.log(14000 / 40)));
@@ -1670,17 +1687,17 @@ function filterXYPos(w, h) {
   return [8 + nx * (w - 16), h - 8 - ny * (h - 16)];
 }
 function attachFilterXY(c) {
-  let down = false;
+  let down = false, grip = [0, 0];
   const apply = e => {
     const r = c.getBoundingClientRect();
-    const nx = Math.max(0, Math.min(1, (e.clientX - r.x - 8) / Math.max(1, r.width - 16)));
-    const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - 8) / Math.max(1, r.height - 16)));
+    const nx = Math.max(0, Math.min(1, (e.clientX - r.x - grip[0] - 8) / Math.max(1, r.width - 16)));
+    const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - grip[1] - 8) / Math.max(1, r.height - 16)));
     S.patch.p.filtCut = 40 * Math.pow(14000 / 40, nx);
     S.patch.p.filtRes = ny;
     syncParamUI('filtCut'); syncParamUI('filtRes');
     sync('patch'); checkChallenge(); ui.dirty = 1;
   };
-  c.onpointerdown = e => { if (document.body.classList.contains('hidevals')) return; e.preventDefault(); c.setPointerCapture(e.pointerId); down = true; audio(); apply(e); };
+  c.onpointerdown = e => { if (document.body.classList.contains('hidevals')) return; e.preventDefault(); c.setPointerCapture(e.pointerId); down = true; const r = c.getBoundingClientRect(); grip = gripOffset(e.clientX - r.x, e.clientY - r.y, ...filterXYPos(r.width, r.height)); audio(); apply(e); };
   c.onpointermove = e => { if (down) apply(e); };
   c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (!ui.ch) commit(); };
 }
@@ -1713,32 +1730,33 @@ function drawFilterScreen(c, snap) {
     }
   }
   // Always keep draggable XY handle visible (including Ear mode!)
-  g.beginPath(); g.arc(hx, hy, 5.5, 0, 6.283);
+  g.beginPath(); g.arc(hx, hy, 7, 0, 6.283);
   g.fillStyle = COL.sound; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
 }
 function envHandles(w, h) {
-  const p = S.patch.p, x0 = 6, usable = Math.max(20, w - 12);
+  const p = S.patch.p, x0 = 6, usable = Math.max(20, w - 15);
   const aW = Math.pow((p.envA - .001) / 1.999, .4) * usable * .28;
   const dW = Math.pow((p.envD - .02) / 2.98, .4) * usable * .34;
   const rW = Math.pow((p.envR - .02) / 3.98, .4) * usable * .26;
   const xA = x0 + Math.max(4, aW);
   const xD = xA + Math.max(6, dW);
   const xH = Math.min(w - 10, xD + usable * .12);
-  const xR = Math.min(w - 6, xH + Math.max(6, rW));
-  const yTop = 7, yBot = h - 6, yS = yBot - Math.max(0, Math.min(1, p.envS)) * (yBot - yTop);
+  const xR = Math.min(w - 9, xH + Math.max(6, rW));
+  const yTop = 9, yBot = h - 9, yS = yBot - Math.max(0, Math.min(1, p.envS)) * (yBot - yTop);
   return { x0, xA, xD, xH, xR, yTop, yS, yBot, usable };
 }
 function attachEnvADSR(c) {
-  let drag = null;
+  let drag = null, grip = [0, 0];
   const pickHandle = (mx, my, w, h) => {
     const e = envHandles(w, h);
     const pts = [['a', e.xA, e.yTop], ['ds', e.xD, e.yS], ['r', e.xR, e.yBot]];
     pts.sort((p, q) => Math.hypot(p[1] - mx, p[2] - my) - Math.hypot(q[1] - mx, q[2] - my));
+    grip = gripOffset(mx, my, pts[0][1], pts[0][2]);
     return pts[0][0];
   };
   const apply = ev => {
-    const r = c.getBoundingClientRect(), mx = Math.max(6, Math.min(r.width - 6, ev.clientX - r.x)), my = Math.max(6, Math.min(r.height - 6, ev.clientY - r.y));
+    const r = c.getBoundingClientRect(), mx = Math.max(6, Math.min(r.width - 6, ev.clientX - r.x - grip[0])), my = Math.max(6, Math.min(r.height - 6, ev.clientY - r.y - grip[1]));
     const eh = envHandles(r.width, r.height);
     if (drag === 'a') {
       const f = Math.max(0, Math.min(1, (mx - eh.x0) / (eh.usable * .28)));
@@ -1779,22 +1797,23 @@ function drawEnvScreen(c, snap) {
   }
   // Always draw 3 crisp ADSR handle dots (including Ear mode!)
   for (const [hx, hy] of [[e.xA, e.yTop], [e.xD, e.yS], [e.xR, e.yBot]]) {
-    g.beginPath(); g.arc(hx, hy, 4.5, 0, 6.283);
+    g.beginPath(); g.arc(hx, hy, 6.5, 0, 6.283);
     g.fillStyle = COL.modu; g.fill();
     g.lineWidth = 1.8; g.strokeStyle = '#F7F2EB'; g.stroke();
   }
 }
+function fxXYPos(w, h) { const p = S.patch.p; return [8 + (p.fxTime ?? .28) * (w - 16), h - 8 - (p.fxFeed ?? .45) * (h - 16)]; }
 function attachFxXY(c) {
-  let down = false;
+  let down = false, grip = [0, 0];
   const apply = e => {
     const r = c.getBoundingClientRect();
-    const nx = Math.max(0, Math.min(1, (e.clientX - r.x - 8) / Math.max(1, r.width - 16)));
-    const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - 8) / Math.max(1, r.height - 16)));
+    const nx = Math.max(0, Math.min(1, (e.clientX - r.x - grip[0] - 8) / Math.max(1, r.width - 16)));
+    const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - grip[1] - 8) / Math.max(1, r.height - 16)));
     S.patch.p.fxTime = nx; S.patch.p.fxFeed = ny;
     syncParamUI('fxTime'); syncParamUI('fxFeed');
     sync('patch'); checkChallenge(); ui.dirty = 1;
   };
-  c.onpointerdown = e => { if (document.body.classList.contains('hidevals')) return; e.preventDefault(); c.setPointerCapture(e.pointerId); down = true; audio(); apply(e); };
+  c.onpointerdown = e => { if (document.body.classList.contains('hidevals')) return; e.preventDefault(); c.setPointerCapture(e.pointerId); down = true; const r = c.getBoundingClientRect(); grip = gripOffset(e.clientX - r.x, e.clientY - r.y, ...fxXYPos(r.width, r.height)); audio(); apply(e); };
   c.onpointermove = e => { if (down) apply(e); };
   c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (!ui.ch) commit(); };
 }
@@ -1802,7 +1821,7 @@ function drawFxScreen(c, snap) {
   const [g, w, h] = fit(c), p = S.patch.p, hide = document.body.classList.contains('hidevals');
   if (hide) return;
   const fm = p.fxMode || 0, ft = p.fxTime ?? .28, ff = p.fxFeed ?? .45;
-  const hx = 8 + ft * (w - 16), hy = h - 8 - ff * (h - 16);
+  const [hx, hy] = fxXYPos(w, h);
   const patched = S.patch.cables.some(cb => cb.endsWith('>fx.in'));
   if (!ui.ear) {
     g.strokeStyle = COL.grid; g.lineWidth = 1;
@@ -1852,7 +1871,7 @@ function drawFxScreen(c, snap) {
       }
     }
   }
-  g.beginPath(); g.arc(hx, hy, 5.2, 0, 6.283);
+  g.beginPath(); g.arc(hx, hy, 7, 0, 6.283);
   g.fillStyle = COL.sound; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
 }
@@ -1961,7 +1980,6 @@ function frame() {
       if ($('reelR')) $('reelR').style.transform = tf;
     }
     if (ui.rewind && ui.loomMode && loomBuf && n.loomPos >= 0) drawLoom(n.loomPos);
-    for (let i = 0; i < 4; i++) $('go' + i).style.outline = $('cue' + i).style.outline = n.queued === i ? '3px dashed #fff' : '';
     for (const f of flows) { let v = f[1] < 4 ? Math.abs(n.v[f[1]]) : 0; if (f[1] >= 4) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); } f[3] = Math.min(1, v); f[0].style.opacity = f[3]; if (f[4]) f[4].style.strokeWidth = (!calm && !ui.ear) ? (5.5 + f[3] * 3.2).toFixed(1) : '6'; }
     const p = S.patch.p, cs = S.patch.cables;
     for (const [key, [dot, d, jack]] of Object.entries(mdots)) {

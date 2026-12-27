@@ -135,6 +135,17 @@ label.p{display:block;font-size:var(--t4);line-height:1.05;color:var(--soft);fon
 label.p span{display:flex;justify-content:space-between;gap:4px;white-space:nowrap}
 label.p output{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
 .sl{position:relative;display:block}
+/* Values that live on a screen: a number you can drag, with its range input kept for the keyboard */
+.params.compact{display:flex;gap:4px;align-items:stretch}
+.params.compact label.p{flex:1 1 0;min-width:0;padding-left:2px;letter-spacing:-.02em}
+.num{position:relative;flex:1 1 0;display:flex;flex-direction:column;justify-content:center;gap:1px;min-height:34px;padding:2px 5px;border-radius:var(--r-screen);background:var(--bg);border:1px solid var(--line);font-size:var(--t4);font-weight:600;line-height:1.1;color:var(--soft);cursor:ew-resize;touch-action:none;user-select:none;-webkit-user-select:none;white-space:nowrap}
+#m-filter .num,#m-fx .num{flex:0 0 58px}#m-filter .num+.num,#m-fx .num+.num{flex-basis:46px}
+#m-env .num{flex:1 1 auto;padding-inline:3px}
+.params.compact label.p{font-size:var(--t4)}.params.compact label.p output{font-size:var(--t3)}
+.num output{color:var(--ink);font-size:var(--t3);font-weight:700;font-variant-numeric:tabular-nums}
+.num input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+.num:hover{border-color:var(--soft)}
+.num:focus-within{outline:2px solid var(--ink);outline-offset:0}
 .mdot{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--mod);border:2px solid var(--ink);pointer-events:none;box-shadow:0 0 0 2px #fffc;z-index:2}
 
 /* Hardware fader sliders */
@@ -392,8 +403,16 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #deck{padding-block:4px}.pad{height:50px}
   #handBar{padding-block:3px}#keys button,#handSteps button[data-hs]{min-height:36px}
 }
-@media(max-width:760px){
+@media(pointer:coarse){.num{min-height:44px}}
+@media(max-width:860px){
   header{flex-wrap:wrap!important}
+  #rowTop{grid-template-columns:1.5fr 1.25fr .95fr}
+  #rowBot{flex-basis:270px;min-height:256px}
+  #m-filter .params.compact,#m-fx .params.compact{flex-wrap:wrap}
+  #m-filter .num,#m-fx .num,#m-filter .num+.num,#m-fx .num+.num{flex:1 1 40%}
+  #m-filter .params.compact label.p,#m-fx .params.compact label.p{flex:1 0 100%}
+}
+@media(max-width:760px){
   #deck{flex-wrap:wrap}#padsWrap{flex:1 0 100%}#pads{flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
   #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
 }
