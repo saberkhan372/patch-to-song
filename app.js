@@ -156,7 +156,7 @@ async function load() {
   try { const db = await idb(), g = db.transaction('kv').objectStore('kv').get('work'); const r = await new Promise((a, j) => { g.onsuccess = () => a(g.result); g.onerror = j; }); db.close();
     if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = r.s; for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; last = JSON.stringify(S); } } catch (e) {}
 }
-function commit() { if (ui.sharedSnap) return; const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); drawSong(); }
+function commit(skipSongDraw) { if (ui.sharedSnap) return; const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); if (!skipSongDraw) drawSong(); }
 function hist() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
 function travel(a, b) { if (!a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = JSON.parse(last); S.done = done; for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
 
@@ -868,7 +868,7 @@ function syncTapeBtns() {
   $('ePatch').setAttribute('aria-pressed', ui.rewindSrc === 'patch'); $('eAll').setAttribute('aria-pressed', ui.rewindSrc === 'all');
 }
 function pickAt(x) {
-  const at = x * past30.len, i = past30.segs.findIndex(q => at >= q.a && at < q.b);
+  const at = Math.min(past30.len - 1, Math.max(0, x * past30.len)), i = past30.segs.findIndex(q => at >= q.a && at < q.b);
   if (i < 0 || past30.segs[i].silent) { $('eSay').textContent = 'That part of the tape is silent.'; return; }
   choose(i, Math.floor((at - past30.segs[i].a) / (60 / S.bpm * past30.sr)));
 }
@@ -915,13 +915,21 @@ function showParam(d, r, o) {
   const t = d[5](S.patch.p[d[0]]);
   r.value = toPos(d, S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t);
 }
-function scrubNumber(box, r) { // 200 px sideways covers the whole range
+function scrubNumber(box, r) { // 200 px sideways covers the whole range; arrow keys step 1% (Shift = fine)
   let from = null;
   box.onpointerdown = e => { if (e.button > 0 || document.body.classList.contains('hidevals')) return; e.preventDefault(); r.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId); from = { x: e.clientX, v: +r.value, moved: false }; audio(); };
-  box.onpointermove = e => { if (!from) return; const dx = e.clientX - from.x; if (!from.moved && Math.abs(dx) < 3) return; from.moved = true; r.value = from.v + dx * 5; r.oninput(); };
+  box.onpointermove = e => { if (!from) return; const dx = e.clientX - from.x; if (!from.moved && Math.abs(dx) < 3) return; from.moved = true; r.value = Math.max(0, Math.min(1000, from.v + dx * 5)); r.oninput(); };
   box.onpointerup = box.onpointercancel = () => { if (!from) return; const m = from.moved; from = null; if (m) r.onchange(); };
+  r.onkeydown = e => {
+    if (document.body.classList.contains('hidevals')) return;
+    const dir = (e.key === 'ArrowRight' || e.key === 'ArrowUp') ? 1 : (e.key === 'ArrowLeft' || e.key === 'ArrowDown') ? -1 : e.key === 'PageUp' ? 5 : e.key === 'PageDown' ? -5 : 0;
+    if (!dir) return;
+    e.preventDefault(); audio();
+    r.value = Math.max(0, Math.min(1000, +r.value + dir * (e.shiftKey ? 1 : 10)));
+    r.oninput(); r.onchange();
+  };
 }
-const MOD_MAP = { filtCut: 'filter.mod', oscTune: 'osc.mod', ampLevel: 'amp.mod', lfoRate: 'lfo.rate', fxTime: 'fx.mod' };
+const MOD_MAP = { oscTune: 'osc.mod', ampLevel: 'amp.mod', lfoRate: 'lfo.rate' };
 const toPos = ([, , lo, hi, log], v) => log ? Math.log(v / lo) / Math.log(hi / lo) * 1000 : (v - lo) / (hi - lo) * 1000;
 const toVal = ([, , lo, hi, log], x) => log ? lo * Math.pow(hi / lo, x / 1000) : lo + (hi - lo) * x / 1000;
 function bindPadTo(kind, idx) {
@@ -989,7 +997,7 @@ function buildMods() {
       box.append(vb);
     } else if (m.params) { const w = el('div', { className: 'params' });
       if (m.params.some(d => ON_SCREEN.has(d[0]))) w.classList.add('compact');
-      for (const d of m.params) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: num ? 10 : 1, id: 'p-' + d[0] });
+      for (const d of m.params) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: 1, id: 'p-' + d[0] });
         r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         if (num) {
@@ -1402,8 +1410,8 @@ addEventListener('pointermove', e => {
   const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cell');
   if (c && !c.disabled && c.dataset.bi != null) setMuteCell(c, +c.dataset.bi, +c.dataset.r, paint.mute);
 });
-addEventListener('pointerup', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) { if (p.mute) did('mute'); commit(); } });
-addEventListener('pointercancel', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) commit(); });
+addEventListener('pointerup', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) { if (p.mute) did('mute'); commit(true); } });
+addEventListener('pointercancel', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) commit(true); });
 /* Each part is a strip of tape: every hit drawn as its pad's silhouette, at the length you will hear it. */
 const BAR_PX = 48;
 function drawPart(i) {
@@ -1418,8 +1426,9 @@ function drawPart(i) {
     g.fillStyle = b.mute >> r & 1 ? COL.off : COL.sound;
     hits.forEach((k, j) => { // a pad cuts itself off when it plays again
       const x = k * stepW, end = j + 1 < hits.length ? hits[j + 1] * stepW - .5 : w;
+      const lead = p.rev && sil.shown > 1e-3 ? (sil.sec / sil.shown - sil.sec) / barSec * barW : 0;
       g.save(); g.beginPath(); g.rect(x, y - room / 2, end - x, room); g.clip();
-      traceSilhouette(g, sil, p.rev, x, y, Math.max(3, sil.sec / barSec * barW), room * Math.min(1, .25 + p.gain * .85));
+      traceSilhouette(g, sil, p.rev, x + lead, y, Math.max(3, sil.sec / barSec * barW), room * Math.min(1, .25 + p.gain * .85));
       g.restore();
     });
   }
@@ -1462,7 +1471,7 @@ function song() {
       c.dataset.bi = i; c.dataset.r = r; c.style.gridRow = r + 2;
       c.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)} in ${b.name}, ${off ? 'silent' : 'playing'}`);
       c.onpointerdown = e => { if (c.disabled || e.button > 0) return; e.preventDefault(); paint = { mute: !(S.song[i].mute >> r & 1), changed: false }; setMuteCell(c, i, r, paint.mute); };
-      c.onclick = e => { if (e.detail === 0 && !c.disabled) { const val = !(S.song[i].mute >> r & 1); setMuteCell(c, i, r, val); if (val) did('mute'); commit(); } };
+      c.onclick = e => { if (e.detail === 0 && !c.disabled) { const val = !(S.song[i].mute >> r & 1); setMuteCell(c, i, r, val); if (val) did('mute'); commit(true); } };
       box.append(c);
     }
     return box; }));
@@ -2033,10 +2042,8 @@ function frame() {
       for (const c of cs) if (c.endsWith('>' + jack)) { const oi = OUTS.indexOf(c.split('>')[0]); if (oi >= 0) { sum += n.v[oi]; has = true; } }
       if (!has || (!n.playing && n.quiet)) { dot.hidden = true; continue; }
       let v = p[key];
-      if (key === 'filtCut') v = Math.max(40, Math.min(14000, p.filtCut * Math.pow(2, Math.max(-9, Math.min(9, sum * p.filtMod * 5)))));
-      else if (key === 'oscTune') v = Math.max(-24, Math.min(24, p.oscTune + sum * p.oscMod * 48));
+      if (key === 'oscTune') v = Math.max(-24, Math.min(24, p.oscTune + sum * p.oscMod * 48));
       else if (key === 'lfoRate') v = Math.max(.05, Math.min(30, p.lfoRate * Math.pow(2, Math.max(-4, Math.min(4, sum * 2)))));
-      else if (key === 'fxTime') v = Math.max(0, Math.min(1, (p.fxTime ?? .28) + sum * .25));
       else if (key === 'ampLevel') v = Math.max(0, Math.min(1, p.ampLevel * Math.max(0, Math.min(1.5, sum))));
       dot.hidden = false;
       if (key === 'ampLevel') dot.style.top = Math.max(4, Math.min(96, 100 - toPos(d, v) / 10)) + '%';
