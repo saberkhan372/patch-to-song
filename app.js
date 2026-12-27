@@ -119,7 +119,7 @@ function loadDemo() {
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', loomSrc: 'all', rewind: false, loomMode: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null };
+const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
@@ -200,7 +200,7 @@ function audio() {
       if (!ok) { const src = `const OUTS=${JSON.stringify(OUTS)},INS=${JSON.stringify(INS)},PENTA=${JSON.stringify(PENTA)},degToOct=${degToOct};${blep}\n${SongEngine}\nregisterProcessor('song-engine',class extends AudioWorkletProcessor{constructor(){super();this.e=new SongEngine(sampleRate,m=>this.port.postMessage(m));this.port.onmessage=v=>this.e.msg(v.data)}process(_,o){o=o[0];this.e.render(o[0],o[0].length);for(let c=1;c<o.length;c++)o[c].set(o[0]);return true}})`;
         ok = await tryAdd(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); }
     }
-    if (ok) { node = new AudioWorkletNode(ctx, 'song-engine', { numberOfInputs: 0, outputChannelCount: [2] }); node.port.onmessage = e => heard(e.data); send = m => node.port.postMessage(m); }
+    if (ok) { node = new AudioWorkletNode(ctx, 'song-engine', { numberOfInputs: 0, outputChannelCount: [2] }); node.port.onmessage = e => heard(e.data); send = (m, give) => node.port.postMessage(m, give || []); }
     else { const e = new SongEngine(ctx.sampleRate, m => setTimeout(heard, 0, m)); node = ctx.createScriptProcessor(1024, 0, 2);
       node.onaudioprocess = v => { const a = v.outputBuffer.getChannelData(0); e.render(a, a.length); v.outputBuffer.getChannelData(1).set(a); }; send = m => e.msg(m); }
     ui.engine = ok ? 'worklet' : 'fallback';
@@ -543,29 +543,30 @@ function openPadPatch(p) {
 const HOLD_MS = 8000; // matches holdFade in index.html
 let holdTimer = 0;
 function holding() {
-  if (ui.rewind && !ui.loomMode && past30 && pick >= 0) return 'bar';
+  if (ui.rewind && past30 && pick >= 0) return 'bar';
   return ui.loomActive || ui.tapeReady ? 'tape' : 'live';
 }
 function renderCatch() {
+  markBars();
   const b = $('capture'), h = holding(), t = target();
   b.disabled = !!ui.placing;
   b.classList.toggle('holding', h !== 'live');
   b.classList.toggle('fading', h === 'tape' && !!holdTimer);
   b.firstChild.textContent = ui.placing ? 'Pick a pad' : t < 0 ? 'Catch, replace' : `Catch → Pad ${t + 1}`;
-  $('capMeta').textContent = h === 'bar' ? 'the bar you picked' : h === 'tape' ? (ui.loomActive ? 'the tape you hold' : 'the tape you held') : capMetaText();
+  $('capMeta').textContent = h === 'bar' ? (ui.capLen === 1 ? 'the beat you picked' : ui.capLen === 8 ? 'the bars you picked' : 'the bar you picked') : h === 'tape' ? (ui.loomActive ? 'the tape you hold' : 'the tape you held') : capMetaText();
 }
 function holdTape() { clearTimeout(holdTimer); holdTimer = 0; ui.tapeReady = true; renderCatch(); }
 function dropTape() { clearTimeout(holdTimer); holdTimer = 0; ui.tapeReady = false; renderCatch(); }
 function easeTape() { // after letting go, Catch keeps the tape for a moment, then returns to the live sound
   clearTimeout(holdTimer); holdTimer = 0;
-  if (ui.tapeReady && !ui.loomActive && !(ui.rewind && ui.loomMode)) holdTimer = setTimeout(dropTape, HOLD_MS);
+  if (ui.tapeReady && !ui.loomActive && !(ui.rewind && loomBuf?.big)) holdTimer = setTimeout(dropTape, HOLD_MS);
   renderCatch();
 }
 async function capture() {
   const h = holding(); ui.goal = target();
   if (h === 'bar') {
     const c = clipAt(pick), r = past30;
-    hush(); pick = -1; drawEarlier();
+    hush(); pick = -1; drawTape(); renderCatch();
     landed({ id: r.src, sr: r.sr, d: SongEngine.clip(r.d.slice(c.from, c.to), r.sr, c.hand), short: c.short, patch: c.patch, changed: c.changed, recipe: c.recipe });
     return;
   }
@@ -599,9 +600,9 @@ function landed(m, forceIdx) {
   say(`Caught ${(m.d.length / m.sr).toFixed(1)} seconds to pad ${i + 1}.`);
 }
 
-let past30 = null, pick = -1, span = 1, preview = null;
+let past30 = null, pick = -1, pickBeat = 0, preview = null; // past30 is the open tape: a still copy of the last 30 seconds
 let loomBuf = null, loomA = .6, loomB = .85, loomRate = 1, loomHold = false, tapeSpinAngle = 0, pinchLocked = false;
-const loomPtrs = new Map(), tapePtrs = new Map();
+const loomPtrs = new Map(), tapePtrs = new Map(); // fingers on the open tape, fingers on the rolling strip
 function syncTapeSpeedBadge() {
   const b = $('tapeSpeed'); if (!b) return;
   b.hidden = loomRate === 1;
@@ -626,83 +627,55 @@ function cancelPlacement() {
 }
 function closeRewind() {
   hush(); stopLoom(); cancelPlacement();
-  ui.rewind = false; ui.loomMode = false; past30 = null; pick = -1;
+  ui.rewind = false; past30 = null; pick = -1; if (loomBuf?.big) loomBuf = null;
   $('rewind').hidden = true;
-  $('back').setAttribute('aria-pressed', 'false');
-  $('openLoom').setAttribute('aria-pressed', 'false');
+  $('back').setAttribute('aria-expanded', 'false');
   easeTape(); guide();
 }
-function syncRewindSrcBtns() {
-  const src = ui.loomMode ? ui.loomSrc : ui.rewindSrc;
-  $('ePatch').setAttribute('aria-pressed', src === 'patch');
-  $('eAll').setAttribute('aria-pressed', src === 'all');
+async function readTape() { // take a fresh still of the last 30 seconds
+  hush(); if (loomBuf?.big) { stopLoom(); loomBuf = null; }
+  past30 = null; pick = -1; $('eBars').replaceChildren(); drawTape(); renderCatch(); syncTapeBtns();
+  $('eSay').textContent = 'Reading the last 30 seconds…';
+  await audio(); if (ui.rewind) send({ t: 'recent', src: ui.rewindSrc });
 }
-async function setRewindMode(loom) {
-  hush(); if (!loom) stopLoom();
-  ui.loomMode = !!loom;
-  $('eBrowse').setAttribute('aria-pressed', !ui.loomMode);
-  $('eLoom').setAttribute('aria-pressed', ui.loomMode);
-  $('back').setAttribute('aria-pressed', ui.rewind && !ui.loomMode);
-  $('openLoom').setAttribute('aria-pressed', ui.rewind && ui.loomMode);
-  $('eBars').hidden = ui.loomMode;
-  $('loomBox').hidden = !ui.loomMode;
-  $('eLenSeg').hidden = ui.loomMode;
-  syncRewindSrcBtns(); easeTape();
-  if (ui.loomMode) {
-    $('eSay').textContent = 'Reading last 8 seconds…';
-    await audio();
-    if (!ui.rewind || !ui.loomMode) return;
-    send({ t: 'loomSnap', src: ui.loomSrc });
-  } else if (past30) {
-    showEarlier();
-  } else {
-    $('eSay').textContent = 'Reading the last 30 seconds…';
-    await audio();
-    if (!ui.rewind || ui.loomMode) return;
-    send({ t: 'recent', src: ui.rewindSrc });
-  }
-}
-function gotLoomData(m) {
-  if (!m.d || m.d.length < 1024 || loudest(m.d, 0, m.d.length) < .003) {
-    loomBuf = null;
-    if (ui.rewind && ui.loomMode) { drawLoom(-1); $('eSay').textContent = 'Play a loop, tap a pad, or hold a key first — the last 8 seconds appear here.'; }
-    return;
-  }
+function gotLoomData(m) { // the rolling strip's last 8 seconds, ready to grab
+  if (loomBuf?.big && !tapePtrs.size) return;
+  if (!m.d || m.d.length < 1024 || loudest(m.d, 0, m.d.length) < .003) { loomBuf = null; return; }
   loomBuf = { d: m.d, sr: m.sr };
-  if (tapePtrs.size > 0) updateLoomFromPtrs(tapePtrs, true, true);
-  else if (loomPtrs.size > 0) updateLoomFromPtrs(loomPtrs, true, true);
-  if (ui.rewind && ui.loomMode) {
-    drawLoom(ui.snap?.loomPos ?? -1);
-    $('eSay').textContent = 'Drag sideways to move through time. Drag up, or pinch, for a shorter loop. Catch takes what you hear.';
-  }
+  if (tapePtrs.size > 0) { hush(); pick = -1; updateLoomFromPtrs(tapePtrs, true, true); drawTape(); }
 }
-function drawLoom(playPos) {
-  const c = $('loomWave'); if (!c || !c.clientWidth) return;
-  const [g, w, h] = fit(c);
-  if (!loomBuf) { g.fillStyle = COL.grid; g.fillRect(0, h / 2 - 1, w, 2); return; }
-  const d = loomBuf.d, top = Math.max(.01, loudest(d, 0, d.length));
-  g.fillStyle = ui.loomActive ? '#FF6E5038' : '#FF6E501a';
-  g.fillRect(loomA * w, 0, Math.max(4, (loomB - loomA) * w), h);
-  for (let x = 0; x < w; x += 3) {
-    const a = Math.floor(x / w * d.length), b = Math.floor((x + 3) / w * d.length);
-    const y = Math.max(1, loudest(d, a, b) / top * h * .44);
-    const inside = x / w >= loomA && x / w <= loomB;
-    g.fillStyle = inside ? COL.sound : COL.off;
+function tapePeaks(w) { // one peak per 3 px, kept until the tape or its width changes
+  const r = past30; if (r.peaks && r.peaksW === w) return r.peaks;
+  const n = Math.ceil(w / 3), out = new Float32Array(n); let top = .01;
+  for (let i = 0; i < n; i++) { out[i] = loudest(r.d, Math.floor(i / n * r.len), Math.floor((i + 1) / n * r.len)); top = Math.max(top, out[i]); }
+  for (let i = 0; i < n; i++) out[i] /= top;
+  r.peaks = out; r.peaksW = w; return out;
+}
+function drawTape() { // the open tape: bars marked in yellow, brackets around whatever Catch will take
+  const c = $('bigTape'); if (!c || !c.clientWidth) return;
+  const [g, w, h] = fit(c), r = past30;
+  if (!r?.ready || !r.len) { g.fillStyle = COL.grid; g.fillRect(0, h / 2 - 1, w, 2); return; }
+  const looped = loomBuf?.big && (ui.loomActive || ui.tapeReady), got = pick >= 0 ? clipAt(pick) : null;
+  const sel = looped ? [loomA, loomB] : got ? [got.from / r.len, got.to / r.len] : null;
+  if (sel) { g.fillStyle = '#FF6E5030'; g.fillRect(sel[0] * w, 0, Math.max(4, (sel[1] - sel[0]) * w), h); }
+  g.fillStyle = '#F4C83B66'; for (const q of r.segs) if (!q.hand) g.fillRect(Math.round(q.a / r.len * w), 0, 1, h);
+  const pk = tapePeaks(w);
+  for (let i = 0; i < pk.length; i++) {
+    const x = i * 3, f = (x + 1) / w, y = Math.max(1, pk[i] * h * .44);
+    g.fillStyle = !sel || (f >= sel[0] && f <= sel[1]) ? COL.sound : COL.off;
     g.fillRect(x, h / 2 - y, 2, y * 2);
   }
-  g.fillStyle = '#fff';
-  g.fillRect(Math.max(0, loomA * w - 1), 0, 3, h);
-  g.fillRect(Math.min(w - 3, loomB * w - 1), 0, 3, h);
-  if (playPos >= 0 && playPos <= 1 && ui.loomActive) {
-    g.fillStyle = COL.time;
-    g.fillRect(Math.round(playPos * (w - 2)), 0, 3, h);
-  }
-  const durSec = (loomB - loomA) * (d.length / loomBuf.sr);
-  const lbl = `${durSec < 0.2 ? Math.round(durSec * 1000) + ' ms' : durSec.toFixed(2) + ' s'} · ${loomRate < 0 ? '−1×' : loomRate + '×'}`;
+  if (!sel) return;
+  const x0 = Math.max(0, sel[0] * w - 1), x1 = Math.min(w - 3, sel[1] * w - 1);
+  g.fillStyle = COL.ink; for (const [x, d] of [[x0, 1], [x1, -1]]) { g.fillRect(x, 0, 3, h); g.fillRect(d > 0 ? x : x - 5, 0, 8, 3); g.fillRect(d > 0 ? x : x - 5, h - 3, 8, 3); }
+  let at = -1;
+  if (looped && ui.loomActive) at = ui.snap?.loomPos ?? -1;
+  else if (preview && ctx) at = sel[0] + (ctx.currentTime - preview.t0) * r.sr / r.len;
+  if (at >= sel[0] && at <= sel[1]) { g.fillStyle = COL.time; g.fillRect(Math.round(at * (w - 2)), 0, 3, h); }
+  const sec = (sel[1] - sel[0]) * r.len / r.sr, lbl = `${sec < .2 ? Math.round(sec * 1000) + ' ms' : sec.toFixed(2) + ' s'}${looped && loomRate !== 1 ? ' at ' + (loomRate < 0 ? '−1×' : loomRate + '×') : ''}`;
   g.font = '700 13px "Familjen Grotesk",system-ui,sans-serif';
-  const tw = g.measureText(lbl).width + 14;
-  g.fillStyle = '#1E1A22dd'; g.fillRect(w - tw - 8, 8, tw, 22);
-  g.fillStyle = COL.ink; g.fillText(lbl, w - tw - 1, 23);
+  const tw = g.measureText(lbl).width + 14, lx = x1 + tw + 10 < w ? x1 + 8 : Math.max(2, x0 - tw - 5);
+  g.fillStyle = '#1E1A22dd'; g.fillRect(lx, 8, tw, 22); g.fillStyle = COL.ink; g.fillText(lbl, lx + 7, 23);
 }
 function drawLiveTape(snap) {
   const c = $('liveTape'); if (!c || !c.clientWidth) return;
@@ -714,7 +687,7 @@ function drawLiveTape(snap) {
     shell.classList.toggle('live', !active && !!(snap && (snap.playing || !snap.quiet)));
   }
   // If actively grabbing/playing Loom directly on the live tape, render the trapped Loom window!
-  if (active && loomBuf) {
+  if (active && loomBuf && !loomBuf.big) {
     const d = loomBuf.d, top = Math.max(.01, loudest(d, 0, d.length));
     g.fillStyle = '#FF6E5038';
     g.fillRect(loomA * w, 0, Math.max(4, (loomB - loomA) * w), h);
@@ -756,12 +729,13 @@ function sendLoomUpdate(freshStart, replaceBuf = false) {
   if (!loomBuf) return;
   if (replaceBuf || (freshStart && !ui.loomActive)) {
     ui.loomActive = true;
-    send({ t: 'loom', on: true, d: loomBuf.d, sr: loomBuf.sr, start: loomA, end: loomB, rate: loomRate, gain: .95 });
+    const d = loomBuf.big ? loomBuf.d.slice() : loomBuf.d; // hand over a copy, so 30 seconds of sound never stalls the audio thread
+    send({ t: 'loom', on: true, d, sr: loomBuf.sr, start: loomA, end: loomB, rate: loomRate, gain: .95 }, loomBuf.big ? [d.buffer] : []);
     holdTape();
   } else if (ui.loomActive) {
     send({ t: 'loom', on: true, start: loomA, end: loomB, rate: loomRate });
   }
-  drawLoom(ui.snap?.loomPos ?? -1);
+  drawTape();
   drawLiveTape(ui.snap);
 }
 function updateLoomFromPtrs(map, fresh, replaceBuf = false) {
@@ -783,113 +757,135 @@ function updateLoomFromPtrs(map, fresh, replaceBuf = false) {
   }
   sendLoomUpdate(fresh, replaceBuf);
 }
+const LOOP_SAY = 'Looping. Catch takes what you hear, without a patch. Hold keeps it going hands-free.';
+function letGo() {
+  pinchLocked = false; if (loomHold) return;
+  ui.loomActive = false; send({ t: 'loom', on: false });
+  if (loomBuf?.big) $('eSay').textContent = 'Catch takes the loop you just held. Hold brings it back.';
+  easeTape(); drawTape(); drawLiveTape(ui.snap);
+}
 function initLoomEvents() {
-  const bindCanvas = (c, map, isInline) => {
-    const norm = e => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.y) / r.height))]; };
-    c.onpointerdown = async e => {
-      e.preventDefault(); c.setPointerCapture(e.pointerId);
-      await audio();
-      const firstFinger = map.size === 0;
-      if (firstFinger) pinchLocked = false;
-      map.set(e.pointerId, norm(e));
-      if (isInline && firstFinger && !loomHold) {
-        loomBuf = null; ui.loomActive = false; // always wait for fresh audio on a new inline grab!
-        send({ t: 'loomSnap', src: ui.loomSrc });
-        return;
-      }
-      if (loomBuf) updateLoomFromPtrs(map, true);
-    };
-    c.onpointermove = e => {
-      if (!map.has(e.pointerId)) return;
-      map.set(e.pointerId, norm(e));
-      updateLoomFromPtrs(map, false);
-    };
-    const up = e => {
-      if (!map.delete(e.pointerId)) return;
-      if (map.size === 0) {
-        pinchLocked = false;
-        if (!loomHold) {
-          ui.loomActive = false;
-          send({ t: 'loom', on: false });
-          easeTape(); drawLoom(-1); drawLiveTape(ui.snap);
-        }
-      } else if (!pinchLocked) updateLoomFromPtrs(map, false);
-    };
-    c.onpointerup = c.onpointercancel = c.onlostpointercapture = up;
+  const norm = (c, e) => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.y) / r.height))]; };
+  // The rolling strip: press and it loops the last 8 seconds under your finger
+  const strip = $('liveTape');
+  strip.onpointerdown = async e => {
+    e.preventDefault(); strip.setPointerCapture(e.pointerId);
+    await audio();
+    const first = tapePtrs.size === 0; if (first) pinchLocked = false;
+    tapePtrs.set(e.pointerId, norm(strip, e));
+    if (first && (!loomHold || loomBuf?.big)) { loomBuf = null; ui.loomActive = false; send({ t: 'loomSnap', src: 'all' }); return; } // always wait for fresh audio on a new grab
+    if (loomBuf) updateLoomFromPtrs(tapePtrs, true);
   };
-  bindCanvas($('loomWave'), loomPtrs, false);
-  bindCanvas($('liveTape'), tapePtrs, true);
-  $('eBrowse').onclick = () => setRewindMode(false);
-  $('eLoom').onclick = () => setRewindMode(true);
-  $('openLoom').onclick = () => {
-    if (ui.rewind && ui.loomMode) { closeRewind(); return; }
-    if (!ui.rewind) {
-      stopProbe(); if (ui.cable) cableNote();
-      ui.rewind = true; $('rewind').hidden = false; guide();
-    }
-    setRewindMode(true);
+  strip.onpointermove = e => { if (tapePtrs.has(e.pointerId)) { tapePtrs.set(e.pointerId, norm(strip, e)); updateLoomFromPtrs(tapePtrs, false); } };
+  strip.onpointerup = strip.onpointercancel = strip.onlostpointercapture = e => { if (tapePtrs.delete(e.pointerId)) tapePtrs.size ? pinchLocked || updateLoomFromPtrs(tapePtrs, false) : letGo(); };
+
+  // The open tape: a tap picks a bar, a drag, long press, or second finger loops the moment under it
+  const big = $('bigTape'); let press = null;
+  const startLoop = () => {
+    clearTimeout(press?.timer); press = null;
+    if (!past30?.ready || !loomPtrs.size) return;
+    hush(); pick = -1; loomBuf = { d: past30.d, sr: past30.sr, big: true };
+    updateLoomFromPtrs(loomPtrs, true, true); $('eSay').textContent = LOOP_SAY;
   };
+  big.onpointerdown = e => {
+    if (!past30?.ready || !past30.len) return;
+    e.preventDefault(); big.setPointerCapture(e.pointerId); audio();
+    const first = loomPtrs.size === 0; if (first) pinchLocked = false;
+    loomPtrs.set(e.pointerId, norm(big, e));
+    if (first) press = { x: e.clientX, y: e.clientY, timer: setTimeout(startLoop, 220) };
+    else if (press) startLoop();
+    else updateLoomFromPtrs(loomPtrs, false);
+  };
+  big.onpointermove = e => {
+    if (!loomPtrs.has(e.pointerId)) return;
+    loomPtrs.set(e.pointerId, norm(big, e));
+    if (press) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) startLoop(); }
+    else updateLoomFromPtrs(loomPtrs, false);
+  };
+  big.onpointerup = big.onpointercancel = big.onlostpointercapture = e => {
+    const at = loomPtrs.get(e.pointerId); if (!loomPtrs.delete(e.pointerId)) return;
+    if (press) { clearTimeout(press.timer); press = null; if (e.type === 'pointerup') pickAt(at[0]); return; }
+    loomPtrs.size ? pinchLocked || updateLoomFromPtrs(loomPtrs, false) : letGo();
+  };
+
   $('loomHold').onclick = async () => {
-    loomHold = !loomHold;
-    $('loomHold').setAttribute('aria-pressed', loomHold);
-    if (loomHold && loomBuf) { await audio(); sendLoomUpdate(true); }
-    else if (!loomHold && !loomPtrs.size && !tapePtrs.size) { ui.loomActive = false; send({ t: 'loom', on: false }); easeTape(); drawLoom(-1); drawLiveTape(ui.snap); }
+    if (loomHold) { loomHold = false; $('loomHold').setAttribute('aria-pressed', 'false'); if (!loomPtrs.size && !tapePtrs.size) letGo(); return; }
+    if (!past30?.ready || !past30.len) return;
+    await audio(); if (!past30?.ready) return;
+    if (pick < 0 && !loomBuf?.big) { const i = past30.segs.findLastIndex(q => !q.silent); if (i < 0) return; pick = i; pickBeat = 0; }
+    if (pick >= 0) { // loop exactly the picked bar
+      const c = clipAt(pick); hush(); pick = -1; loomA = c.from / past30.len; loomB = c.to / past30.len; ui.loomActive = false;
+      loomBuf = { d: past30.d, sr: past30.sr, big: true };
+    }
+    loomHold = true; $('loomHold').setAttribute('aria-pressed', 'true'); sendLoomUpdate(true); $('eSay').textContent = LOOP_SAY;
   };
   const setLoomRate = r => {
     loomRate = r;
     for (const k of ['lmRev', 'lmHalf', 'lmNorm', 'lmDbl']) $(k).setAttribute('aria-pressed', +$(k).dataset.r === r);
     syncTapeSpeedBadge();
     if (ui.loomActive) sendLoomUpdate(false);
-    else drawLoom(-1);
+    else drawTape();
   };
   for (const id of ['lmRev', 'lmHalf', 'lmNorm', 'lmDbl']) $(id).onclick = e => setLoomRate(+e.currentTarget.dataset.r);
   $('tapeSpeed').onclick = () => setLoomRate(1);
 }
 initLoomEvents();
-async function earlier() {
-  if (ui.rewind && !ui.loomMode) { closeRewind(); return; }
-  if (ui.placing) { closeRewind(); return; }
+function openTape() {
+  if (ui.rewind || ui.placing) { closeRewind(); return; }
   stopProbe(); if (ui.cable) cableNote();
   ui.rewindSrc = ui.live ? ui.capSrc : 'all'; // never blank when Patch is off and drums play!
-  ui.rewind = true; $('rewind').hidden = false;
-  past30 = null; pick = -1;
-  setRewindMode(false); guide();
+  ui.rewind = true; $('rewind').hidden = false; $('back').setAttribute('aria-expanded', 'true');
+  readTape(); guide();
 }
 function clipAt(i) {
   const g = past30.segs, joined = (a, b) => g[a] && g[b] && !g[a].hand && !g[b].hand && g[a].b === g[b].a;
-  let a = i, b = i; if (span === 2) { if (joined(i, i + 1)) b = i + 1; else if (joined(i - 1, i)) a = i - 1; }
+  let a = i, b = i; if (ui.capLen === 8) { if (joined(i, i + 1)) b = i + 1; else if (joined(i - 1, i)) a = i - 1; }
   const changed = g[a].changed || g[b].changed || g[a].patch !== g[b].patch;
-  return { a, b, from: g[a].a, to: g[b].b, hand: g[a].hand, short: g[a].short || g[b].short, patch: g[a].patch, changed, recipe: a === b && !changed ? g[a].recipe : null };
+  let from = g[a].a, to = g[b].b, part = false;
+  if (ui.capLen === 1) { const beat = 60 / S.bpm * past30.sr; from = Math.floor(Math.min(from + pickBeat * beat, Math.max(from, to - beat))); if (to - from > beat) to = Math.floor(from + beat); part = from !== g[a].a || to !== g[b].b; }
+  return { a, b, from, to, hand: g[a].hand, short: !part && (g[a].short || g[b].short), patch: g[a].patch, changed, recipe: a === b && !changed && !part ? g[a].recipe : null };
 }
 const loudest = (d, a, b) => { let m = 0; for (let i = a; i < b; i += 4) m = Math.max(m, Math.abs(d[i])); return m; };
-function showEarlier() {
-  if (!ui.rewind || ui.loomMode) return;
-  const r = past30, box = $('eBars'); span = ui.capLen === 8 ? 2 : 1; pick = -1;
-  box.replaceChildren(...r.segs.map((s, i) => { const back = Math.round((r.len - s.a) / r.sr), silent = loudest(r.d, s.a, s.b) < .003;
-    const b = el('button', { disabled: silent, onclick: () => choose(i) }, el('canvas'), el('small', { textContent: back + 's' })); b.style.flexGrow = (s.b - s.a) / r.sr;
-    b.setAttribute('aria-label', `${s.hand ? 'Played by hand' : s.short ? 'Unfinished bar' : 'Bar'}, ${back} seconds back${silent ? ', silent' : ''}`); return b; }));
-  const any = [...box.children].some(b => !b.disabled);
-  $('eSay').textContent = any ? 'Tap a bar to hear it. Catch puts it on a pad.' : ui.capSrc === 'all' ? 'Nothing here yet. Press Play loop or hold a key first.' : 'The patch has not made a sound here yet. Press Play loop or hold a key first.';
-  box.scrollLeft = box.scrollWidth; drawEarlier();
+function showEarlier() { // the tape has arrived: rule it off in bars
+  const r = past30; if (!ui.rewind || !r) return;
+  r.ready = true; pick = -1;
+  $('eBars').replaceChildren(...r.segs.map((q, i) => {
+    q.silent = loudest(r.d, q.a, q.b) < .003;
+    const back = Math.round((r.len - q.a) / r.sr), wide = (q.b - q.a) / r.len * 100;
+    const b = el('button', { disabled: q.silent, onclick: () => choose(i) }, el('span', { textContent: back + 's' }));
+    b.style.left = q.a / r.len * 100 + '%'; b.style.width = wide + '%';
+    b.setAttribute('aria-label', `${q.hand ? 'Played by hand' : q.short ? 'Unfinished bar' : 'Bar'}, ${back} seconds back${q.silent ? ', silent' : ''}`); return b; }));
+  $('eSay').textContent = r.segs.some(q => !q.silent) ? 'Tap a bar to hear it. Drag to loop any moment, and drag up or pinch for a shorter loop.'
+    : ui.rewindSrc === 'all' ? 'Nothing here yet. Press Play loop or hold a key first.' : 'The patch has not made a sound here yet. Press Play loop, or switch to Everything.';
+  drawTape(); renderCatch();
 }
-function drawEarlier() {
-  if (!past30) return;
-  const c = pick < 0 ? null : clipAt(pick), r = past30, top = Math.max(.01, loudest(r.d, 0, r.len));
-  [...$('eBars').children].forEach((b, i) => { const on = !!c && i >= c.a && i <= c.b, s = r.segs[i]; b.setAttribute('aria-pressed', on);
-    const [g, w, h] = fit(b.firstChild); g.fillStyle = COL.sound;
-    for (let x = 0; x < w; x += 3) { const y = Math.max(1, loudest(r.d, Math.floor(s.a + x / w * (s.b - s.a)), Math.floor(s.a + Math.min(1, (x + 3) / w) * (s.b - s.a))) / top * h * .46); g.fillRect(x, h / 2 - y, 2, y * 2); } });
-  $('eB').setAttribute('aria-pressed', ui.capLen === 1); $('e1').setAttribute('aria-pressed', ui.capLen === 4); $('e2').setAttribute('aria-pressed', ui.capLen === 8);
-  syncRewindSrcBtns();
-  renderCatch();
+function markBars() {
+  const c = past30?.ready && pick >= 0 ? clipAt(pick) : null;
+  [...$('eBars').children].forEach((b, i) => b.setAttribute('aria-pressed', !!c && i >= c.a && i <= c.b));
 }
-function choose(i) {
-  pick = i; hush(); drawEarlier(); const c = clipAt(i), r = past30, d = SongEngine.clip(r.d.slice(c.from, c.to), r.sr, c.hand); if (!d) return;
-  const b = ctx.createBuffer(1, d.length, r.sr); b.copyToChannel(d, 0);
-  const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination);
-  if (speaker) speaker.gain.setTargetAtTime(.25, ctx.currentTime, .02);
-  src.onended = () => { if (preview === src) { preview = null; if (speaker) speaker.gain.setTargetAtTime(1, ctx.currentTime, .04); } };
-  preview = src; src.start();
-  $('eSay').textContent = r.src === 'all' ? 'This is the full mix, so it keeps no patch. Catch puts it on a pad.' : c.changed ? 'The patch moved during this bar. Catch keeps the settings from its start.' : 'Catch puts this bar on a pad.';
+function syncTapeBtns() {
+  for (const [id, n] of [['eB', 1], ['e1', 4], ['e2', 8]]) $(id).setAttribute('aria-pressed', ui.capLen === n);
+  $('ePatch').setAttribute('aria-pressed', ui.rewindSrc === 'patch'); $('eAll').setAttribute('aria-pressed', ui.rewindSrc === 'all');
+}
+function pickAt(x) {
+  const at = x * past30.len, i = past30.segs.findIndex(q => at >= q.a && at < q.b);
+  if (i < 0 || past30.segs[i].silent) { $('eSay').textContent = 'That part of the tape is silent.'; return; }
+  choose(i, Math.floor((at - past30.segs[i].a) / (60 / S.bpm * past30.sr)));
+}
+function choose(i, beat = 0) { // the latest gesture wins: picking a bar lets go of any loop
+  if (ui.loomActive || loomHold || loomBuf?.big) { stopLoom(); if (loomBuf?.big) loomBuf = null; }
+  dropTape(); hush(); pick = i; pickBeat = beat;
+  const c = clipAt(i), r = past30, d = SongEngine.clip(r.d.slice(c.from, c.to), r.sr, c.hand);
+  if (!d) { pick = -1; $('eSay').textContent = 'That part of the tape is silent.'; }
+  else {
+    const b = ctx.createBuffer(1, d.length, r.sr); b.copyToChannel(d, 0);
+    const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination);
+    if (speaker) speaker.gain.setTargetAtTime(.25, ctx.currentTime, .02);
+    src.onended = () => { if (preview === src) { preview = null; if (speaker) speaker.gain.setTargetAtTime(1, ctx.currentTime, .04); drawTape(); } };
+    preview = src; src.t0 = ctx.currentTime; src.start();
+    $('eSay').textContent = r.src === 'all' ? 'This is the full mix, so it keeps no patch. Catch puts it on a pad.' : c.changed ? 'The patch moved during this bar. Catch keeps the settings from its start.' : 'Catch puts this on a pad, with its patch.';
+  }
+  drawTape(); renderCatch();
 }
 function renderPlaceBar() {
   const pl = ui.placing; if (!pl) { $('placeBar').hidden = true; return; }
@@ -899,26 +895,17 @@ function renderPlaceBar() {
     : 'All eight pads are full. Tap the pad you want to replace.';
   $('placeBar').replaceChildren(el('span', { textContent: msg }), btn('Cancel', cancelPlacement));
 }
-$('back').onclick = earlier; $('eClose').onclick = closeRewind;
+$('back').onclick = openTape; $('eClose').onclick = closeRewind;
 $('eB').onclick = $('e1').onclick = $('e2').onclick = e => {
   ui.capLen = e.currentTarget.id === 'eB' ? 1 : e.currentTarget.id === 'e2' ? 8 : 4;
-  span = ui.capLen === 8 ? 2 : 1; pads();
-  if (past30) pick < 0 ? drawEarlier() : choose(pick);
+  syncTapeBtns(); pads();
+  if (past30?.ready && pick >= 0) choose(pick, pickBeat);
 };
-$('ePatch').onclick = $('eAll').onclick = async e => {
-  const next = e.currentTarget.id === 'eAll' ? 'all' : 'patch';
-  if (ui.loomMode) {
-    if (next === ui.loomSrc) return;
-    ui.loomSrc = next; syncRewindSrcBtns();
-    $('eSay').textContent = 'Reading last 8 seconds…';
-    await audio(); send({ t: 'loomSnap', src: ui.loomSrc });
-    return;
-  }
-  if (next === ui.rewindSrc) return;
-  ui.rewindSrc = next; ui.capSrc = next; pads(); hush(); syncRewindSrcBtns();
-  if (ui.rewind) { past30 = null; pick = -1; $('eSay').textContent = 'Reading the last 30 seconds…'; await audio(); send({ t: 'recent', src: ui.rewindSrc }); }
+$('ePatch').onclick = $('eAll').onclick = e => {
+  const next = e.currentTarget.id === 'eAll' ? 'all' : 'patch'; if (next === ui.rewindSrc) return;
+  ui.rewindSrc = ui.capSrc = next; pads(); readTape();
 };
-addEventListener('resize', () => { if (ui.rewind && !$('rewind').hidden && past30) drawEarlier(); });
+addEventListener('resize', () => { if (ui.rewind) drawTape(); });
 
 /* ---------- drawing the patch ---------- */
 const jacks = {}, scopes = [], outs = [], mdots = {};
@@ -1227,22 +1214,42 @@ addEventListener('pointerup', e => {
 });
 addEventListener('pointercancel', () => { if (padDrag) clearPeel(); });
 const padCanvases = [];
+/* A sound's silhouette, read from the sound itself: length sets its width, loudness its outline, brightness its teeth. */
+const silhouettes = new WeakMap();
+function silhouette(p) {
+  const s = p && smp[p.sid]; if (!s) return null;
+  const known = silhouettes.get(s) || new Map(), key = `${p.start}|${p.end}|${p.semi || 0}`; if (known.has(key)) return known.get(key);
+  const n = s.d.length, a = Math.max(0, Math.floor(p.start * n)), b = Math.min(n, Math.max(a + 32, Math.floor(p.end * n)));
+  const N = 96, amp = new Float32Array(N), teeth = new Float32Array(N), pitch = Math.pow(2, (p.semi || 0) / 12), top = Math.max(.003, loudest(s.d, a, b));
+  let end = b; while (end > a + 256 && loudest(s.d, end - 256, end) < top * .05) end -= 256; // leave out the quiet tail
+  for (let k = 0; k < N; k++) {
+    const i0 = Math.floor(a + k / N * (end - a)), i1 = Math.min(end, Math.max(i0 + 2, Math.floor(a + (k + 1) / N * (end - a))));
+    let m = 0, e = 0, de = 0; for (let i = i0; i < i1; i++) { const x = s.d[i], y = x - (i ? s.d[i - 1] : 0); m = Math.max(m, Math.abs(x)); e += x * x; de += y * y; }
+    amp[k] = Math.sqrt(m * Math.sqrt(e / Math.max(1, i1 - i0))); // peak and body together, so one click cannot flatten the rest
+    const hz = e > 1e-9 ? Math.sqrt(de / e) * s.sr / 6.283 * pitch : 0; // average brightness
+    teeth[k] = Math.max(0, Math.min(1, Math.log2(Math.max(1, hz / 300)) / 4.5));
+  }
+  const most = Math.max(1e-4, ...amp); for (let k = 0; k < N; k++) amp[k] = Math.pow(amp[k] / most, .8);
+  const sil = { amp, teeth, sec: (end - a) / s.sr / pitch, shown: (end - a) / (b - a) };
+  if (known.size > 24) known.clear(); known.set(key, sil); silhouettes.set(s, known); return sil;
+}
+function traceSilhouette(g, sil, rev, x, y, w, h) { // fills a mirrored shape centred on y
+  const N = sil.amp.length, n = Math.max(8, Math.round(w / 1.6)), up = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, mid = (rev ? 1 - u : u) * (N - 1), half = N / n / 2;
+    let v = 0, z = 0; for (let k = Math.max(0, Math.round(mid - half)); k <= Math.min(N - 1, Math.round(mid + half)); k++) if (sil.amp[k] >= v) { v = sil.amp[k]; z = sil.teeth[k]; }
+    up.push([x + u * w, Math.max(.8, v * h / 2 * (i % 2 ? 1 - .85 * z : 1))]);
+  }
+  g.beginPath(); up.forEach(([px, q], i) => i ? g.lineTo(px, y - q) : g.moveTo(px, y - q));
+  for (let i = up.length - 1; i >= 0; i--) g.lineTo(up[i][0], y + up[i][1]);
+  g.closePath(); g.fill();
+}
 function drawPadWave(c, p, pos) {
-  if (!c || !c.clientWidth || !p || !smp[p.sid]) return;
-  const [g, w, h] = fit(c), d = smp[p.sid].d, n = d.length;
-  const a = Math.max(0, Math.floor(p.start * n)), b = Math.min(n, Math.max(a + 32, Math.floor(p.end * n)));
-  let top = .01; for (let i = a; i < b; i += 8) top = Math.max(top, Math.abs(d[i] || 0));
-  g.fillStyle = c.closest('.pad.hit') ? '#201F1Daa' : pos != null ? COL.sound : '#FF6E5088';
-  for (let x = 0; x < w; x += 3) {
-    const i0 = Math.floor(a + x / w * (b - a)), i1 = Math.max(i0 + 1, Math.floor(a + (x + 3) / w * (b - a)));
-    let m = 0; for (let i = i0; i < i1; i += 4) m = Math.max(m, Math.abs(d[i] || 0));
-    const y = Math.max(1, m / top * h * .42);
-    g.fillRect(x, h / 2 - y, 2, y * 2);
-  }
-  if (pos != null && pos >= 0 && pos <= 1) {
-    g.fillStyle = COL.time;
-    g.fillRect(Math.round(pos * (w - 3)), 0, 3, h);
-  }
+  const sil = c && c.clientWidth ? silhouette(p) : null; if (!sil) return;
+  const [g, w, h] = fit(c), sw = (w - 12) * Math.max(.2, Math.min(1, Math.sqrt(sil.sec / 2))), x = (w - sw) / 2; // two seconds or more fills the pad
+  g.fillStyle = c.closest('.pad.hit') ? '#201F1Daa' : pos != null ? COL.sound : '#FF6E50A0';
+  traceSilhouette(g, sil, p.rev, x, h * .57, sw, h * .74); // a little low, so the name stays readable
+  if (pos != null && pos >= 0 && pos <= sil.shown) { const at = pos / sil.shown; g.fillStyle = COL.time; g.fillRect(Math.round(x + (p.rev ? 1 - at : at) * (sw - 3)), 0, 3, h); }
 }
 const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
 function padStatusBadge(p) {
@@ -1979,7 +1986,7 @@ function frame() {
       if ($('reelL')) $('reelL').style.transform = tf;
       if ($('reelR')) $('reelR').style.transform = tf;
     }
-    if (ui.rewind && ui.loomMode && loomBuf && n.loomPos >= 0) drawLoom(n.loomPos);
+    if (ui.rewind && (preview || (ui.loomActive && loomBuf?.big))) drawTape();
     for (const f of flows) { let v = f[1] < 4 ? Math.abs(n.v[f[1]]) : 0; if (f[1] >= 4) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); } f[3] = Math.min(1, v); f[0].style.opacity = f[3]; if (f[4]) f[4].style.strokeWidth = (!calm && !ui.ear) ? (5.5 + f[3] * 3.2).toFixed(1) : '6'; }
     const p = S.patch.p, cs = S.patch.cables;
     for (const [key, [dot, d, jack]] of Object.entries(mdots)) {

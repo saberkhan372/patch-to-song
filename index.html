@@ -246,7 +246,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #tapeSlot{position:relative;flex:none;border-bottom:1px solid var(--line);background:var(--well)}
 #tapeBar{display:flex;align-items:center;gap:7px;padding:4px max(12px,1.2vw);min-height:52px}
 #back{flex:0 0 auto;min-height:42px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--plate);color:var(--ink)}
-#back[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+#back[aria-expanded=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
 .tapeShell{flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:var(--screen);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:2px 8px;box-shadow:inset 0 2px 6px #00000077;position:relative}
 .reel{width:24px;height:24px;flex:none;color:#8D8399;transition:color .15s}
 .tapeShell.live .reel{color:var(--screen-ink)}
@@ -255,20 +255,18 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #liveTape:active{cursor:grabbing}
 #tapeSpeed{flex:0 0 auto;min-height:26px;padding:0 7px;font-size:var(--t4);font-weight:700;background:var(--plate);color:var(--ink);border:0;border-radius:var(--r-screen);box-shadow:none}
 #tapeSpeed[hidden]{display:none!important}
-#openLoom{flex:0 0 auto;min-height:42px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--plate);color:var(--ink)}
-#openLoom[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
 
-/* Expanded Rewind / Time Loom Instrument Overlay (anchored cleanly above tape!) */
+/* The tape, opened: 30 seconds on one ribbon, above the rolling strip */
 #rewind{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:32;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px}
 #rewind[hidden],#placeBar[hidden],#rippleBar[hidden],#sharedBar[hidden]{display:none!important}
 #rewind .seg{background:var(--well)}
-#eBars{display:flex;gap:5px;overflow-x:auto;padding:3px}#eBars[hidden]{display:none!important}
-#eBars button{flex:1 0 54px;padding:5px 4px;display:grid;gap:3px;justify-items:center;background:var(--screen);color:var(--screen-ink);border-color:var(--screen-line);box-shadow:none}
-#eBars button canvas{opacity:.55}#eBars button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:-1px;border-color:var(--screen-ink)}#eBars button[aria-pressed=true] canvas{opacity:1}
-#eBars canvas{width:100%;height:74px;display:block;pointer-events:none}
-#eBars small{font-size:var(--t4);font-weight:700}
-#loomBox{display:grid;gap:8px}#loomBox[hidden]{display:none!important}
-#loomWave{width:100%;height:190px;background:var(--screen);border-radius:var(--r-key);display:block;touch-action:none;cursor:ew-resize;border:1.5px solid var(--screen-line);box-shadow:inset 0 2px 8px #00000077}
+#tapeRoll{background:var(--screen);border:1.5px solid var(--screen-line);border-radius:var(--r-key);box-shadow:inset 0 2px 8px #00000077;overflow:hidden}
+#bigTape{width:100%;height:150px;display:block;touch-action:none;cursor:pointer}
+#eBars{position:relative;height:30px;border-top:1px solid var(--screen-line)}
+#eBars button{position:absolute;top:0;height:100%;min-height:0;min-width:0;padding:0 4px;text-align:left;border:0;border-left:1px solid #F4C83B66;border-radius:0;background:none;box-shadow:none;color:var(--screen-ink);font-size:var(--t4);font-weight:700;overflow:hidden;white-space:nowrap}
+#eBars button:disabled{opacity:.4}
+#eBars button[aria-pressed=true]{background:var(--sound);color:var(--ink)}
+#eBars button:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-3px}
 #eSay{font-size:var(--t3);color:var(--soft);font-weight:600}
 
 /* In-place Dock Bars inside #tapeSlot (0px overlap on rack sliders!) */
@@ -399,7 +397,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   .mod{padding:4px 7px;gap:2px}
   .mod canvas{min-height:20px;height:24px}#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:26px;height:30px}
   .waves button{min-height:24px}input[type=range]{height:18px}.steps input[type=range],.vsl input[type=range]{height:100%}
-  #tapeBar{min-height:44px;padding-block:3px}#liveTape{height:34px}#back,#openLoom{min-height:36px}
+  #tapeBar{min-height:44px;padding-block:3px}#liveTape{height:34px}#back{min-height:36px}
   #deck{padding-block:4px}.pad{height:50px}
   #handBar{padding-block:3px}#keys button,#handSteps button[data-hs]{min-height:36px}
 }
@@ -474,14 +472,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 </main>
 <div id="say" class="sr" aria-live="polite"></div>
 <div id="deckWrap">
- <div id="rewind" hidden role="region" aria-label="Last 30 seconds and Time Loom">
-  <div class="row"><h2 id="eTitle">Tape</h2><div class="seg" role="group" aria-label="Rewind mode"><button id="eBrowse" aria-pressed="true">Last 30s</button><button id="eLoom" aria-pressed="false">Loom</button></div><span class="grow"></span><div class="seg" id="eLenSeg" role="group" aria-label="Clip length"><button id="eB">1 beat</button><button id="e1">1 bar</button><button id="e2">2 bars</button></div><div class="seg" role="group" aria-label="What to capture"><button id="ePatch">Patch</button><button id="eAll">Everything</button></div><button id="eClose" aria-label="Close Rewind">×</button></div>
-  <div id="eBars" role="group" aria-label="Recent bars, oldest first"></div>
-  <div id="loomBox" hidden>
-   <canvas id="loomWave" aria-label="Time Loom ribbon. Drag sideways to scrub, drag up or pinch two fingers to tighten the loop."></canvas>
-   <div class="row"><button id="loomHold" aria-pressed="false" title="Keep the trapped loop playing hands-free">Hold</button><div class="seg" role="group" aria-label="Loom speed"><button id="lmRev" data-r="-1">−1×</button><button id="lmHalf" data-r="0.5">0.5×</button><button id="lmNorm" data-r="1" aria-pressed="true">1×</button><button id="lmDbl" data-r="2">2×</button></div><span class="grow"></span></div>
-  </div>
-  <div class="row"><p id="eSay" aria-live="polite" class="grow"></p></div>
+ <div id="rewind" hidden role="region" aria-label="The last 30 seconds of tape">
+  <div class="row"><h2 id="eTitle">Last 30 seconds</h2><span class="grow"></span><div class="seg" role="group" aria-label="Clip length"><button id="eB">1 beat</button><button id="e1">1 bar</button><button id="e2">2 bars</button></div><div class="seg" role="group" aria-label="What to catch"><button id="ePatch">Patch</button><button id="eAll">Everything</button></div><button id="eClose" aria-label="Close the tape">×</button></div>
+  <div id="tapeRoll"><canvas id="bigTape" aria-label="The last 30 seconds. Tap a bar to pick it, or drag to loop any moment. Bars are also buttons below."></canvas><div id="eBars" role="group" aria-label="Bars, oldest first"></div></div>
+  <div class="row"><button id="loomHold" aria-pressed="false" title="Keep the loop playing hands-free">Hold</button><div class="seg" role="group" aria-label="Loop speed"><button id="lmRev" data-r="-1">−1×</button><button id="lmHalf" data-r="0.5">0.5×</button><button id="lmNorm" data-r="1" aria-pressed="true">1×</button><button id="lmDbl" data-r="2">2×</button></div><p id="eSay" aria-live="polite" class="grow"></p></div>
  </div>
  <div id="tapeSlot">
   <div id="placeBar" hidden class="row" aria-live="polite"></div>
@@ -489,14 +483,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <div id="sharedBar" hidden class="row" aria-live="polite"></div>
   <div id="note" hidden class="row" aria-live="polite"></div>
   <div id="tapeBar" role="region" aria-label="Live rolling tape">
-   <button id="back" aria-pressed="false" title="Browse the last 30 seconds by bar">30s</button>
+   <button id="back" aria-expanded="false" aria-controls="rewind" title="Open the last 30 seconds of tape">30s</button>
    <div class="tapeShell" id="tapeShell">
     <svg class="reel" id="reelL" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <canvas id="liveTape" aria-label="Live rolling tape showing the last 8 seconds. Drag directly to grab and scrub your past live."></canvas>
-    <button id="tapeSpeed" hidden title="Active Time Loom speed — tap to reset to 1×">1×</button>
+    <button id="tapeSpeed" hidden title="Loop speed. Tap to go back to 1×">1×</button>
     <svg class="reel" id="reelR" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
    </div>
-   <button id="openLoom" aria-pressed="false" title="Open the full Time Loom instrument">Loom</button>
   </div>
  </div>
  <div id="deck" role="region" aria-label="Catch deck and pads">

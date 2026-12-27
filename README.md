@@ -6,7 +6,7 @@ A zero-build static browser instrument for learning modular synthesis, sampling 
 
 ## What it does
 - **Patch:** Seven flat, color-coded modules (Sequencer, Envelope, LFO, Oscillator, Filter, Amp, Output) with any-to-any cable routing, live scopes, cable listening + mini signal trace, and 3 built-in predict-and-repair challenges.
-- **Capture:** A rolling 30-second audio buffer that saves the exact patch behind every captured pad (**Open its patch**) and lets you go back bar by bar (**30s**) or loop any moment (**Loom**). One **Catch** button takes whatever you are holding.
+- **Capture:** A rolling 30-second audio buffer that saves the exact patch behind every captured pad (**Open its patch**) and opens as one ribbon of tape (**30s**): tap a bar to pick it, or drag to loop any moment. One **Catch** button takes whatever you are holding.
 - **Sequence & Song:** Eight sample pads (trim, pitch, reverse, 4-way chop), four 16-step patterns (`A–D`), a block song arranger with per-part pad mutes, live pattern-change recording, local `IndexedDB` autosave, and WAV export.
 
 ## Run locally
