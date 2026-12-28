@@ -686,9 +686,9 @@ function loadLinks() {
     ${cut('const BASE =', 'function ratchetTeeth')}
     ${cut('function aidOf', 'function padParentAids')}
     let S = fresh();
-    ${cut('const CLAMP =', 'function puzzleMatches')}
+    ${cut('const CLAMP =', 'function startMakePuzzle')}
     ${cut('const MAX_SONG_HASH', 'function renderSharedBar')}
-    return { get S() { return S; }, smp, pad, clone, mkPart, encodeSongPayload, decodeSongUrl, encodePuzzle, decodePuzzle };
+    return { get S() { return S; }, smp, pad, clone, mkPart, encodeSongPayload, decodeSongUrl, encodePuzzle, decodePuzzle, puzzleMatches };
   `)(SongEngine, OUTS, INS);
 }
 function catchBar(p, samples = {}, set = {}, bars = 2) {
@@ -1026,4 +1026,76 @@ test('Perform live master filter is audible in Song mode and exact-zero when byp
   assert.ok(wet.every(Number.isFinite));
   const diff = relRms(dry, wet);
   assert.ok(diff > 0.15, `expected audible Song perf filter difference >15%, got ${(diff * 100).toFixed(2)}%`);
+});
+
+test('Transitions: switching a part between Filter and Volume while it plays does not click', () => {
+  const jump = d => { let m = 0; for (let i = 1; i < bar; i++) m = Math.max(m, Math.abs(d[i] - d[i - 1])); return m; };
+  const at = Math.round(bar * .55 / 128) * 128, plain = jump(playMoves(128, ['']).out);
+  for (const [a, b] of [['f', 'v'], ['v', 'f']]) {
+    const r = playMoves(128, [flat(a, 'c')], { edit: { at, f: s => { s[0].mv = flat(b, 'c'); } } }).out;
+    assert.ok(jump(r) < plain * 1.1 + .02); assert.ok(relRms(playMoves(128, [flat(b, 'c')]).out.subarray(bar - 9000, bar), r.subarray(bar - 9000, bar)) < .02, 'and settles on the new kind');
+  }
+});
+
+/* ---------- faithful links and fair puzzles ---------- */
+function catchWith(p, during, bars = 1) { // render, running during(e, sample) every 128 samples, then catch the last bar
+  let got; const e = new SongEngine(sr, m => { if (m.t === 'captured') got = m; });
+  e.msg({ t: 'patch', patch: p }); e.msg({ t: 'set', v: { bpm: 120, pats: [Array(8).fill(0)] } }); e.msg({ t: 'play', mode: 'loop' });
+  for (let i = 0; i < bar * (bars + 1) + 256; i += 128) { during?.(e, i); e.render(new Float32Array(128), 128); }
+  e.msg({ t: 'capture', src: 'patch', beats: 4, id: 'patch' }); return got;
+}
+const viaLink = (c, app = loadLinks()) => { app.smp.s1 = { d: c.d, sr }; app.S.pads[3] = app.pad('S', 's1', JSON.parse(c.patch), c.changed, c.recipe); const enc = app.encodeSongPayload(), out = app.decodeSongUrl('#song=' + enc.code), q = out.data.pads[3]; return { enc, out, q, d: q && out.localSmp[q.sid].d }; };
+
+test('links keep knob moves and re-plugging made while the sound was caught', () => {
+  const p = gated({ filtCut: 5000 }), c = catchWith(p, (e, i) => {
+    if (i < bar * 1.3 || i > bar * 1.8 || i % 512) return;
+    const q = structuredClone(p); q.p.filtCut = 5000 - 4700 * (i / bar - 1.3) / .5; if (i > bar * 1.6) q.cables = q.cables.filter(x => x !== 'env.out>amp.mod'); e.msg({ t: 'patch', patch: q });
+  });
+  assert.ok(c.changed && c.recipe.evs.filter(e => e.t === 'patch').length > 64);
+  const r = viaLink(c); assert.equal(r.q.changed, true); assert.ok(r.enc.code.length < 9000, `${r.enc.code.length}`);
+  assert.ok(relRms(c.d, r.d) < .06, `${relRms(c.d, r.d)}`);
+  const steady = catchWith(p); assert.ok(relRms(steady.d, viaLink(steady).d) < .02); assert.equal(viaLink(steady).q.changed, false);
+  assert.ok(relRms(c.d, steady.d) > .3, 'the moves matter in this example');
+});
+
+test('links keep slow Random LFO on Noise in step', () => {
+  for (const lfoRate of [.3, .47, .75]) {
+    const p = gated({ oscWave: 4, lfoShape: 3, lfoRate }); p.cables.push('lfo.out>filter.mod'); p.p.filtMod = .8;
+    const c = catchWith(p, null, 3), r = viaLink(c); assert.ok(relRms(c.d, r.d) < .02, `${lfoRate} Hz: ${relRms(c.d, r.d)}`);
+  }
+});
+
+test('links carry a 12-second hand take whole, and name a take that is too long', () => {
+  const take = (secs, gap) => { let got; const e = new SongEngine(sr, m => { if (m.t === 'captured') got = m; }); e.msg({ t: 'patch', patch: gated({ envS: .8 }) }); e.render(new Float32Array(2048), 2048);
+    for (let i = 0, k = 0; i < sr * secs; i += gap, k++) { e.msg({ t: 'key', deg: k % 8 }); e.render(new Float32Array(gap), gap); } e.msg({ t: 'key', deg: null }); e.msg({ t: 'capture', src: 'patch', beats: 4, id: 'h' }); return got; };
+  const c = take(12.3, 5500), r = viaLink(c); assert.ok(c.recipe.evs.length > 90);
+  assert.equal(r.d.length, c.d.length); assert.ok(relRms(c.d, r.d) < .02, `${relRms(c.d, r.d)}`);
+  const long = viaLink(take(20, 9000)); assert.deepEqual(long.enc.skipped, ['S']); assert.equal(long.q, null);
+});
+
+test('puzzles: what you can hear decides, not what you cannot', () => {
+  const { puzzleMatches: same } = loadLinks(), ok = gated({ envA: .004, envD: .3, fxMode: 0, fxTime: .3, outVol: .7, oscMod: .1 }), v = (o, f) => { const q = structuredClone(ok); Object.assign(q.p, o); f?.(q); return q; };
+  assert.ok(same(ok, ok)); assert.ok(!same(v({ outVol: 0 }), ok), 'silent is not solved'); assert.ok(same(v({ outVol: .55 }), ok));
+  assert.ok(same(v({ envA: .003 }), ok)); assert.ok(!same(v({ envA: .2 }), ok)); assert.ok(!same(v({ filtCut: 300 }), ok));
+  assert.ok(same(v({ fxTime: .9, fxMode: 2, lfoRate: 20, oscMod: .9, filtMod: -1 }), ok), 'unplugged Space, LFO and sweep do not count');
+  assert.ok(!same(v({}, q => q.cables.push('lfo.out>osc.mod')), ok)); assert.ok(!same(v({ scale: 1 }), ok)); assert.ok(!same(v({ on: 254 }), ok));
+  const off = structuredClone(ok); off.p.on = 254; const w = structuredClone(off); w.p.notes[0] = 9; assert.ok(same(w, off), 'the note of a step that is off'); w.p.notes[1] = 9; assert.ok(!same(w, off));
+  const space = v({}, q => { q.cables = q.cables.filter(c => c !== 'amp.out>out.in').concat('amp.out>fx.in', 'fx.out>out.in'); }), s2 = structuredClone(space); s2.p.fxTime = .9; assert.ok(!same(s2, space));
+});
+
+test('Harmony: a key change does not change how loud a resonant pad is', () => {
+  const p = gated({ filtCut: 330, filtRes: .75, filtMode: 1, notes: Array(8).fill(5), envS: 1 }), c = catchBar(p), all = d => level(d, 0, d.length);
+  const raw = Math.max(...[-5, -2, 3, 5, 7].map(t => Math.abs(20 * Math.log10(all(SongEngine.regrow(c.recipe, null, p, t).d) / all(c.d))))); assert.ok(raw > 4, `example needs levelling: ${raw}`);
+  for (const t of [-5, -2, 3, 5, 7]) { const v = SongEngine.retune(living(p, c), { m: { d: c.d, sr } }, t).d; assert.ok(Math.abs(20 * Math.log10(all(v) / all(c.d))) < 1.5, `${t}`); assert.ok(v.every(x => Math.abs(x) <= 1.0001)); }
+});
+
+test('Ripple and the loop check reach the last pad of an 8-pad family, in either pad order', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8');
+  const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+  for (const reversed of [false, true]) {
+    const app = loadLinks(); family(app, 8, { reversed });
+    const f = new Function('S', `${cut('function aidOf', 'function padParentAids')}${cut('function padParentAids', '\nfunction ')}${cut('function padFamilySet', '\nfunction ')}${cut('function findDescendants', 'function rippleAncestor')} return { findDescendants, wouldCycle, padFamilySet };`)(app.S);
+    const at = n => app.S.pads.find(p => p.name === 'Gen ' + n).aid;
+    assert.equal(f.findDescendants(at(0)).length, 7); assert.equal(f.wouldCycle(at(0), at(7)), true); assert.equal(f.wouldCycle(at(7), at(0)), false);
+  }
 });
