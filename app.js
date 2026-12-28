@@ -135,12 +135,12 @@ function loadDemo() {
     past = [...prev.past, prev.last]; if (past.length > 100) past.shift(); future = [];
     last = prev.last;
   }
-  S = ratchetTeeth(); ui.playPat = ui.editPat = 0; ui.pad = 3; ui.live = false; ui.cable = null;
+  S = ratchetTeeth(); ui.playPat = ui.editPat = 0; ui.editLock = false; ui.pad = 3; ui.live = false; ui.cable = null;
   renderSharedBar(); commit(); all(); view('song');
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, accBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0 };
+const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0 };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
@@ -278,12 +278,14 @@ function heard(m) {
   if (m.t === 'snap') ui.snap = m;
   else if (m.t === 'bar') {
     if (ui.mode === 'loop') {
-      const changed = m.pat !== ui.playPat || m.pat === ui.queued;
-      if (m.pat === ui.queued) ui.queued = null;
-      if (m.pat !== ui.playPat) ui.playPat = m.pat;
-      if (changed) patternChrome();
+      const patChanged = m.pat !== ui.playPat, qCleared = m.pat === ui.queued;
+      if (qCleared) ui.queued = null;
+      if (patChanged) ui.playPat = m.pat;
+      if (ui.playPat === ui.editPat && ui.editLock) ui.editLock = false;
+      if (patChanged && !ui.editLock && !ui.stepPress && ui.editPat !== ui.playPat) { ui.editPat = ui.playPat; pattern(); }
+      else if (patChanged || qCleared) patternChrome();
     } else if (m.pat !== lastPat) {
-      ui.playPat = ui.editPat = m.pat; pattern();
+      ui.playPat = ui.editPat = m.pat; ui.editLock = false; pattern();
     }
     lastPat = m.pat;
     if (ui.rec) { const r = ui.rec, z = r[r.length - 1];
@@ -1577,17 +1579,19 @@ function setStepState(r, s, on, acc) {
   sync('all'); if (r > 2 && on && S.pads[r]) did('step'); commit(); pattern(); song();
 }
 function bindStepGestures(b, r, s) {
-  let downY = null, dragged = false;
-  b.onpointerdown = e => { if (e.button > 0) return; downY = e.clientY; dragged = false; };
+  let downY = null, dragged = false, pressing = false;
+  const endPress = () => { downY = null; if (pressing) { pressing = false; ui.stepPress = Math.max(0, ui.stepPress - 1); } };
+  b.onpointerdown = e => { if (e.button > 0) return; downY = e.clientY; dragged = false; if (!pressing) { pressing = true; ui.stepPress++; } };
   b.onpointermove = e => {
     if (downY == null) return;
     const dy = e.clientY - downY;
     if (Math.abs(dy) < 10) return;
-    dragged = true; downY = null;
+    dragged = true; endPress();
     setStepState(r, s, true, dy < 0);
   };
-  b.onpointerup = b.onpointercancel = () => { downY = null; };
+  b.onpointerup = b.onpointercancel = endPress;
   b.onclick = e => {
+    endPress();
     if (dragged) { dragged = false; return; }
     const p = ui.editPat, isOn = !!(S.pats[p][r] >> s & 1), isAcc = !!(S.acc[p][r] >> s & 1);
     if (ui.accBrush || e.shiftKey) setStepState(r, s, true, !isOn || !isAcc);
@@ -1612,7 +1616,12 @@ function patternChrome() {
   syncGrooveUI();
   keepFocus(() => {
     $('tabs').replaceChildren(el('span', { className: 'patlbl', textContent: 'Edit' }), ...'ABCD'.split('').map((n, i) => {
-      const b = btn(n, () => { ui.editPat = i; if (!ui.playing) ui.playPat = i; pattern(); });
+      const b = btn(n, () => {
+        ui.editPat = i;
+        if (!ui.playing) { ui.playPat = i; ui.editLock = false; }
+        else if (ui.mode === 'loop') ui.editLock = i !== ui.playPat;
+        pattern();
+      });
       b.id = 'tab' + i; b.setAttribute('aria-pressed', i === ui.editPat); b.setAttribute('aria-label', `Edit pattern ${n}`); return b;
     }));
     $('launch').replaceChildren(...'ABCD'.split('').map((n, i) => {
@@ -1622,15 +1631,23 @@ function patternChrome() {
       const b = btn(n, () => launchPat(i)); b.id = 'cue' + i; b.classList.toggle('queued', i === ui.queued); b.setAttribute('aria-pressed', i === ui.playPat); b.setAttribute('aria-label', `Play or queue pattern ${n}`); return b;
     }));
     const mismatch = ui.playing && ui.mode === 'loop' && ui.editPat !== ui.playPat;
+    const patL = 'ABCD'[ui.editPat], playL = 'ABCD'[ui.playPat];
     $('patWarn').hidden = !mismatch;
     if ($('patHint')) $('patHint').hidden = mismatch;
-    if (mismatch) $('patWarn').replaceChildren(`Hearing ${'ABCD'[ui.playPat]}`, btn(`Play ${'ABCD'[ui.editPat]}`, () => launchPat(ui.editPat)));
-    else if ($('patHint')) $('patHint').textContent = `Editing Pattern ${'ABCD'[ui.editPat]} · tap steps or drag up for accent`;
+    if ($('editLock')) {
+      $('editLock').hidden = mismatch;
+      $('editLock').textContent = ui.editLock ? 'Locked' : 'Lock edit';
+      $('editLock').setAttribute('aria-pressed', !!ui.editLock);
+      $('editLock').title = ui.editLock ? 'Unlock so the grid follows the playing pattern' : 'Keep editing this pattern while another pattern plays';
+      $('editLock').onclick = () => { ui.editLock = !ui.editLock; patternChrome(); say(ui.editLock ? `Locked editor on Pattern ${patL}.` : `Editor now follows the playing pattern.`); };
+    }
+    if (mismatch) $('patWarn').replaceChildren(`Hearing ${playL}`, btn(`Play ${patL}`, () => launchPat(ui.editPat)), btn(`Follow ${playL}`, () => { ui.editLock = false; ui.editPat = ui.playPat; pattern(); }));
+    else if ($('patHint')) $('patHint').textContent = ui.editLock ? `Locked on Pattern ${patL}` : (ui.playing && ui.mode === 'loop' ? `Pattern ${patL} · follows Play` : `Pattern ${patL} · tap steps or drag up for accent`);
     $('copyP').textContent = 'Copy to ' + 'ABCD'[(ui.editPat + 1) % 4];
     const hsSync = $('handPatSync');
     if (hsSync) {
       hsSync.hidden = !mismatch;
-      if (mismatch) { hsSync.textContent = `Edit ${'ABCD'[ui.playPat]}`; hsSync.title = `Switch Steps to playing Pattern ${'ABCD'[ui.playPat]}`; }
+      if (mismatch) { hsSync.textContent = `Edit ${playL}`; hsSync.title = `Switch Steps to playing Pattern ${playL}`; }
     }
   });
 }
@@ -1658,7 +1675,7 @@ function renderHandSteps() {
   const r = ui.pad, p = S.pads[r], patL = 'ABCD'[ui.editPat];
   const lbl = el('span', { id: 'handStepLbl', textContent: `${patL} · ${p ? p.name : 'Pad ' + (r + 1)}` });
   const mismatch = ui.playing && ui.mode === 'loop' && ui.editPat !== ui.playPat;
-  const syncBtn = el('button', { id: 'handPatSync', hidden: !mismatch, textContent: `Edit ${'ABCD'[ui.playPat]}`, title: `Switch Steps to playing Pattern ${'ABCD'[ui.playPat]}`, onclick: () => { ui.editPat = ui.playPat; pattern(); } });
+  const syncBtn = el('button', { id: 'handPatSync', hidden: !mismatch, textContent: `Edit ${'ABCD'[ui.playPat]}`, title: `Switch Steps to playing Pattern ${'ABCD'[ui.playPat]}`, onclick: () => { ui.editLock = false; ui.editPat = ui.playPat; pattern(); } });
   const btns = [];
   for (let s = 0; s < 16; s++) {
     const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1);
@@ -2508,7 +2525,7 @@ $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart(
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.playPat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
 $('demoSong').onclick = () => { closeMenu(); loadDemo(); };
 $('replayG').onclick = () => { closeMenu(); ui.showGuide = true; S.done = {}; ui.ch = ui.chSnap = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); };
-let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; commit(); all(); renderRippleBar(); };
+let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); };
 
 const KEYS = 'asdfghjk', held = new Set();
 let kbFocus = false;
@@ -2787,7 +2804,7 @@ function loadSharedSong(res) {
   if (!ui.sharedSnap) ui.sharedSnap = { S: clone(S), last, past: [...past], future: [...future], live: ui.live, pad: ui.pad, playPat: ui.playPat, editPat: ui.editPat, view: ui.view, hand: ui.hand };
   ui.sharedSnap.omitted = res.omitted || [];
   Object.assign(smp, res.localSmp);
-  S = res.data; ui.playPat = ui.editPat = 0; ui.pad = Math.max(0, S.pads.findIndex(Boolean)); ui.live = true; ui.cable = null;
+  S = res.data; ui.playPat = ui.editPat = 0; ui.editLock = false; ui.pad = Math.max(0, S.pads.findIndex(Boolean)); ui.live = true; ui.cable = null;
   all(); view('song'); renderSharedBar(); note();
 }
 $('shareSong').onclick = async () => {

@@ -222,9 +222,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #edit details.more{position:static}
 #edit details.more summary{min-height:34px;padding:0 9px;background:var(--bg);font-size:var(--t3);box-shadow:0 1px 0 var(--lip)}
 #edit details.more .menu{top:calc(100% + 5px);right:0;left:auto;bottom:auto;min-width:148px;max-width:100%}
-#patStatus{display:flex;align-items:center;height:28px;flex:none;font-size:var(--t4);overflow:hidden}
-#patHint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#patStatus{display:flex;align-items:center;gap:6px;height:28px;flex:none;font-size:var(--t4);overflow:hidden}
+#patHint{flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #patHint[hidden]{display:none}
+#editLock{flex:0 0 auto;min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);font-weight:700;background:var(--plate);color:var(--soft);border:1px solid var(--line);box-shadow:none}
+#editLock[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+#editLock[hidden]{display:none}
 #patWarn{font-size:var(--t4);color:var(--ink);background:none;border:1px solid var(--ink);padding:1px 6px;border-radius:var(--r-key);display:inline-flex;align-items:center;gap:5px;font-weight:600;height:26px}
 #patWarn[hidden]{display:none}
 #patWarn button{min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);background:var(--ink);color:var(--plate);box-shadow:none}
@@ -509,7 +512,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  <div id="right">
   <div id="edit"></div>
   <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
-  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span></div>
+  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
   <div class="scroll fill"><div id="grid"></div></div>
  </div>
 </main>

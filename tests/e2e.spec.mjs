@@ -934,6 +934,30 @@ test('queued pattern switch never drops an active step press or shifts the grid'
   await expect(step).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('Edit follows Play by default and Lock edit pins a pattern during playback', async ({ page: p }) => {
+  await p.press('#bpm', 'End');
+  await p.click('#play');
+  await p.click('#cue1');
+  await p.waitForFunction(() => app.ui.playPat === 1, { timeout: 6000 });
+  expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([1, 1, false]);
+  await expect(p.locator('#patWarn')).toBeHidden();
+  await p.click('#editLock');
+  await expect(p.locator('#editLock')).toHaveAttribute('aria-pressed', 'true');
+  await p.click('#cue0');
+  await p.waitForFunction(() => app.ui.playPat === 0, { timeout: 6000 });
+  expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([0, 1, true]);
+  await expect(p.locator('#patWarn')).toBeVisible();
+  await p.locator('#patWarn').getByRole('button', { name: 'Follow A', exact: true }).click();
+  expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([0, 0, false]);
+  await expect(p.locator('#patWarn')).toBeHidden();
+  await p.click('#tab2');
+  expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([0, 2, true]);
+  await p.locator('#patWarn').getByRole('button', { name: 'Play C', exact: true }).click();
+  await p.waitForFunction(() => app.ui.playPat === 2, { timeout: 6000 });
+  expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([2, 2, false]);
+  await expect(p.locator('#patWarn')).toBeHidden();
+});
+
 test('Ripple bar updates on pad rename and shared preview Return stays clickable after WAV export', async ({
   page: p,
   browser,
