@@ -386,6 +386,98 @@ class SongEngine {
     const clipped = SongEngine.clip(out, e.sr, recipe.hand);
     return clipped ? { d: clipped, sr: e.sr } : null;
   }
+  static analyzeDare(kind, patch, origPatch, bpm = 100, samples = null, state = null) {
+    if (kind === 'disguise') {
+      const pads = state?.pads || [], pats = state?.pats || [];
+      const custom = pads.filter(p => p && p.sid && !/^start[012]$/.test(p.sid));
+      const hasBound = patch?.p && ((patch.p.oscWave === 5 && patch.p.oscSrc) || (patch.p.lfoShape === 4 && patch.p.lfoSrc));
+      const childIdx = pads.findIndex(p => p && ((p.parentAids && p.parentAids.length) || (p.parents && p.parents.length)));
+      const child = childIdx >= 0 ? pads[childIdx] : null;
+      const parentIdx = child ? pads.findIndex(p => p && ((child.parentAids || []).includes(p.aid || p.sid) || (child.parents || []).includes(p.sid))) : -1;
+      const bothInPat = childIdx >= 0 && pats.some(pat => pat && pat[childIdx] && (parentIdx >= 0 ? pat[parentIdx] : pat.some((r, idx) => idx !== childIdx && r)));
+      if (bothInPat) return { warmth: 1, solved: true, measurable: true, cue: 'Solved! Your transformed child and its origin are playing together — open Song or Keep both.' };
+      if (child) return { warmth: 0.8, solved: false, measurable: true, cue: 'You caught a living child! Now switch on steps for both parent and child in a pattern.' };
+      if (hasBound) return { warmth: 0.58, solved: false, measurable: true, cue: 'A pad is now driving your synth — tweak it and press Catch to birth its child.' };
+      if (custom.length) return { warmth: 0.34, solved: false, measurable: true, cue: 'Drag a caught pad upward onto Oscillator or LFO (or press → Osc / → LFO).' };
+      return { warmth: 0.12, solved: false, measurable: true, cue: 'Press Catch to save a sound onto a pad first, then transform it into a new voice.' };
+    }
+    if (kind === 'argue') {
+      return { warmth: null, solved: false, measurable: false, cue: 'Your ears decide — sculpt a sharp contrast to the original, compare A/B, then press Keep both.' };
+    }
+    const renderMetrics = q => {
+      const sr = 22050, e = new SongEngine(sr), barLen = Math.round(sr * 240 / Math.max(60, Math.min(160, bpm || 100)));
+      if (samples) for (const id of [q?.p?.oscSrc?.sid, q?.p?.lfoSrc?.sid]) if (id && samples[id]) e.msg({ t: 'sample', id, ...samples[id] });
+      e.msg({ t: 'patch', patch: q });
+      e.msg({ t: 'set', v: { bpm: bpm || 100, swing: 0, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+      e.msg({ t: 'play', mode: 'loop' });
+      const warm = new Float32Array(256);
+      for (let i = 0; i < barLen; i += 256) e.render(warm, Math.min(256, barLen - i));
+      const d = new Float32Array(barLen);
+      for (let i = 0; i < barLen; i += 256) e.render(d.subarray(i), Math.min(256, barLen - i));
+      let sum = 0, pk = 0;
+      for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); sum += d[i] * d[i]; if (a > pk) pk = a; }
+      const rms = Math.sqrt(sum / Math.max(1, d.length));
+      const win = Math.max(64, Math.floor(barLen / 32)), brights = [];
+      for (let w = 0; w < 32; w++) {
+        const a = w * win, b = Math.min(d.length, a + win);
+        let eSum = 0, dfSum = 0;
+        for (let i = a + 1; i < b; i++) { eSum += d[i] * d[i]; const df = d[i] - d[i - 1]; dfSum += df * df; }
+        const wRms = Math.sqrt(eSum / Math.max(1, b - a));
+        if (wRms > 0.004) brights.push(Math.sqrt(dfSum / Math.max(1e-9, eSum)));
+      }
+      const meanB = brights.length ? brights.reduce((x, y) => x + y, 0) / brights.length : 0;
+      const varB = brights.length > 2 ? Math.sqrt(brights.reduce((x, y) => x + (y - meanB) ** 2, 0) / brights.length) : 0;
+      const slotLen = Math.floor(barLen / 8);
+      let earlyR = 0, lateR = 0, earlyB = 0, active = 0;
+      for (let s = 0; s < 8; s++) {
+        if (!((q.p.on >> s) & 1)) continue;
+        active++;
+        const a = s * slotLen, eEnd = a + Math.max(64, Math.floor(slotLen * 0.28)), lStart = a + Math.floor(slotLen * 0.68), b = Math.min(d.length, a + slotLen);
+        let es = 0, ed = 0, ls = 0;
+        for (let i = a + 1; i < eEnd; i++) { es += d[i] * d[i]; const df = d[i] - d[i - 1]; ed += df * df; }
+        for (let i = lStart; i < b; i++) ls += d[i] * d[i];
+        const er = Math.sqrt(es / Math.max(1, eEnd - a)), lr = Math.sqrt(ls / Math.max(1, b - lStart));
+        earlyR += er; lateR += lr;
+        if (er > 0.003) earlyB += Math.sqrt(ed / Math.max(1e-9, es));
+      }
+      if (active) { earlyR /= active; lateR /= active; earlyB /= active; }
+      return { rms, pk, meanB, varB, earlyR, lateR, earlyB, active };
+    };
+    const cur = renderMetrics(patch);
+    if (cur.rms < 0.003) return { warmth: 0.05, solved: false, measurable: true, cue: 'Silent right now — reconnect your audio path to Out so we can hear it.' };
+    if (kind === 'nervous') {
+      const sameNotes = origPatch && JSON.stringify(patch.p.notes) === JSON.stringify(origPatch.p.notes) && ((patch.p.on & 255) === (origPatch.p.on & 255));
+      if (origPatch && !sameNotes) return { warmth: 0.18, solved: false, measurable: true, notesChanged: true, cue: 'Keep the original notes — build the tension with modulation, filter, or Space instead.' };
+      const base = origPatch ? renderMetrics(origPatch) : { varB: 0 };
+      const modCables = patch.cables.filter(c => c.startsWith('lfo.out>') || c.endsWith('>osc.mod') || c.endsWith('>fx.mod')).length;
+      const rateScore = modCables ? Math.min(1, Math.max(0, (Math.log2(Math.max(0.2, patch.p.lfoRate || 1)) + 0.5) / 3.2)) : 0;
+      const gritBonus = (patch.p.fxMode === 2 && patch.cables.some(c => c.endsWith('>fx.in'))) ? 0.25 * (patch.p.fxFeed || 0) : 0;
+      const fluxScore = Math.min(1, Math.max(0, (cur.varB - base.varB * 0.5) / 0.1));
+      const depthScore = (patch.cables.includes('lfo.out>filter.mod') ? Math.abs(patch.p.filtMod || 0) : 0)
+        + (patch.cables.includes('lfo.out>osc.mod') ? Math.abs(patch.p.oscMod || 0) * 1.4 : 0)
+        + (patch.cables.includes('lfo.out>fx.mod') ? 0.6 : 0)
+        + (patch.cables.includes('lfo.out>amp.mod') ? 0.6 : 0);
+      const warmth = Math.max(0.08, Math.min(1, 0.35 * fluxScore + 0.32 * rateScore + 0.28 * Math.min(1, depthScore) + 0.12 * Math.min(1, modCables * 0.6) + gritBonus));
+      const solved = warmth >= 0.72 && (modCables > 0 || gritBonus > 0.1);
+      const cue = solved ? 'Solved! Same notes, totally different nerve — compare Original vs. Yours, or Keep both.'
+        : warmth >= 0.42 ? 'Getting warmer — the tone is starting to quiver. Push LFO Rate, Sweep, Wobble, or Space Mod.'
+        : 'Still calm — patch LFO Out into Filter Sweep, Oscillator Wobble, or Space Mod to make it restless.';
+      return { warmth, solved, measurable: true, cue };
+    }
+    if (kind === 'breathe') {
+      const tailRatio = cur.lateR / Math.max(1e-4, cur.earlyR);
+      const brightScore = Math.min(1, Math.max(0, (cur.earlyB - 0.045) / 0.13));
+      const spaceScore = Math.min(1, Math.max(0, (0.58 - tailRatio) / 0.38));
+      const warmth = Math.max(0.08, Math.min(1, 0.45 * brightScore + 0.55 * spaceScore));
+      const solved = brightScore >= 0.55 && spaceScore >= 0.72 && cur.active > 0;
+      const cue = solved ? 'Solved! Crisp attack with real silence between hits — hear Original vs. Yours, or Keep both.'
+        : brightScore < 0.5 && spaceScore < 0.5 ? 'Still veiled and long — brighten the Filter and shorten Envelope Decay/Sustain.'
+        : brightScore < 0.5 ? 'There is space between hits, but the attack still sounds muffled — open Filter Cutoff or try Saw/Square.'
+        : 'The attack cuts through, but the tail still fills the gap — pull Envelope Decay or Sustain down.';
+      return { warmth, solved, measurable: true, cue };
+    }
+    return { warmth: 0, solved: false, measurable: false, cue: '' };
+  }
   loomSnap({ src = 'all' } = {}) {
     const ring = src === 'patch' ? this.ringA : this.ringB;
     const len = Math.floor(Math.min(this.sr * 8, this.total, this.ringLen));

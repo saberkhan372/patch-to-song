@@ -56,7 +56,7 @@ header select{height:40px;line-height:38px;padding:0 24px 0 10px}
 .tempo input{width:70px}.tempo output{min-width:26px;color:var(--ink);font-variant-numeric:tabular-nums}
 #preset{max-width:118px;font-size:var(--t2)}
 #cue{display:flex}#cue button{padding:0 8px;min-width:32px}
-[data-view=song] #cue,[data-view=song] #preset{display:none}
+[data-view=song] #cue,[data-view=song] #preset,[data-view=perform] #cue,[data-view=perform] #preset{display:none}
 #tPads{display:none}
 .seg button.queued{box-shadow:inset 0 0 0 2px var(--time-edge);animation:queued .6s steps(2,jump-none) infinite alternate}@keyframes queued{to{background:var(--time)}}
 
@@ -91,7 +91,49 @@ body.wide-rack:not([data-view=pads]) #right{display:none}
 body.wide-rack[data-view=pads] #stage{display:none}
 main>div{overflow:auto;padding:2px 2px 3px;display:flex;flex-direction:column;gap:7px;min-height:0}
 section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
-[data-view=song] #patch,body:not([data-view=song]) #song{display:none}
+[data-view=song] #patch,[data-view=perform] #patch,body:not([data-view=song]) #song,body:not([data-view=perform]) #perform{display:none}
+[data-view=perform] main{grid-template-columns:minmax(0,1fr)}
+[data-view=perform] #right{display:none}
+[data-view=perform] #wideBtn{display:none}
+
+/* Living Instrument vitality: quiet when silent, luminous OLEDs & cables as you play */
+.mod canvas{transition:box-shadow .25s ease,border-color .25s ease}
+body.alive .mod.sound canvas{box-shadow:inset 0 2px 6px #00000077,0 0 12px #FF6E5026}
+body.alive .mod.modu canvas{box-shadow:inset 0 2px 6px #00000077,0 0 12px #5EB9F026}
+body.dare-on .mod canvas{border-color:var(--warm,#5EB9F0)}
+
+/* Living Ear-First Provocation Bar (#dareBar) */
+#dareBar{flex:none;background:linear-gradient(90deg,#181421 0%,#211B2E 100%);color:var(--screen-ink);border:1.5px solid var(--warm,#5EB9F0);border-radius:var(--r-panel);padding:6px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-shadow:0 4px 18px color-mix(in srgb,var(--warm,#5EB9F0) 24%,transparent);transition:border-color .35s ease,box-shadow .35s ease}
+#dareBar[hidden]{display:none!important}
+#dareOrb{width:14px;height:14px;border-radius:50%;flex:none;background:var(--warm,#5EB9F0);box-shadow:0 0 12px var(--warm,#5EB9F0);transition:background .35s ease,box-shadow .35s ease}
+#dareCopy{flex:1 1 220px;min-width:0;display:grid;gap:1px}
+#dareTitle{font-size:var(--t2);font-weight:700;line-height:1.15;color:#fff}
+#dareCue{font-size:var(--t4);color:#CBC3D6;line-height:1.2}
+#dareBar .seg{background:#120F18;border-color:#3A3248}
+#dareBar .seg button{color:#CBC3D6;min-height:30px;padding:0 8px;font-size:var(--t4)}
+#dareBar .seg button[aria-pressed=true]{background:var(--warm,#5EB9F0);color:#14101B}
+#dareBar button.act{min-height:32px;padding:0 10px;font-size:var(--t3);font-weight:700;background:#2E273B;color:#F7F2EB;border-color:#4B415E;box-shadow:none}
+#dareBar button.keep{background:var(--warm,#F5A623);color:#14101B;border-color:transparent}
+#dareBar button.xbtn{min-height:28px;padding:0 7px;background:none;border:0;color:#ABA1B9;font-size:var(--t1);box-shadow:none}
+#dareNudge{display:inline-flex;align-items:center;gap:5px;background:#1E1A22;color:var(--screen-ink);padding:1px 6px 1px 8px;border-radius:var(--r-key);font-size:var(--t4);font-weight:600;height:26px;flex:0 1 auto;overflow:hidden}
+#dareNudge[hidden]{display:none!important}
+#dareNudge button{min-height:20px;height:20px;padding:0 6px;font-size:var(--t4);background:var(--time);color:var(--ink);border:0;box-shadow:none}
+#dareNudge .nx{background:none;color:#ABA1B9;padding:0 4px}
+
+/* Perform Stage: full-viewport sound-reactive graphical score + expressive controls */
+#perform{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:7px}
+#stageWrap{position:relative;flex:1 1 0;min-height:180px;border-radius:var(--r-panel);background:#14101B;border:1.5px solid #352F3C;overflow:hidden;box-shadow:inset 0 2px 18px #00000088}
+#stageCanvas{width:100%;height:100%;display:block}
+#stageHud{position:absolute;top:10px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:var(--t4);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#CBC3D6cc}
+#stagePart{font-size:var(--t2);letter-spacing:-.01em;text-transform:none;color:#F7F2EB}
+#perfBar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px 10px;box-shadow:0 2px 0 var(--lip)}
+#perfCue{display:flex;gap:5px}
+#perfCue button{min-width:48px;min-height:46px;font-size:var(--t2);font-weight:700}
+#perfCue button.queued{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#perfXYWrap{position:relative;display:flex;align-items:center;gap:6px;flex:1 1 180px;max-width:300px}
+#perfXY{width:100%;height:48px;background:#1A1523;border:1.5px solid #352F3C;border-radius:var(--r-key);touch-action:none;cursor:crosshair;display:block}
+#perfHold{min-height:36px;padding:0 9px;font-size:var(--t4);font-weight:700}
+#perfRec.on{background:var(--danger);color:#fff;border-color:var(--danger-edge)}
 .pan{overflow-x:auto;overflow-y:hidden;flex:1 0 auto;display:flex}
 
 /* Hardware Modular Rack: compact modules + wide open central Patch Bay */
@@ -444,7 +486,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   header{gap:3px!important;padding:4px 8px}
   header button,header select{padding:0 7px;font-size:var(--t3)}
   header select{padding:0 20px 0 7px}#preset{max-width:84px}
-  #play{min-width:88px}#live{min-width:68px}
+  #play{min-width:88px}#live{min-width:68px}#dareBtn{display:none}
   .tempo input{width:44px}#cue .patlbl{display:none}
   #rowTop{flex:0 1 196px;min-height:172px;grid-template-columns:1.5fr 1.25fr .95fr}
   #rowBot{flex:0 1 224px;min-height:204px}
@@ -466,10 +508,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  <button id="live" title="Hear the patch along with the pads">Patch on</button>
  <label class="tempo">BPM <input type="range" id="bpm" min="60" max="160"><output id="bpmO"></output></label>
  <div class="seg" id="cue" role="group" aria-label="Play or queue pattern"></div>
- <div class="seg" id="viewSeg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button></div>
+ <div class="seg" id="viewSeg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button><button id="tPerform">Perform</button></div>
  <select id="preset" aria-label="Load a patch"></select>
  <span class="grow"></span>
  <button id="takePill" hidden aria-label="Stop recording live take">● Stop 0:00</button>
+ <button id="dareBtn" aria-pressed="false" title="Living musical dares: Make it nervous, Make it breathe, Bring it back in disguise, and Keep both">Dares</button>
  <button id="wideBtn" aria-pressed="false" title="Expand Patch rack to full width">⤢ Wide</button>
  <button id="undo">Undo</button>
  <button id="earBtn" aria-pressed="false" title="Hide scopes and animations to focus by ear">Ear</button>
@@ -478,6 +521,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <button id="take" aria-pressed="false" aria-label="Record live audio to WAV">Rec take (WAV)</button>
   <button id="nudge" title="Make small random changes to this patch">Surprise patch</button>
   <hr>
+  <button id="tryDare" title="Living ear-first musical dares with Keep both">Living dares</button>
   <button id="tryCh" title="Short predict-and-repair synth challenges">Challenges</button>
   <button id="replayG">Show guide</button>
   <hr>
@@ -491,6 +535,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 <div id="guide" hidden><p id="gText" aria-live="polite"></p><div class="acts" id="gActs"></div></div>
 <main>
  <div id="stage">
+  <div id="dareBar" hidden role="region" aria-label="Living musical dare"></div>
   <section id="patch" aria-label="Patch">
    <div class="pan"><div id="mods"></div></div>
   </section>
@@ -501,6 +546,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     <button id="drawMv" aria-pressed="false" title="Draw a filter sweep or a volume build across a part">Draw move</button>
     <button id="wav" hidden>Save as WAV</button>
     <button id="shareSong" title="Copy a zero-server link for this song">Share song</button>
+    <button id="coverBtn" title="Download a 1080×1080 graphic-score album cover PNG from your song">Cover PNG</button>
     <div class="seg" id="launch" role="group" aria-label="Launch a pattern"></div>
     <span class="grow"></span>
     <span id="len" class="dim" style="font-weight:700;font-variant-numeric:tabular-nums"></span>
@@ -508,11 +554,25 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
    <p id="rule"></p>
    <div class="scroll tall"><div id="lanes"></div></div>
   </section>
+  <section id="perform" aria-label="Perform stage">
+   <div id="stageWrap">
+    <canvas id="stageCanvas" aria-label="Sound-reactive graphical score of your music"></canvas>
+    <div id="stageHud"><span id="stagePart">Perform · Live Score</span><span id="stageMeta">100 BPM · Minor</span></div>
+   </div>
+   <div id="perfBar">
+    <div class="seg" id="perfMode" role="group" aria-label="Performance playback mode"><button id="pmLoop" aria-pressed="true">Loop</button><button id="pmSong" aria-pressed="false">Song</button></div>
+    <div id="perfCue" role="group" aria-label="Launch pattern"></div>
+    <div id="perfXYWrap"><canvas id="perfXY" aria-label="Performance XY pad: drag sideways for Filter Cutoff, up and down for Space Mix and Peak"></canvas><button id="perfHold" aria-pressed="false" title="Hold XY position on release">Hold</button></div>
+    <span class="grow"></span>
+    <button id="perfRec" aria-pressed="false">Rec take</button>
+    <button id="perfCover" title="Export 1080×1080 graphic-score album artwork">Cover PNG</button>
+   </div>
+  </section>
  </div>
  <div id="right">
   <div id="edit"></div>
   <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
-  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
+  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
   <div class="scroll fill"><div id="grid"></div></div>
  </div>
 </main>

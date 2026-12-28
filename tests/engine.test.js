@@ -954,3 +954,40 @@ test('Shared-link regrow at 84 BPM matches live 1-beat Square + Echo + LFO-mod w
   const err = relRms(got.d, sharedBeat);
   assert.ok(err < 0.005, `expected <0.5% RMS diff at 84 BPM Echo beat, got ${(err * 100).toFixed(3)}%`);
 });
+
+test('Living Dares: Nervous, Breathe, Disguise, and judgment-only Argue evaluate honestly', () => {
+  const calm = gated({ oscWave: 2, filtCut: 900, filtRes: 0.25, envD: 0.35, envS: 0.3, lfoRate: 1.5 });
+  // 1. Nervous: calm patch is not solved; changing notes is flagged; fast LFO modulation solves it
+  const n0 = SongEngine.analyzeDare('nervous', calm, calm, 100);
+  assert.equal(n0.solved, false);
+  const changedNotes = structuredClone(calm); changedNotes.p.notes[0] = 7;
+  const nNotes = SongEngine.analyzeDare('nervous', changedNotes, calm, 100);
+  assert.equal(nNotes.notesChanged, true); assert.equal(nNotes.solved, false);
+  const nervous = structuredClone(calm);
+  nervous.p.lfoRate = 7.5; nervous.p.filtMod = 0.85; nervous.p.oscMod = 0.28;
+  nervous.cables.push('lfo.out>filter.mod', 'lfo.out>osc.mod');
+  const n1 = SongEngine.analyzeDare('nervous', nervous, calm, 100);
+  assert.equal(n1.solved, true, `expected nervous to solve: ${JSON.stringify(n1)}`);
+  assert.ok(n1.warmth > n0.warmth + 0.3);
+
+  // 2. Breathe: veiled long sustain is cool; bright pluck with silence gap solves
+  const veiled = gated({ oscWave: 0, filtCut: 240, envD: 1.4, envS: 0.85, envR: 0.6 });
+  const b0 = SongEngine.analyzeDare('breathe', veiled, veiled, 100);
+  assert.equal(b0.solved, false);
+  const crisp = gated({ oscWave: 2, filtCut: 4800, filtRes: 0.35, envA: 0.002, envD: 0.07, envS: 0.02, envR: 0.04 });
+  const b1 = SongEngine.analyzeDare('breathe', crisp, veiled, 100);
+  assert.equal(b1.solved, true, `expected breathe to solve: ${JSON.stringify(b1)}`);
+  assert.ok(b1.warmth > b0.warmth + 0.25);
+
+  // 3. Disguise: tracks catch -> peel -> child -> pattern progression
+  const d0 = SongEngine.analyzeDare('disguise', calm, calm, 100, null, { pads: [], pats: [] });
+  const d1 = SongEngine.analyzeDare('disguise', calm, calm, 100, null, {
+    pads: [{ sid: 'p1', aid: 'a1' }, { sid: 'p2', aid: 'a2', parentAids: ['a1'] }],
+    pats: [[1, 4]]
+  });
+  assert.equal(d0.solved, false); assert.equal(d1.solved, true); assert.equal(d1.warmth, 1);
+
+  // 4. Argue: never fakes a warmth score
+  const a0 = SongEngine.analyzeDare('argue', calm, calm, 100);
+  assert.equal(a0.measurable, false); assert.equal(a0.warmth, null);
+});

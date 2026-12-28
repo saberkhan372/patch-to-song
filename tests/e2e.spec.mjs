@@ -723,10 +723,10 @@ test.describe('keyboard only and accessibility', () => {
       await expect(p.locator(':focus')).toHaveAccessibleName('Play or queue pattern ' + 'ABCD'[i]);
       await expect(p.locator(':focus')).toHaveAttribute('aria-pressed', String(i === 0));
     }
-    await tabSequence(p, ['#tPatch', '#tSong', '#preset', '#wideBtn', '#earBtn', '#appMenu summary']);
+    await tabSequence(p, ['#tPatch', '#tSong', '#tPerform', '#preset', '#dareBtn', '#wideBtn', '#earBtn', '#appMenu summary']);
     await expect(p.locator(':focus')).toHaveAccessibleName('More tools and menu');
     await p.keyboard.press('Enter');
-    await tabSequence(p, ['#take', '#nudge', '#tryCh']);
+    await tabSequence(p, ['#take', '#nudge', '#tryDare', '#tryCh']);
     await p.keyboard.press('Escape');
     await expect(p.locator('#tryCh')).toBeHidden();
     await tabSequence(p, ['#scaleSel', '#n0']);
@@ -956,6 +956,24 @@ test('Edit follows Play by default and Lock edit pins a pattern during playback'
   await p.waitForFunction(() => app.ui.playPat === 2, { timeout: 6000 });
   expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([2, 2, false]);
   await expect(p.locator('#patWarn')).toBeHidden();
+});
+
+test('Living Instrument: Dare Keep both, Perform stage, and Cover PNG export', async ({ page: p }) => {
+  await p.click('#dareBtn');
+  await expect(p.locator('#dareBar')).toBeVisible();
+  await expect(p.locator('#dareTitle')).toContainText('nervous');
+  await wire(p, 'lfo.out', 'filter.mod');
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await expect(p.locator('#pad3')).toHaveClass(/living/);
+  await expect(p.locator('#pad4')).toHaveClass(/living/);
+  expect(await p.evaluate(() => [!!(app.S.pats[0][3] & 1), !!(app.S.pats[1][4] & 1)])).toEqual([true, true]);
+  await p.locator('#dareBar .xbtn').click();
+  await expect(p.locator('#dareBar')).toBeHidden();
+  await p.click('#tPerform');
+  await expect(p.locator('#stageCanvas')).toBeVisible();
+  await expect(p.locator('#perfXY')).toBeVisible();
+  const [cover] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.click('#perfCover')]);
+  expect(cover.suggestedFilename()).toBe('patch-to-song-cover.png');
 });
 
 test('Ripple bar updates on pad rename and shared preview Return stays clickable after WAV export', async ({

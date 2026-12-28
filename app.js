@@ -140,7 +140,7 @@ function loadDemo() {
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0 };
+const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0, dare: null, nudgeDismissed: false, nudgeBars: 0, ripplePrev: null, perfMode: 'loop', perfHold: false };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
@@ -207,6 +207,7 @@ function shiverDescendants() {
 }
 function sync(what) {
   ui.dirty = 1;
+  scheduleDareEval();
   for (const id of usedSampleIds()) if (!sent.has(id) && smp[id]) { send({ t: 'sample', id, ...smp[id] }); if (ctx) sent.add(id); }
   if (!what || what === 'patch') {
     send({ t: 'patch', patch: S.patch });
@@ -284,6 +285,7 @@ function heard(m) {
       if (ui.playPat === ui.editPat && ui.editLock) ui.editLock = false;
       if (patChanged && !ui.editLock && !ui.stepPress && ui.editPat !== ui.playPat) { ui.editPat = ui.playPat; pattern(); }
       else if (patChanged || qCleared) patternChrome();
+      if (!ui.dare && !ui.ch && !ui.nudgeDismissed && ui.view === 'patch' && ++ui.nudgeBars === 2) showDareNudge();
     } else if (m.pat !== lastPat) {
       ui.playPat = ui.editPat = m.pat; ui.editLock = false; pattern();
     }
@@ -328,15 +330,16 @@ function stop(capped) {
   transport(); pattern();
 }
 function view(v) {
-  stopProbe();
-  ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song']]) $(id).setAttribute('aria-pressed', n === v);
-  $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); note();
+  stopProbe(); stopRipplePreview();
+  ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song'], ['tPerform', 'perform']]) $(id).setAttribute('aria-pressed', n === v);
+  $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); syncPerfUI(); note();
 }
 function transport() {
-  $('play').textContent = ui.playing ? 'Stop' : ui.view === 'song' ? 'Play song' : 'Play loop'; $('play').setAttribute('aria-pressed', ui.playing);
+  const songMode = ui.view === 'song' || (ui.view === 'perform' && ui.perfMode === 'song');
+  $('play').textContent = ui.playing ? 'Stop' : songMode ? 'Play song' : 'Play loop'; $('play').setAttribute('aria-pressed', ui.playing);
   $('live').textContent = ui.live ? 'Patch on' : 'Patch off'; $('live').setAttribute('aria-pressed', ui.live);
   $('bpm').value = S.bpm; $('bpmO').textContent = S.bpm;
-  renderCatch();
+  renderCatch(); syncPerfUI();
 }
 
 /* ---------- capture & inline rewind ---------- */
@@ -360,6 +363,69 @@ function padParentAids(p) {
   for (const id of p.parents || []) { const owner = S.pads.find(q => q && q.sid === id); s.add(owner ? aidOf(owner) : id); }
   return [...s];
 }
+let ripplePrevSrc = null;
+function stopRipplePreview() {
+  if (ripplePrevSrc) { try { ripplePrevSrc.stop(); } catch (e) {} ripplePrevSrc = null; }
+  if (ui.ripplePrev) {
+    ui.ripplePrev = null;
+    for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null);
+    renderRippleBar();
+  }
+}
+async function startRipplePreview() {
+  const anc = ui.editingAnc; if (!anc) return;
+  const rootPads = [];
+  S.pads.forEach((p, idx) => { if (p && aidOf(p) === anc.aid && !p.frozen && p.recipe) rootPads.push(idx); });
+  if (!rootPads.length) return;
+  const root = S.pads[rootPads[0]], rootRes = regrowOne(root.recipe, S.patch);
+  if (!rootRes) { say('Updated patch is silent.'); return; }
+  const tmpSmp = { ...smp }, tmpRootId = '__rprev_root';
+  tmpSmp[tmpRootId] = rootRes;
+  const aidToSid = new Map(); for (const p of S.pads) if (p) aidToSid.set(aidOf(p), p.sid);
+  aidToSid.set(anc.aid, tmpRootId);
+  const previewSils = {};
+  const makeTmpSil = (d, sr, p) => {
+    const tmpPad = { ...p, sid: '__tmp' }; const old = smp.__tmp; smp.__tmp = { d, sr };
+    silCache.delete('__tmp'); const sil = silhouette(tmpPad);
+    if (old) smp.__tmp = old; else delete smp.__tmp;
+    return sil;
+  };
+  for (const ri of rootPads) previewSils[ri] = makeTmpSil(rootRes.d, rootRes.sr, S.pads[ri]);
+  const descIdx = findDescendants(anc.aid), descAids = [...new Set(descIdx.map(i => aidOf(S.pads[i])))];
+  const pendingAids = new Set(descAids);
+  let audRes = rootRes;
+  for (let pass = 0; pass < 8 && pendingAids.size; pass++) {
+    let progress = false;
+    for (const daid of [...pendingAids]) {
+      const group = []; S.pads.forEach((p, idx) => { if (p && aidOf(p) === daid && !p.frozen && p.recipe) group.push(idx); });
+      if (!group.length) { pendingAids.delete(daid); continue; }
+      const p0 = S.pads[group[0]];
+      if (padParentAids(p0).some(a => pendingAids.has(a))) continue;
+      const tp = clone(p0.patch);
+      if (tp?.p?.oscSrc) { const oa = tp.p.oscSrc.aid || aidOf(S.pads.find(q => q && q.sid === tp.p.oscSrc.sid)); if (oa && aidToSid.has(oa)) tp.p.oscSrc.sid = aidToSid.get(oa); }
+      if (tp?.p?.lfoSrc) { const la = tp.p.lfoSrc.aid || aidOf(S.pads.find(q => q && q.sid === tp.p.lfoSrc.sid)); if (la && aidToSid.has(la)) tp.p.lfoSrc.sid = aidToSid.get(la); }
+      const res = SongEngine.regrow(p0.recipe, tmpSmp, tp);
+      if (res) {
+        const kidId = '__rprev_' + daid; tmpSmp[kidId] = res; aidToSid.set(daid, kidId); audRes = res;
+        for (const gi of group) previewSils[gi] = makeTmpSil(res.d, res.sr, S.pads[gi]);
+      }
+      pendingAids.delete(daid); progress = true;
+    }
+    if (!progress) break;
+  }
+  ui.ripplePrev = { sils: previewSils };
+  for (const [i, c] of padCanvases) if (previewSils[i]) drawPadWave(c, S.pads[i], null);
+  const lbl = $('rippleBar')?.querySelector('span');
+  if (lbl) lbl.textContent = 'Auditioning Ripple — release to cancel, quick tap to keep.';
+  await audio();
+  if (!ui.ripplePrev || !ctx) return;
+  try {
+    const buf = ctx.createBuffer(1, audRes.d.length, audRes.sr);
+    buf.getChannelData(0).set(audRes.d);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(ctx.destination); src.start();
+    ripplePrevSrc = src;
+  } catch (e) {}
+}
 function renderRippleBar() {
   const anc = ui.editingAnc;
   if (!anc || ui.view !== 'patch') { $('rippleBar').hidden = true; drawFamilyCords(); guide(); return; }
@@ -368,10 +434,21 @@ function renderRippleBar() {
   const sibs = S.pads.filter(x => x && aidOf(x) === anc.aid && !x.frozen).length;
   const kids = findDescendants(anc.aid).length;
   const tot = sibs + kids;
+  const rBtn = btn(tot > 1 ? `Ripple (${tot} pads)` : 'Update pad', () => {});
+  rBtn.title = 'Tap to apply Ripple · Press & hold to audition the changed family first';
+  let holdT = 0, held = false;
+  rBtn.onpointerdown = e => {
+    if (e.button > 0) return;
+    held = false; clearTimeout(holdT);
+    holdT = setTimeout(() => { held = true; startRipplePreview(); }, 240);
+  };
+  const endHold = () => { clearTimeout(holdT); if (held) { held = false; stopRipplePreview(); } };
+  rBtn.onpointerup = endHold; rBtn.onpointercancel = endHold;
+  rBtn.onclick = () => { if (held || ui.ripplePrev) { stopRipplePreview(); return; } clearTimeout(holdT); rippleAncestor(); };
   $('rippleBar').hidden = false;
   $('rippleBar').replaceChildren(
-    el('span', { textContent: `Editing "${p.name}"${kids ? ` (${kids} living descendant${kids > 1 ? 's' : ''})` : ''} — tweak knobs or cables, then Ripple.` }),
-    el('div', { className: 'row' }, btn(tot > 1 ? `Ripple (${tot} pads)` : 'Update pad', () => rippleAncestor()), btn('Done', () => { ui.editingAnc = null; renderRippleBar(); }))
+    el('span', { textContent: `Editing "${p.name}"${kids ? ` (${kids} living descendant${kids > 1 ? 's' : ''})` : ''} — tweak knobs, hold Ripple to preview, or tap to apply.` }),
+    el('div', { className: 'row' }, rBtn, btn('Done', () => { stopRipplePreview(); ui.editingAnc = null; renderRippleBar(); }))
   );
   drawFamilyCords();
   guide();
@@ -1477,11 +1554,60 @@ function traceSilhouette(g, sil, rev, x, y, w, h) { // fills a mirrored shape ce
   for (let i = up.length - 1; i >= 0; i--) g.lineTo(up[i][0], y + up[i][1]);
   g.closePath(); g.fill();
 }
+function warmColor(w) {
+  if (w == null) return '#A78BFA';
+  const t = Math.max(0, Math.min(1, w));
+  const stops = [[94, 185, 240], [167, 139, 250], [245, 166, 35]];
+  const s = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+  const a = stops[t < 0.5 ? 0 : 1], b = stops[t < 0.5 ? 1 : 2];
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * s)},${Math.round(a[1] + (b[1] - a[1]) * s)},${Math.round(a[2] + (b[2] - a[2]) * s)})`;
+}
+function padRootAid(p, depth = 0) {
+  if (!p || depth > 5) return aidOf(p) || 'x';
+  const pa = padParentAids(p)[0];
+  if (!pa) return aidOf(p) || 'x';
+  const parent = S.pads.find(q => q && aidOf(q) === pa);
+  return parent ? padRootAid(parent, depth + 1) : pa;
+}
+function padFamilyColor(p) {
+  if (!p) return { fill: '#FF6E50A0', hi: '#FF6E50', glow: '#FF6E5040' };
+  if (p.frozen) return { fill: '#B6B0C088', hi: '#DED8E6', glow: '#B6B0C033' };
+  if (!p.patch) return { fill: '#E2B86B99', hi: '#F4C83B', glow: '#F4C83B33' };
+  const root = padRootAid(p);
+  let h = 14;
+  if (/^start[012]$/.test(root)) h = [12, 34, 48][+root[5]];
+  else { let sum = 0; for (let i = 0; i < root.length; i++) sum = (sum * 31 + root.charCodeAt(i)) % 360; h = (sum % 6) * 52 + 10; }
+  const gen = padParentAids(p).length ? 1 : 0;
+  const hue = (h + gen * (p.role === 'lfo' ? 185 : 26)) % 360;
+  return { fill: `hsla(${hue},84%,64%,0.58)`, hi: `hsl(${hue},92%,68%)`, glow: `hsla(${hue},90%,60%,0.22)` };
+}
 function drawPadWave(c, p, pos) {
   const sil = c && c.clientWidth ? silhouette(p) : null; if (!sil) return;
-  const [g, w, h] = fit(c), sw = (w - 12) * Math.max(.2, Math.min(1, Math.sqrt(sil.sec / 2))), x = (w - sw) / 2; // two seconds or more fills the pad
-  g.fillStyle = c.closest('.pad.hit') ? '#201F1Daa' : pos != null ? COL.sound : '#FF6E50A0';
-  traceSilhouette(g, sil, p.rev, x, h * .57, sw, h * .74); // a little low, so the name stays readable
+  const [g, w, h] = fit(c), sw = (w - 12) * Math.max(.2, Math.min(1, Math.sqrt(sil.sec / 2))), x = (w - sw) / 2;
+  const pal = padFamilyColor(p), isHit = !!c.closest('.pad.hit');
+  const padIdx = padCanvases.find(([, cv]) => cv === c)?.[0];
+  const prevSil = padIdx != null && ui.ripplePrev?.sils?.[padIdx];
+  // Ambient family glow on pad glass
+  if (!isHit && !ui.ear) {
+    const gr = g.createRadialGradient(w * .5, h * .58, 2, w * .5, h * .58, w * .55);
+    gr.addColorStop(0, pal.glow); gr.addColorStop(1, 'transparent');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }
+  // Multi-ribbon terrain layers
+  g.fillStyle = isHit ? '#201F1Daa' : prevSil ? '#ffffff26' : pal.fill;
+  traceSilhouette(g, sil, p.rev, x, h * .57, sw, h * .74);
+  if (!isHit && !prevSil) {
+    g.fillStyle = pos != null ? '#fff' : pal.hi;
+    g.globalAlpha = pos != null ? 0.9 : 0.72;
+    traceSilhouette(g, sil, p.rev, x, h * .57, sw, h * .44);
+    g.globalAlpha = 1;
+  }
+  // Hold-to-audition Ripple proposed silhouette overlay!
+  if (prevSil) {
+    const psw = (w - 12) * Math.max(.2, Math.min(1, Math.sqrt(prevSil.sec / 2))), px = (w - psw) / 2;
+    g.fillStyle = '#F5A623cc';
+    traceSilhouette(g, prevSil, p.rev, px, h * .57, psw, h * .74);
+  }
   if (pos != null && pos >= 0 && pos <= sil.shown) { const at = pos / sil.shown; g.fillStyle = COL.time; g.fillRect(Math.round(x + (p.rev ? 1 - at : at) * (sw - 3)), 0, 3, h); }
 }
 const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
@@ -1649,6 +1775,7 @@ function patternChrome() {
       hsSync.hidden = !mismatch;
       if (mismatch) { hsSync.textContent = `Edit ${playL}`; hsSync.title = `Switch Steps to playing Pattern ${playL}`; }
     }
+    syncPerfUI();
   });
 }
 function pattern() { keepFocus(drawPattern); }
@@ -2166,30 +2293,44 @@ function drawFilterScreen(c, snap) {
   if (hide) return;
   const [hx, hy] = filterXYPos(w, h);
   if (!ui.ear) {
-    // Subtle coordinate crosshair
+    const alive = snap && (snap.playing || !snap.quiet), lv = alive ? Math.min(1, (snap.mixMeter || 0) * 1.6) : 0;
+    const accent = ui.dare ? warmColor(ui.dare.warmth) : COL.sound;
     g.strokeStyle = COL.grid; g.lineWidth = 1;
     g.beginPath(); g.moveTo(hx, 0); g.lineTo(hx, h); g.moveTo(0, hy); g.lineTo(w, hy); g.stroke();
-    // Frequency response curve
+    // Layered living spectral ridge ribbons beneath frequency curve
     const low = v => h - 6 - v * (h - 12);
-    g.beginPath();
-    for (let x = 0; x <= 120; x++) {
-      const t = x / 120, q = 40 * Math.pow(350, t) / p.filtCut, k = 2 - 1.93 * p.filtRes, m = Math.hypot(1 - q * q, k * q);
-      const y = low(Math.min(1, [1, k * q, q * q][p.filtMode] / m * .62));
-      if (x === 0) g.moveTo(t * w, y); else g.lineTo(t * w, y);
+    const pts = [];
+    for (let x = 0; x <= 96; x++) {
+      const t = x / 96, q = 40 * Math.pow(350, t) / p.filtCut, k = 2 - 1.93 * p.filtRes, m = Math.hypot(1 - q * q, k * q);
+      pts.push([t * w, low(Math.min(1, [1, k * q, q * q][p.filtMode] / m * .62))]);
     }
-    g.strokeStyle = COL.sound; g.lineWidth = 2.4; g.stroke();
-    // Live modulation excursion ghost dot when modulated
-    if (snap && (snap.playing || !snap.quiet)) {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, ui.dare ? 'rgba(245,166,35,0.28)' : 'rgba(255,110,80,0.26)');
+    grad.addColorStop(1, 'rgba(30,26,34,0)');
+    g.beginPath(); g.moveTo(0, h); for (const [px, py] of pts) g.lineTo(px, py); g.lineTo(w, h); g.closePath();
+    g.fillStyle = grad; g.fill();
+    for (let r = 2; r >= 1; r--) {
+      g.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const dy = r * (2.6 + lv * 2.4);
+        if (i === 0) g.moveTo(pts[i][0], Math.min(h - 2, pts[i][1] + dy)); else g.lineTo(pts[i][0], Math.min(h - 2, pts[i][1] + dy));
+      }
+      g.strokeStyle = accent; g.globalAlpha = 0.2 + lv * 0.16; g.lineWidth = 1.2; g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.beginPath(); for (let i = 0; i < pts.length; i++) i ? g.lineTo(pts[i][0], pts[i][1]) : g.moveTo(pts[i][0], pts[i][1]);
+    g.strokeStyle = accent; g.lineWidth = 2.4; g.stroke();
+    if (alive) {
       let sum = 0, has = false;
       for (const cb of S.patch.cables) if (cb.endsWith('>filter.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
       if (has) {
         const mc = Math.max(40, Math.min(14000, p.filtCut * Math.pow(2, Math.max(-9, Math.min(9, sum * p.filtMod * 5)))));
         const mx = 8 + Math.log(mc / 40) / Math.log(14000 / 40) * (w - 16);
-        g.beginPath(); g.arc(mx, hy, 4.5, 0, 6.283); g.fillStyle = COL.modu; g.fill();
+        g.strokeStyle = '#5EB9F088'; g.lineWidth = 3; g.beginPath(); g.moveTo(hx, hy); g.lineTo(mx, hy); g.stroke();
+        g.beginPath(); g.arc(mx, hy, 4.8, 0, 6.283); g.fillStyle = COL.modu; g.fill();
       }
     }
   }
-  // Always keep draggable XY handle visible (including Ear mode!)
   g.beginPath(); g.arc(hx, hy, 7, 0, 6.283);
   g.fillStyle = COL.sound; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
@@ -2243,19 +2384,25 @@ function drawEnvScreen(c, snap) {
   if (hide) return;
   const e = envHandles(w, h);
   if (!ui.ear) {
-    // Filled subtle ADSR shape + bright curve
-    g.beginPath(); g.moveTo(e.x0, e.yBot); g.lineTo(e.xA, e.yTop);
-    for (let k = 1; k <= 20; k++) { const u = k / 20; g.lineTo(e.xA + u * (e.xD - e.xA), e.yS + (e.yTop - e.yS) * Math.exp(-4 * u)); }
-    g.lineTo(e.xH, e.yS);
-    for (let k = 1; k <= 20; k++) { const u = k / 20; g.lineTo(e.xH + u * (e.xR - e.xH), e.yBot + (e.yS - e.yBot) * Math.exp(-4 * u)); }
-    g.strokeStyle = COL.modu; g.lineWidth = 2.4; g.stroke();
-    // Live envelope level bar on left edge
-    if (snap && (snap.playing || !snap.quiet)) {
-      const lv = Math.max(0, Math.min(1, snap.v[3] || 0));
-      g.fillStyle = COL.time; g.fillRect(1, e.yBot - lv * (e.yBot - e.yTop), 3, lv * (e.yBot - e.yTop));
+    const lv = snap && (snap.playing || !snap.quiet) ? Math.max(0, Math.min(1, snap.v[3] || 0)) : 0;
+    const pts = [[e.x0, e.yBot], [e.xA, e.yTop]];
+    for (let k = 1; k <= 20; k++) { const u = k / 20; pts.push([e.xA + u * (e.xD - e.xA), e.yS + (e.yTop - e.yS) * Math.exp(-4 * u)]); }
+    pts.push([e.xH, e.yS]);
+    for (let k = 1; k <= 20; k++) { const u = k / 20; pts.push([e.xH + u * (e.xR - e.xH), e.yBot + (e.yS - e.yBot) * Math.exp(-4 * u)]); }
+    const grad = g.createLinearGradient(0, e.yTop, 0, e.yBot);
+    grad.addColorStop(0, `rgba(94,185,240,${(0.22 + lv * 0.28).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(30,26,34,0.02)');
+    g.beginPath(); g.moveTo(e.x0, e.yBot); for (const [px, py] of pts) g.lineTo(px, py); g.lineTo(e.xR, e.yBot); g.closePath();
+    g.fillStyle = grad; g.fill();
+    for (let r = 2; r >= 1; r--) {
+      g.beginPath(); for (let i = 0; i < pts.length; i++) { const py = pts[i][1] + (e.yBot - pts[i][1]) * r * 0.22; i ? g.lineTo(pts[i][0], py) : g.moveTo(pts[i][0], py); }
+      g.strokeStyle = COL.modu; g.globalAlpha = 0.22 + lv * 0.22; g.lineWidth = 1.1; g.stroke();
     }
+    g.globalAlpha = 1;
+    g.beginPath(); for (let i = 0; i < pts.length; i++) i ? g.lineTo(pts[i][0], pts[i][1]) : g.moveTo(pts[i][0], pts[i][1]);
+    g.strokeStyle = COL.modu; g.lineWidth = 2.4; g.stroke();
+    if (lv > 0.01) { g.fillStyle = COL.time; g.fillRect(1, e.yBot - lv * (e.yBot - e.yTop), 3, lv * (e.yBot - e.yTop)); }
   }
-  // Always draw 3 crisp ADSR handle dots (including Ear mode!)
   for (const [hx, hy] of [[e.xA, e.yTop], [e.xD, e.yS], [e.xR, e.yBot]]) {
     g.beginPath(); g.arc(hx, hy, 6.5, 0, 6.283);
     g.fillStyle = COL.modu; g.fill();
@@ -2283,51 +2430,72 @@ function drawFxScreen(c, snap) {
   const fm = p.fxMode || 0, ft = p.fxTime ?? .28, ff = p.fxFeed ?? .45;
   const [hx, hy] = fxXYPos(w, h);
   const patched = S.patch.cables.some(cb => cb.endsWith('>fx.in'));
+  const lv = snap && (snap.playing || !snap.quiet) ? Math.min(1, (snap.mixMeter || 0) * 1.8) : 0;
   if (!ui.ear) {
     g.strokeStyle = COL.grid; g.lineWidth = 1;
     g.beginPath(); g.moveTo(hx, 0); g.lineTo(hx, h); g.moveTo(0, hy); g.lineTo(w, hy); g.stroke();
     if (fm === 0) {
-      // Echo tap train
-      const gap = Math.max(7, 8 + ft * (w * .24));
-      for (let k = 0; k < 14; k++) {
+      // Echo receding waveform ghosts + glowing tap pillars
+      const gap = Math.max(8, 9 + ft * (w * .23));
+      for (let k = 0; k < 12; k++) {
         const x = 10 + k * gap; if (x > w - 6) break;
         const amp = Math.pow(Math.max(.18, ff * .92), k);
-        const bh = Math.max(2, amp * (h - 12));
-        g.fillStyle = k === 0 ? COL.ink : COL.sound;
-        g.globalAlpha = patched ? Math.max(.2, amp) : Math.max(.15, amp * .45);
-        g.fillRect(x, h - 5 - bh, 3.5, bh);
+        const bh = Math.max(3, amp * (h - 10) * (0.76 + lv * 0.35));
+        g.fillStyle = k === 0 ? '#F7F2EB' : COL.sound;
+        g.globalAlpha = patched ? Math.max(.18, amp * (0.75 + lv * 0.25)) : Math.max(.14, amp * .4);
+        g.fillRect(x, h / 2 - bh / 2, 3.5, bh);
+        if (patched && k < 5 && !calm) {
+          g.strokeStyle = COL.sound; g.lineWidth = 1; g.globalAlpha = amp * 0.35;
+          g.beginPath(); g.arc(x + 1.75, h / 2, bh * 0.45, -1.1, 1.1); g.stroke();
+        }
       }
       g.globalAlpha = 1;
     } else if (fm === 1) {
-      // Room reflection cloud
+      // Room glowing atmospheric shimmer ribbons
       const cols = 32, spread = .25 + ft * .75;
+      for (let layer = 0; layer < 2; layer++) {
+        g.beginPath();
+        for (let k = 0; k < cols; k++) {
+          const u = k / (cols - 1), env = Math.exp(-u * (3.6 - ff * 2.8));
+          const wave = Math.sin(k * (layer ? 1.9 : 1.1) + ft * 8 + lv * 4) * env * spread * (h * 0.38);
+          const px = 6 + u * (w - 12), py = h / 2 + (layer ? -wave : wave);
+          k ? g.lineTo(px, py) : g.moveTo(px, py);
+        }
+        g.strokeStyle = layer ? '#A78BFA' : COL.sound; g.lineWidth = 1.8;
+        g.globalAlpha = patched ? 0.45 + lv * 0.45 : 0.22; g.stroke();
+      }
       for (let k = 0; k < cols; k++) {
         const u = k / (cols - 1), env = Math.exp(-u * (3.8 - ff * 2.9));
         const jitter = .6 + .4 * Math.abs(Math.sin(k * 12.7 + ft * 9));
         const bh = Math.max(2, env * jitter * spread * (h - 10));
-        g.fillStyle = COL.sound; g.globalAlpha = patched ? .25 + env * .7 : .25;
-        g.fillRect(6 + u * (w - 14), h / 2 - bh / 2, 2.5, bh);
+        g.fillStyle = COL.sound; g.globalAlpha = patched ? .22 + env * .55 : .2;
+        g.fillRect(6 + u * (w - 14), h / 2 - bh / 2, 2, bh);
       }
       g.globalAlpha = 1;
     } else {
-      // Grit transfer wave
+      // Grit folded analog-saturation multi-ribbon
       const drv = 1 + ff * 12, steps = Math.max(4, Math.round(4 + ft * 28));
-      g.beginPath();
-      for (let x = 0; x <= 64; x++) {
-        const u = x / 64, raw = Math.sin(u * 6.283);
-        const q = Math.round(raw * steps) / steps;
-        const s = Math.tanh((q + .09 * q * q) * drv);
-        const y = h / 2 - s * (h / 2 - 6);
-        if (x === 0) g.moveTo(4 + u * (w - 8), y); else g.lineTo(4 + u * (w - 8), y);
+      for (let r = 2; r >= 0; r--) {
+        g.beginPath();
+        for (let x = 0; x <= 64; x++) {
+          const u = x / 64, raw = Math.sin(u * 6.283 + r * 0.25);
+          const q = Math.round(raw * steps) / steps;
+          const s = Math.tanh((q + .09 * q * q) * (drv + r * 1.4));
+          const y = h / 2 - s * (h / 2 - 6) + (r ? (r - 1.5) * 3 : 0);
+          if (x === 0) g.moveTo(4 + u * (w - 8), y); else g.lineTo(4 + u * (w - 8), y);
+        }
+        g.strokeStyle = r === 0 ? COL.sound : '#F4C83B'; g.lineWidth = r === 0 ? 2.2 : 1.1;
+        g.globalAlpha = patched ? (r === 0 ? 1 : 0.35 + lv * 0.3) : 0.35; g.stroke();
       }
-      g.strokeStyle = COL.sound; g.lineWidth = 2.2; g.globalAlpha = patched ? 1 : .5; g.stroke(); g.globalAlpha = 1;
+      g.globalAlpha = 1;
     }
     if (snap && (snap.playing || !snap.quiet)) {
       let sum = 0, has = false;
       for (const cb of S.patch.cables) if (cb.endsWith('>fx.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
       if (has) {
         const mx = 8 + Math.max(0, Math.min(1, ft + sum * .25)) * (w - 16);
-        g.beginPath(); g.arc(mx, hy, 4.2, 0, 6.283); g.fillStyle = COL.modu; g.fill();
+        g.strokeStyle = '#5EB9F088'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(hx, hy); g.lineTo(mx, hy); g.stroke();
+        g.beginPath(); g.arc(mx, hy, 4.5, 0, 6.283); g.fillStyle = COL.modu; g.fill();
       }
     }
   }
@@ -2422,9 +2590,26 @@ function frame() {
       const [g, w, h] = fit(c), d = n.scopes[i], ctl = i < 4;
       if (!n.playing && i !== 2 && i !== OUTS.length && n.quiet) { line(c, i, [g, rest(i, w, h)], true); continue; }
       let a = 0, len = ctl ? 128 : 480; if (!ctl) { while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++; if (a >= 500) a = 0; }
+      const col = ui.dare && !ctl ? warmColor(ui.dare.warmth) : (ctl ? COL.modu : COL.sound);
+      const lv = Math.min(1, (n.mixMeter || 0) * 1.5);
+      // Multi-ribbon luminous contour on live Oscillator & LFO OLEDs
+      if (!ui.ear && !calm) {
+        for (let r = 2; r >= 1; r--) {
+          g.beginPath();
+          for (let k = 0; k < len; k += 2) {
+            const s = Math.max(-1, Math.min(1, d[a + k]));
+            const y = h / 2 - s * (h / 2 - 4) * (1 - r * 0.16) + r * (ctl ? 2.2 : 2.8) * (0.6 + lv * 0.5);
+            k ? g.lineTo(k / (len - 1) * w, y) : g.moveTo(0, y);
+          }
+          g.strokeStyle = col; g.globalAlpha = 0.22 + lv * 0.18; g.lineWidth = 1.2; g.stroke();
+        }
+        g.globalAlpha = 1;
+      }
       g.beginPath(); for (let k = 0; k < len; k++) { const y = h / 2 - Math.max(-1, Math.min(1, d[a + k])) * (h / 2 - 4); g.lineTo(k / (len - 1) * w, y); }
-      g.strokeStyle = ctl ? COL.modu : COL.sound; g.lineWidth = 2.5; g.stroke();
+      g.strokeStyle = col; g.lineWidth = 2.4; g.stroke();
     }
+    document.body.classList.toggle('alive', !!(n.playing || !n.quiet));
+    if (ui.view === 'perform') drawPerformStage(n);
     drawOutMeter(n);
     const st = n.playing ? n.step % 16 : -1;
     const gridSt = n.playing && n.cur === ui.editPat ? st : -1;
@@ -2491,8 +2676,15 @@ $('wideBtn').onclick = () => {
   if (!ui.wideRack && ui.view === 'pads') view('patch');
   requestAnimationFrame(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); });
 };
-$('play').onclick = () => ui.playing ? stop() : play(ui.view === 'song' ? 'song' : 'loop');
-$('tPatch').onclick = () => view('patch'); $('tPads').onclick = () => view('pads'); $('tSong').onclick = () => view('song');
+$('play').onclick = () => ui.playing ? stop() : play(ui.view === 'song' || (ui.view === 'perform' && ui.perfMode === 'song') ? 'song' : 'loop');
+$('tPatch').onclick = () => view('patch'); $('tPads').onclick = () => view('pads'); $('tSong').onclick = () => view('song'); $('tPerform').onclick = () => view('perform');
+$('dareBtn').onclick = () => ui.dare ? stopDare() : startDare('nervous');
+$('tryDare').onclick = () => { closeMenu(); startDare(ui.dare ? ui.dare.kind : 'nervous'); };
+$('coverBtn').onclick = exportCoverArt;
+$('perfCover').onclick = exportCoverArt;
+$('perfRec').onclick = toggleTake;
+$('pmLoop').onclick = () => { ui.perfMode = 'loop'; if (ui.playing) { stop(); play('loop'); } transport(); };
+$('pmSong').onclick = () => { ui.perfMode = 'song'; if (ui.playing) { stop(); play('song'); } transport(); };
 $('mKeys').onclick = () => setHandMode('keys'); $('mSteps').onclick = () => setHandMode('steps');
 $('live').onclick = () => { ui.live = !ui.live; sync('all'); transport(); };
 $('bpm').oninput = e => { S.bpm = +e.target.value; $('bpmO').textContent = S.bpm; sync('all'); song(); };
@@ -2563,6 +2755,7 @@ function encodeWav(parts, sr) {
 function resetTakeBtn() {
   const b = $('take'); b.disabled = false; b.classList.remove('on'); b.textContent = 'Rec take (WAV)'; b.setAttribute('aria-pressed', 'false');
   const p = $('takePill'); if (p) { p.hidden = true; p.disabled = false; p.textContent = '● Stop 0:00'; }
+  const pr = $('perfRec'); if (pr) { pr.disabled = false; pr.classList.remove('on'); pr.textContent = 'Rec take'; pr.setAttribute('aria-pressed', 'false'); }
 }
 function cancelTake() {
   if (!ui.take) return;
@@ -2581,6 +2774,7 @@ async function toggleTake() {
   const t = { chunks: [], len: 0, sr: 44100, peak: 0, stopping: false, started: false, label: 'Stop 0:00' };
   ui.take = t; $('take').classList.add('on'); $('take').textContent = t.label; $('take').setAttribute('aria-pressed', 'true');
   if ($('takePill')) { $('takePill').hidden = false; $('takePill').textContent = '● ' + t.label; }
+  if ($('perfRec')) { $('perfRec').classList.add('on'); $('perfRec').textContent = '● ' + t.label; $('perfRec').setAttribute('aria-pressed', 'true'); }
   await audio();
   if (ui.take !== t) return;
   t.sr = ctx.sampleRate; t.started = true; send({ t: 'take', on: true });
@@ -2594,7 +2788,7 @@ function gotTake(m) {
   }
   if (!m.done) {
     const lbl = 'Stop ' + fmtTime(t.len / t.sr);
-    if (lbl !== t.label) { t.label = lbl; $('take').textContent = lbl; if ($('takePill')) $('takePill').textContent = '● ' + lbl; }
+    if (lbl !== t.label) { t.label = lbl; $('take').textContent = lbl; if ($('takePill')) $('takePill').textContent = '● ' + lbl; if ($('perfRec')) $('perfRec').textContent = '● ' + lbl; }
     return;
   }
   ui.take = null; resetTakeBtn();
@@ -2821,7 +3015,390 @@ $('shareSong').onclick = async () => {
   }
 };
 
-window.app = { get S() { return S; }, ui, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl };
+/* ---------- Living Instrument: Ear-First Dares, Keep Both, Perform Stage & Album Cover ---------- */
+const DARES = {
+  nervous: { label: 'Nervous', title: 'Make it nervous without changing the notes.', kind: 'nervous' },
+  breathe: { label: 'Breathe', title: 'Make it breathe — bright attack, then real silence before the next beat.', kind: 'breathe' },
+  disguise: { label: 'Disguise', title: 'Bring it back in disguise — turn a caught sound into a living child and play both.', kind: 'disguise' },
+  argue: { label: 'Argue', title: 'Make two sounds argue — your ears decide.', kind: 'argue' }
+};
+let dareEvalT = 0;
+function showDareNudge() {
+  const box = $('dareNudge'); if (!box || ui.dare || ui.ch || ui.nudgeDismissed) return;
+  box.hidden = false;
+  box.replaceChildren(
+    el('span', { textContent: 'Dare: Make this sound nervous?' }),
+    btn('Try', () => { box.hidden = true; startDare('nervous'); }),
+    el('button', { className: 'nx', textContent: '×', title: 'Dismiss dare', onclick: () => { ui.nudgeDismissed = true; box.hidden = true; } })
+  );
+}
+function startDare(kind = 'nervous') {
+  if (!DARES[kind]) kind = 'nervous';
+  if ($('dareNudge')) $('dareNudge').hidden = true;
+  if (ui.ch) exitChallenge(false);
+  const keepOrig = ui.dare && ui.dare.origPatch ? ui.dare.origPatch : clone(S.patch);
+  if (ui.dare && ui.dare.hearing === 'orig' && ui.dare.minePatch) { S.patch = clone(ui.dare.minePatch); sync('patch'); controls(); wires(); }
+  ui.dare = { kind, origPatch: keepOrig, minePatch: clone(S.patch), hearing: 'mine', warmth: 0.2, solved: false, cue: '' };
+  document.body.classList.add('dare-on');
+  $('dareBtn').setAttribute('aria-pressed', 'true');
+  renderDareBar();
+  evalDare();
+  if (!ui.playing) play('loop');
+}
+function stopDare() {
+  if (!ui.dare) return;
+  clearTimeout(dareEvalT);
+  if (ui.dare.hearing === 'orig' && ui.dare.minePatch) { S.patch = clone(ui.dare.minePatch); sync('patch'); controls(); wires(); }
+  ui.dare = null;
+  document.body.classList.remove('dare-on');
+  document.documentElement.style.removeProperty('--warm');
+  $('dareBar').hidden = true;
+  $('dareBtn').setAttribute('aria-pressed', 'false');
+}
+function scheduleDareEval() {
+  if (!ui.dare) return;
+  if (ui.dare.hearing === 'mine') ui.dare.minePatch = clone(S.patch);
+  clearTimeout(dareEvalT);
+  dareEvalT = setTimeout(evalDare, 160);
+}
+function evalDare() {
+  const d = ui.dare; if (!d) return;
+  const activePatch = d.hearing === 'orig' ? d.minePatch : S.patch;
+  const res = SongEngine.analyzeDare(d.kind, activePatch, d.origPatch, S.bpm, smp, { pads: S.pads, pats: S.pats });
+  const justSolved = res.solved && !d.solved;
+  d.warmth = res.warmth; d.solved = res.solved; d.cue = res.cue; d.measurable = res.measurable;
+  const col = warmColor(d.warmth);
+  document.documentElement.style.setProperty('--warm', col);
+  renderDareBar();
+  if (justSolved) say(res.cue);
+}
+function toggleDareHear() {
+  const d = ui.dare; if (!d) return;
+  if (d.hearing === 'mine') {
+    d.minePatch = clone(S.patch);
+    d.hearing = 'orig';
+    S.patch = clone(d.origPatch);
+  } else {
+    d.hearing = 'mine';
+    S.patch = clone(d.minePatch);
+  }
+  send({ t: 'patch', patch: S.patch });
+  controls(); wires(); renderDareBar();
+  say(d.hearing === 'orig' ? 'Hearing your original sound.' : 'Hearing your current sound.');
+}
+function makeLivingPadFromPatch(name, pObj) {
+  const sr = 44100, barLen = Math.round(sr * 240 / S.bpm);
+  const e = new SongEngine(sr);
+  for (const id of [pObj.p.oscSrc?.sid, pObj.p.lfoSrc?.sid]) if (id && smp[id]) e.msg({ t: 'sample', id, ...smp[id] });
+  e.msg({ t: 'patch', patch: pObj });
+  e.msg({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+  e.msg({ t: 'play', mode: 'loop' });
+  const warm = new Float32Array(128);
+  for (let i = 0; i < barLen; i += 128) e.render(warm, Math.min(128, barLen - i));
+  const st = e.snapshot();
+  const rec = { v: 1, len: barLen, sr, hand: false, patch: clone(pObj), st, evs: [], parents: [pObj.p.oscWave === 5 && pObj.p.oscSrc?.sid, pObj.p.lfoShape === 4 && pObj.p.lfoSrc?.sid].filter(Boolean), drumAmp: 0 };
+  const res = SongEngine.regrow(rec, smp, pObj);
+  if (!res) return null;
+  const sid = newId(); smp[sid] = res;
+  return pad(name, sid, pObj, false, rec);
+}
+function keepBothFromDare() {
+  const d = ui.dare; if (!d) return;
+  if (d.hearing === 'orig' && d.minePatch) { S.patch = clone(d.minePatch); d.hearing = 'mine'; }
+  const pA = makeLivingPadFromPatch('Original', d.origPatch);
+  const pB = makeLivingPadFromPatch(DARES[d.kind].label, S.patch);
+  if (!pA || !pB) { note('One of the two sounds is silent — reconnect its cables, then press Keep both.'); return; }
+  const free = S.pads.map((q, i) => q ? -1 : i).filter(i => i >= 0);
+  const slotA = free[0] ?? 6, slotB = free[1] ?? (slotA === 7 ? 6 : 7);
+  S.pads[slotA] = pA; S.pads[slotB] = pB;
+  S.pats[0][slotA] = 1; S.pats[0][slotB] = 0;
+  S.pats[1][slotA] = 0; S.pats[1][slotB] = 1;
+  if (!S.pats[1][0] && !S.pats[1][1] && !S.pats[1][2]) { S.pats[1][0] = S.pats[0][0]; S.pats[1][1] = S.pats[0][1]; S.pats[1][2] = S.pats[0][2]; }
+  ui.pad = slotB;
+  sync('all'); commit(); pads(); edit(); pattern(); song();
+  flash('pad' + slotA, 'pad' + slotB);
+  note(`Kept both! "Original" on Pad ${slotA + 1} (Pattern A) and "${pB.name}" on Pad ${slotB + 1} (Pattern B). Flip A/B or open Song to build the contrast.`);
+}
+function renderDareBar() {
+  const d = ui.dare, box = $('dareBar'); if (!box) return;
+  if (!d) { box.hidden = true; return; }
+  const info = DARES[d.kind];
+  box.hidden = false;
+  const switcher = el('div', { className: 'seg', role: 'group' }, ...Object.keys(DARES).map(k => {
+    const b = btn(DARES[k].label, () => startDare(k)); b.setAttribute('aria-pressed', d.kind === k); return b;
+  }));
+  switcher.setAttribute('aria-label', 'Choose a musical dare');
+  const ab = el('button', { className: 'act', textContent: d.hearing === 'orig' ? 'Hear yours' : 'Hear original', onclick: toggleDareHear });
+  const kb = el('button', { className: 'act keep', textContent: 'Keep both', title: 'Turn your Original and current discovery into Patterns A and B', onclick: keepBothFromDare });
+  const x = el('button', { className: 'xbtn', textContent: '×', onclick: stopDare }); x.setAttribute('aria-label', 'Close living dare');
+  box.replaceChildren(
+    el('span', { id: 'dareOrb', title: d.measurable ? (d.solved ? 'Solved' : 'Warmer as you get closer') : 'Your ears decide' }),
+    el('div', { id: 'dareCopy' }, el('div', { id: 'dareTitle', textContent: info.title }), el('div', { id: 'dareCue', textContent: d.cue || '' })),
+    switcher, ab, kb, x
+  );
+}
+
+/* ---------- Perform Stage & Expressive XY Pad ---------- */
+let perfTrail = [], perfBase = null, perfXYDown = false;
+function syncPerfUI() {
+  if ($('pmLoop')) $('pmLoop').setAttribute('aria-pressed', ui.perfMode === 'loop');
+  if ($('pmSong')) $('pmSong').setAttribute('aria-pressed', ui.perfMode === 'song');
+  if ($('perfHold')) $('perfHold').setAttribute('aria-pressed', ui.perfHold);
+  const cue = $('perfCue');
+  if (cue) {
+    cue.replaceChildren(...'ABCD'.split('').map((n, i) => {
+      const b = btn(n, () => launchPat(i));
+      b.classList.toggle('queued', i === ui.queued);
+      b.setAttribute('aria-pressed', i === ui.playPat);
+      b.setAttribute('aria-label', `Launch pattern ${n}`);
+      return b;
+    }));
+  }
+  if ($('stageMeta')) $('stageMeta').textContent = `${S.bpm} BPM · ${SCALE_NAMES[S.patch.p.scale || 0]}${S.swing ? ` · Swing ${S.swing}%` : ''}`;
+  drawPerfXY();
+}
+function drawPerfXY() {
+  const c = $('perfXY'); if (!c || !c.clientWidth) return;
+  const [g, w, h] = fit(c), p = S.patch.p;
+  const fx = Math.max(0, Math.min(1, Math.log(Math.max(40, p.filtCut) / 40) / Math.log(14000 / 40)));
+  const fy = Math.max(0, Math.min(1, S.patch.cables.some(cb => cb.endsWith('>fx.in')) ? (p.fxMix ?? 0.45) : (p.filtRes ?? 0.25)));
+  const x = 8 + fx * (w - 16), y = h - 8 - fy * (h - 16);
+  g.strokeStyle = '#352F3C'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+  for (let i = 0; i < perfTrail.length; i++) {
+    const pt = perfTrail[i], a = (i + 1) / perfTrail.length * 0.45;
+    g.beginPath(); g.arc(pt[0] * w, pt[1] * h, 3 + i * 0.3, 0, 6.283); g.fillStyle = `rgba(245,166,35,${a.toFixed(2)})`; g.fill();
+  }
+  g.beginPath(); g.arc(x, y, 7, 0, 6.283); g.fillStyle = perfXYDown ? '#F5A623' : COL.sound; g.fill();
+  g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
+  g.fillStyle = '#B5ACBF'; g.font = '600 10px system-ui,sans-serif'; g.fillText('CUTOFF × SPACE', 6, 12);
+}
+{ // Attach expressive Performance XY pad
+  const c = $('perfXY');
+  if (c) {
+    const apply = e => {
+      const r = c.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - r.x - 8) / Math.max(1, r.width - 16)));
+      const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - 8) / Math.max(1, r.height - 16)));
+      S.patch.p.filtCut = 40 * Math.pow(350, nx);
+      if (S.patch.cables.some(cb => cb.endsWith('>fx.in'))) S.patch.p.fxMix = ny;
+      S.patch.p.filtRes = 0.08 + ny * 0.72;
+      perfTrail.push([(e.clientX - r.x) / Math.max(1, r.width), (e.clientY - r.y) / Math.max(1, r.height)]);
+      if (perfTrail.length > 14) perfTrail.shift();
+      sync('patch'); controls(); drawPerfXY();
+    };
+    c.onpointerdown = e => { e.preventDefault(); c.setPointerCapture(e.pointerId); perfXYDown = true; perfBase = { cut: S.patch.p.filtCut, res: S.patch.p.filtRes, mix: S.patch.p.fxMix }; audio(); apply(e); };
+    c.onpointermove = e => { if (perfXYDown) apply(e); };
+    const end = () => {
+      if (!perfXYDown) return;
+      perfXYDown = false; perfTrail = [];
+      if (!ui.perfHold && perfBase) { S.patch.p.filtCut = perfBase.cut; S.patch.p.filtRes = perfBase.res; S.patch.p.fxMix = perfBase.mix; sync('patch'); controls(); }
+      else commit();
+      perfBase = null; drawPerfXY();
+    };
+    c.onpointerup = c.onpointercancel = end;
+  }
+  if ($('perfHold')) $('perfHold').onclick = () => { ui.perfHold = !ui.perfHold; syncPerfUI(); };
+}
+let perfTime = 0;
+function drawPerformStage(snap) {
+  const c = $('stageCanvas'); if (!c || !c.clientWidth) return;
+  const [g, w, h] = fit(c);
+  perfTime += 0.016;
+  const lv = snap && (snap.playing || !snap.quiet) ? Math.min(1, (snap.mixMeter || 0) * 1.65) : 0;
+  const accent = ui.dare ? warmColor(ui.dare.warmth) : '#FF6E50';
+  // Deep nocturnal ambient glow
+  const bg = g.createRadialGradient(w * 0.5, h * 0.45, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+  bg.addColorStop(0, ui.dare ? 'rgba(167,139,250,0.18)' : `rgba(255,110,80,${(0.06 + lv * 0.22).toFixed(2)})`);
+  bg.addColorStop(0.55, '#191423');
+  bg.addColorStop(1, '#110D17');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+
+  // Subtle vertical beat grid
+  for (let b = 1; b < 16; b++) {
+    const x = b / 16 * w, major = b % 4 === 0;
+    g.strokeStyle = major ? '#ffffff14' : '#ffffff07'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+  }
+  // Song panorama bar along top when in Song mode
+  const inSong = snap && snap.playing && snap.mode === 'song' && S.song[snap.block];
+  if ($('stagePart')) {
+    if (inSong) {
+      const part = S.song[snap.block];
+      const keyLbl = part.tr ? ` · Key ${PART_KEYS.find(([v]) => v === part.tr)?.[1] || ''}` : '';
+      $('stagePart').textContent = `${part.name}${keyLbl}`;
+    } else $('stagePart').textContent = `Pattern ${'ABCD'[ui.playPat]} · Live Score`;
+  }
+  if (S.song.length) {
+    const tot = Math.max(1, bars()), py = 34, ph = 18;
+    let x0 = 14, fullW = w - 28;
+    S.song.forEach((b, idx) => {
+      const bw = b.bars / tot * fullW, isNow = inSong && snap.block === idx;
+      g.fillStyle = isNow ? 'rgba(244,200,59,0.22)' : 'rgba(255,255,255,0.05)';
+      g.strokeStyle = isNow ? '#F4C83B' : '#ffffff18'; g.lineWidth = 1;
+      g.fillRect(x0, py, Math.max(2, bw - 3), ph); g.strokeRect(x0, py, Math.max(2, bw - 3), ph);
+      if (b.mv) {
+        g.beginPath();
+        for (let k = 0; k < 17; k++) { const mx = x0 + k / 16 * Math.max(2, bw - 3), my = py + ph - 2 - SongEngine.move(b.mv, k / 16) * (ph - 4); k ? g.lineTo(mx, my) : g.moveTo(mx, my); }
+        g.strokeStyle = b.mv[0] === 'v' ? '#F4C83B' : '#5EB9F0'; g.lineWidth = 1.6; g.stroke();
+      }
+      x0 += bw;
+    });
+  }
+
+  // Sweeping multi-ribbon live synth landscape across the stage center
+  const dOsc = snap?.scopes?.[4], dFilt = snap?.scopes?.[5], dMix = snap?.scopes?.[OUTS.length];
+  const lfoV = snap ? (snap.v[2] || 0) : Math.sin(perfTime * 2);
+  const midY = h * 0.48, ampH = h * (0.16 + lv * 0.16);
+  const ribbons = [
+    { src: dOsc, col: '#5EB9F0', off: -16, alpha: 0.34, lw: 1.5 },
+    { src: dFilt, col: '#A78BFA', off: -6, alpha: 0.48, lw: 1.8 },
+    { src: dMix, col: accent, off: 0, alpha: 0.92, lw: 2.8 },
+    { src: dFilt, col: '#F4C83B', off: 10, alpha: 0.4, lw: 1.4 },
+    { src: dOsc, col: '#FF6E50', off: 20, alpha: 0.24, lw: 1.2 }
+  ];
+  for (const rb of ribbons) {
+    g.beginPath();
+    const N = 160;
+    for (let k = 0; k <= N; k++) {
+      const u = k / N, x = u * w;
+      let val = 0;
+      if (rb.src && rb.src.length && lv > 0.005) {
+        const idx = Math.floor(u * Math.min(512, rb.src.length - 1));
+        val = Math.max(-1, Math.min(1, rb.src[idx]));
+      } else {
+        val = Math.sin(u * 12.56 + perfTime * 1.5 + rb.off * 0.1) * 0.14 * Math.sin(u * Math.PI);
+      }
+      const env = Math.sin(u * Math.PI);
+      const y = midY + rb.off + val * ampH * env + lfoV * 8 * Math.sin(u * 6.283);
+      k ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.strokeStyle = rb.col; g.globalAlpha = rb.alpha; g.lineWidth = rb.lw; g.stroke();
+  }
+  g.globalAlpha = 1;
+
+  // 8 Living Pad Horizon Silhouettes + Glowing Family Lineage Arcs
+  const baseH = h * 0.84, padW = (w - 40) / 8;
+  const centers = [];
+  for (let i = 0; i < 8; i++) {
+    const p = S.pads[i], cx = 20 + i * padW + padW / 2;
+    centers.push([cx, baseH]);
+    if (!p) continue;
+    const sil = silhouette(p); if (!sil) continue;
+    const pal = padFamilyColor(p), active = snap?.hits?.includes(i) || (snap?.padPos?.[i] != null);
+    const sw = padW * 0.78, sh = h * (active ? 0.22 : 0.12);
+    g.fillStyle = active ? '#fff' : pal.hi;
+    g.globalAlpha = active ? 0.92 : 0.55;
+    traceSilhouette(g, sil, p.rev, cx - sw / 2, baseH, sw, sh);
+    g.globalAlpha = 1;
+    g.fillStyle = active ? '#F4C83B' : '#CBC3D699';
+    g.font = '700 11px system-ui,sans-serif'; g.textAlign = 'center';
+    g.fillText(p.name, cx, h - 10);
+  }
+  g.textAlign = 'left';
+  // Family arcs pulsing between related pads
+  for (let i = 0; i < 8; i++) {
+    const p = S.pads[i]; if (!p) continue;
+    for (const pa of padParentAids(p)) {
+      const pi = S.pads.findIndex(q => q && aidOf(q) === pa);
+      if (pi < 0 || pi === i) continue;
+      const [x1, y1] = centers[pi], [x2, y2] = centers[i], active = snap?.hits?.includes(i) || snap?.hits?.includes(pi);
+      g.beginPath(); g.moveTo(x1, y1 - 12); g.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - 55 - Math.abs(x2 - x1) * 0.14, x2, y2 - 12);
+      g.strokeStyle = active ? '#F4C83B' : padFamilyColor(p).hi;
+      g.globalAlpha = active ? 0.95 : 0.35; g.lineWidth = active ? 2.6 : 1.5; g.stroke();
+      g.globalAlpha = 1;
+    }
+  }
+  // Sweeping step playhead
+  if (snap && snap.playing) {
+    const px = ((snap.step % 16) + 0.5) / 16 * w;
+    g.strokeStyle = '#F4C83B66'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, 56); g.lineTo(px, h - 24); g.stroke();
+  }
+  drawPerfXY();
+}
+
+/* ---------- Generated 1080×1080 Graphic-Score Album Cover PNG ---------- */
+function exportCoverArt() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1080;
+  const g = cv.getContext('2d');
+  // Deep gallery ground + soft radial harmonic aura
+  const bg = g.createRadialGradient(540, 460, 40, 540, 540, 740);
+  bg.addColorStop(0, '#2B1F3A'); bg.addColorStop(0.55, '#181320'); bg.addColorStop(1, '#100C16');
+  g.fillStyle = bg; g.fillRect(0, 0, 1080, 1080);
+  g.strokeStyle = '#F5F2EA24'; g.lineWidth = 3; g.strokeRect(36, 36, 1008, 1008);
+  // Render entire song arrangement as sweeping luminous graphic score
+  const tot = Math.max(1, bars()), padX = 76, fullW = 928, topY = 140, laneH = 74;
+  let curX = padX;
+  S.song.forEach((b, bi) => {
+    const bw = (b.bars / tot) * fullW;
+    // Part backdrop & subtle divider
+    g.fillStyle = bi % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.045)';
+    g.fillRect(curX, topY, bw - 4, laneH * 8 + 16);
+    g.fillStyle = '#F5F2EA88'; g.font = '700 18px system-ui,sans-serif';
+    g.fillText(b.name.toUpperCase(), curX + 8, topY - 14);
+    const barW = bw / Math.max(1, b.bars), stepW = barW / 16, barSec = 240 / S.bpm;
+    const sw = Math.max(0, Math.min(100, S.swing || 0)) / 100 / 3;
+    for (let r = 0; r < 8; r++) {
+      const p = S.pads[r], steps = S.pats[b.pat]?.[r] || 0, accs = S.acc[b.pat]?.[r] || 0;
+      if (!p || !steps || (b.mute >> r & 1)) continue;
+      const sil = silhouette(p); if (!sil) continue;
+      const pal = padFamilyColor(p);
+      const yOff = (b.tr || 0) * -2.2, cy = topY + 20 + r * laneH + laneH / 2 + yOff;
+      for (let k = 0; k < b.bars * 16; k++) {
+        if (!(steps >> (k % 16) & 1)) continue;
+        const hx = curX + (k + (k & 1 ? sw : 0)) * stepW;
+        const isAcc = !!(accs >> (k % 16) & 1);
+        const hw = Math.max(8, Math.min(bw - (hx - curX), sil.sec / barSec * barW));
+        const hh = laneH * (isAcc ? 0.92 : 0.64);
+        g.fillStyle = pal.fill; traceSilhouette(g, sil, p.rev, hx, cy, hw, hh);
+        g.fillStyle = pal.hi; g.globalAlpha = 0.78; traceSilhouette(g, sil, p.rev, hx, cy, hw, hh * 0.48); g.globalAlpha = 1;
+        if (isAcc) { g.fillStyle = '#F4C83B'; g.fillRect(hx, cy - hh / 2, 3, hh); }
+      }
+    }
+    if (b.mv) {
+      g.beginPath();
+      for (let k = 0; k < 17; k++) {
+        const mx = curX + k / 16 * (bw - 4), my = topY + laneH * 8 + 10 - SongEngine.move(b.mv, k / 16) * (laneH * 7.5);
+        k ? g.lineTo(mx, my) : g.moveTo(mx, my);
+      }
+      g.strokeStyle = b.mv[0] === 'v' ? '#F4C83B' : '#5EB9F0'; g.lineWidth = 5; g.lineJoin = 'round'; g.stroke();
+    }
+    curX += bw;
+  });
+  // Family lineage arcs across the lower horizon
+  const fams = [];
+  for (let i = 0; i < 8; i++) {
+    const p = S.pads[i]; if (!p) continue;
+    for (const pa of padParentAids(p)) {
+      const pi = S.pads.findIndex(q => q && aidOf(q) === pa);
+      if (pi >= 0 && pi !== i) fams.push([pi, i, padFamilyColor(p).hi]);
+    }
+  }
+  for (const [a, b, col] of fams) {
+    const x1 = padX + (a + 0.5) / 8 * fullW, x2 = padX + (b + 0.5) / 8 * fullW, y = 832;
+    g.beginPath(); g.moveTo(x1, y); g.quadraticCurveTo((x1 + x2) / 2, y - 90 - Math.abs(x2 - x1) * 0.16, x2, y);
+    g.strokeStyle = col; g.lineWidth = 4; g.globalAlpha = 0.85; g.stroke(); g.globalAlpha = 1;
+  }
+  // Editorial typographic footer
+  const secs = Math.round(tot * 240 / S.bpm), dur = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const title = S.song.map(b => b.name).filter(Boolean).slice(0, 2).join(' — ') || 'Untitled Patch';
+  g.fillStyle = '#F7F2EB'; g.font = '700 54px "Familjen Grotesk",system-ui,sans-serif';
+  g.fillText(title, padX, 924);
+  g.fillStyle = '#B8AFC4'; g.font = '600 24px "Familjen Grotesk",system-ui,sans-serif';
+  const livingCount = S.pads.filter(p => p && p.recipe).length;
+  g.fillText(`${S.bpm} BPM  ·  ${SCALE_NAMES[S.patch.p.scale || 0]}  ·  ${tot} bars (${dur})  ·  ${livingCount} living sounds`, padX, 968);
+  g.fillStyle = '#F4C83B'; g.font = '700 18px system-ui,sans-serif';
+  g.fillText('PATCH TO SONG · LIVING INSTRUMENT SCORE', padX, 1006);
+  cv.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'patch-to-song-cover.png'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    note('Saved 1080×1080 album cover art as patch-to-song-cover.png.');
+  }, 'image/png');
+}
+
+window.app = { get S() { return S; }, ui, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, exportCoverArt };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes')); 
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCords(); });
