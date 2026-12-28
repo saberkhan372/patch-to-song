@@ -286,7 +286,7 @@ function heard(m) {
       if (ui.playPat === ui.editPat && ui.editLock) ui.editLock = false;
       if (patChanged && !ui.editLock && !ui.stepPress && ui.editPat !== ui.playPat) { ui.editPat = ui.playPat; pattern(); }
       else if (patChanged || qCleared) patternChrome();
-      if (!ui.dare && !ui.ch && !ui.nudgeDismissed && ui.view === 'patch' && ++ui.nudgeBars === 2) showDareNudge();
+      if (!ui.dare && !ui.ch && !ui.nudgeDismissed && ui.view === 'patch' && S.done.capture && ++ui.nudgeBars === 2) showDareNudge();
     } else if (m.pat !== lastPat) {
       ui.playPat = ui.editPat = m.pat; ui.editLock = false; pattern();
     }
@@ -1362,6 +1362,41 @@ function fireElectricWake() {
     setTimeout(() => wakeMod(b.split('.')[0], col), idx * 42 + 180);
   });
 }
+function audiblePadPhysics(snap, wholeSong = false) {
+  const inSong = wholeSong || (snap && snap.mode === 'song') || (ui.view === 'perform' && ui.perfMode === 'song');
+  const activeRows = Array(8).fill(0);
+  if (inSong && S.song.length) {
+    const blocks = wholeSong ? S.song : [S.song[snap?.block ?? 0] || S.song[0]];
+    for (const b of blocks) {
+      const pat = S.pats[b.pat] || [];
+      for (let r = 0; r < 8; r++) {
+        if (!S.pads[r] || (b.mute >> r & 1)) continue;
+        let bits = pat[r] || 0, c = 0;
+        while (bits) { c += bits & 1; bits >>= 1; }
+        if (c) activeRows[r] += (c / 16) * (wholeSong ? (b.bars || 1) : 1);
+      }
+    }
+  } else {
+    const pat = S.pats[snap?.cur ?? ui.playPat] || [];
+    for (let r = 0; r < 8; r++) {
+      if (!S.pads[r]) continue;
+      let bits = pat[r] || 0, c = 0;
+      while (bits) { c += bits & 1; bits >>= 1; }
+      if (c) activeRows[r] += c / 16;
+    }
+  }
+  let wSum = 0, eSum = 0, sSum = 0, tot = 0;
+  for (let r = 0; r < 8; r++) {
+    const p = S.pads[r]; if (!p) continue;
+    const hitNow = !wholeSong && (snap?.hits?.includes(r) || snap?.padPos?.[r] != null);
+    const wt = activeRows[r] + (hitNow ? 2.2 : 0);
+    if (wt <= 0) continue;
+    const dna = padAcousticDNA(p);
+    wSum += dna.warmth * wt; eSum += dna.edge * wt; sSum += dna.space * wt; tot += wt;
+  }
+  if (tot <= 0) return { warmth: 0.54, edge: 0.24, space: 0.14, motion: 0.16 };
+  return { warmth: wSum / tot, edge: eSum / tot, space: sSum / tot, motion: Math.min(1, 0.2 + tot * 0.15) };
+}
 function updateAcousticIdentity(snap) {
   const alive = !!(snap && (snap.playing || !snap.quiet || ui.loomActive));
   if (alive && !vis.wasAlive) { vis.wakeAt = performance.now(); fireElectricWake(); }
@@ -1385,9 +1420,11 @@ function updateAcousticIdentity(snap) {
   vis.bass += (bass - vis.bass) * 0.22;
   vis.bright += (bright - vis.bright) * 0.22;
 
-  const phys = computePatchPhysics();
-  // Blend synthesis physics (instant, legible even on quiet notes) with real live spectral reading
-  const liveBlend = alive ? Math.min(0.35, (vis.bass + vis.bright) * 0.22) : 0;
+  // In Perform, when the live rack is inaudible (Patch off or Song mode), derive visual identity strictly
+  // from audible pads and the real master mix so muted rack edits never alter the stage's musical world.
+  const rackAudible = ui.view !== 'perform' || (ui.live && ui.perfMode !== 'song' && (!snap || snap.mode !== 'song'));
+  const phys = rackAudible ? computePatchPhysics() : audiblePadPhysics(snap, false);
+  const liveBlend = alive ? (rackAudible ? Math.min(0.35, (vis.bass + vis.bright) * 0.22) : Math.min(0.45, (vis.bass + vis.bright) * 0.3)) : 0;
   const tgtW = phys.warmth * (1 - liveBlend) + (1 - vis.bright * 0.85 + vis.bass * 0.15) * liveBlend;
   const tgtE = Math.max(0, Math.min(1, phys.edge * (1 - liveBlend) + vis.bright * liveBlend));
   vis.warmth += (tgtW - vis.warmth) * 0.14;
@@ -1399,6 +1436,7 @@ function updateAcousticIdentity(snap) {
   const key = `${pal.main}|${pal.screen}|${alive ? 1 : 0}`;
   if (key !== vis.lastKey) {
     vis.lastKey = key;
+    ui.dirty = 1;
     const st = document.documentElement.style;
     st.setProperty('--voice', pal.main);
     st.setProperty('--voice-hi', pal.hi);
@@ -3132,7 +3170,7 @@ $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart(
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.playPat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
 $('demoSong').onclick = () => { closeMenu(); loadDemo(); };
 $('replayG').onclick = () => { closeMenu(); ui.showGuide = true; S.done = {}; ui.ch = ui.chSnap = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); };
-let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); };
+let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); stopDare(); ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); };
 
 const KEYS = 'asdfghjk', held = new Set();
 let kbFocus = false;
@@ -3826,8 +3864,8 @@ function drawPerformStage(snap) {
       g.strokeStyle = isNow ? pal.hi : 'rgba(255,255,255,0.18)'; g.lineWidth = 1;
       g.fillRect(x0, py, Math.max(2, bw - 3), ph); g.strokeRect(x0, py, Math.max(2, bw - 3), ph);
       if (bw > 44) {
-        g.fillStyle = isNow ? '#FFFBF2' : 'rgba(232,226,240,0.48)';
-        g.font = '700 9px "Familjen Grotesk",system-ui,sans-serif';
+        g.fillStyle = isNow ? '#FFFBF2' : 'rgba(236,230,244,0.62)';
+        g.font = isNow ? '700 10px "Familjen Grotesk",system-ui,sans-serif' : '700 9px "Familjen Grotesk",system-ui,sans-serif';
         g.fillText(b.name.toUpperCase(), x0 + 6, py + 12);
       }
       if (b.mv) {
@@ -3948,10 +3986,13 @@ function drawPerformStage(snap) {
         g.quadraticCurveTo(px0, py0, (px0 + px) / 2, (py0 + py) / 2);
       }
     }
-    const crestRgb = perfFilterOn && s >= nS - 3 ? [245, 166, 35] : lerpRgb(sp.mainRgb, sp.hiRgb, Math.min(1, sl.hit * 0.7 + sl.bright * 0.35));
-    const crestAlpha = playing ? (0.14 + depth * 0.78) : (0.06 + depth * 0.16);
+    const nearFront = s >= nS - 2;
+    const hitBoost = nearFront && sl.hit > 0.12 ? sl.hit : 0;
+    const baseCrest = perfFilterOn && s >= nS - 3 ? [245, 166, 35] : lerpRgb(sp.mainRgb, sp.hiRgb, Math.min(1, sl.hit * 0.72 + sl.bright * 0.35));
+    const crestRgb = hitBoost ? lerpRgb(baseCrest, [255, 251, 242], Math.min(0.7, hitBoost * 0.75)) : baseCrest;
+    const crestAlpha = playing ? Math.min(1, 0.14 + depth * 0.82 + hitBoost * 0.15) : (0.06 + depth * 0.16);
     g.strokeStyle = rgbStr(crestRgb, crestAlpha);
-    g.lineWidth = 0.9 + depth * (sl.hit > 0.2 ? 1.8 : 1.2);
+    g.lineWidth = (0.9 + depth * (sl.hit > 0.2 ? 2.1 : 1.25)) + hitBoost * 0.9;
     g.stroke();
   }
 
@@ -4006,8 +4047,9 @@ function drawPerformStage(snap) {
 function exportCoverArt() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 1080;
   const g = cv.getContext('2d');
-  // Derive cover palette from the song's genuine acoustic character
-  const pal = voicePalette();
+  // Derive cover palette strictly from the song's audible pads so identical songs produce identical artwork
+  const songPhys = audiblePadPhysics(null, true);
+  const pal = voicePalette(songPhys.warmth, songPhys.edge, songPhys.space);
   const bg = g.createRadialGradient(540, 420, 40, 540, 540, 760);
   bg.addColorStop(0, rgbStr(lerpRgb(pal.scrRgb, pal.mainRgb, 0.22)));
   bg.addColorStop(0.55, pal.bg);
@@ -4019,7 +4061,7 @@ function exportCoverArt() {
     g.beginPath();
     for (let x = 36; x <= 1044; x += 24) {
       const u = (x - 36) / 1008;
-      const dy = Math.sin(u * Math.PI * (2 + r * 0.4) + vis.warmth * 4) * (12 + vis.edge * 18) * Math.sin(u * Math.PI);
+      const dy = Math.sin(u * Math.PI * (2 + r * 0.4) + songPhys.warmth * 4) * (12 + songPhys.edge * 18) * Math.sin(u * Math.PI);
       x === 36 ? g.moveTo(x, y0 + dy) : g.lineTo(x, y0 + dy);
     }
     g.strokeStyle = rgbStr(pal.hiRgb, 0.07); g.lineWidth = 1.5; g.stroke();
@@ -4098,7 +4140,7 @@ function exportCoverArt() {
   }, 'image/png');
 }
 
-window.app = { get S() { return S; }, ui, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, exportCoverArt };
+window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, exportCoverArt };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes')); 
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCords(); });

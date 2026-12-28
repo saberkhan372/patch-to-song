@@ -1084,3 +1084,67 @@ test('A pattern change while hearing the original saves your version, not the or
   expect(await wave()).toBe(3);
   expect(await p.evaluate(() => !!(app.S.pats[0][0] & 2))).toBe(true);
 });
+
+test('Start over during Dare Hear original clears work cleanly across reload', async ({ page: p }) => {
+  const wave = () => p.evaluate(() => app.S.patch.p.oscWave);
+  await p.click('#dareBtn');
+  await p.locator('#m-osc .waves button[aria-label="Square"]').click();
+  await p.locator('#dareBar').getByRole('button', { name: 'Hear original', exact: true }).click();
+  await p.click('#appMenu summary');
+  // First click asks for confirmation without closing the Dare or discarding edits
+  await p.click('#reset');
+  await expect(p.locator('#reset')).toHaveText('Clear everything?');
+  await expect(p.locator('#dareBar')).toBeVisible();
+  expect(await p.evaluate(() => app.ui.dare.minePatch.p.oscWave)).toBe(3);
+  // Second click confirms reset, closes the Dare, and survives reload with fresh Saw
+  await p.click('#reset');
+  await expect(p.locator('#dareBar')).toBeHidden();
+  expect(await wave()).toBe(2);
+  await p.waitForTimeout(900);
+  await p.reload();
+  await p.waitForFunction(() => window.app?.ui.ready);
+  await expect(p.locator('#dareBar')).toBeHidden();
+  expect(await wave()).toBe(2);
+});
+
+test('Perform visual identity ignores muted rack edits and responds to audible pads', async ({ page: p }) => {
+  // Turn Patch off and enter Perform Song mode with starter arrangement
+  await p.click('#live');
+  await expect(p.locator('#live')).toHaveAttribute('aria-pressed', 'false');
+  await p.click('#tPerform');
+  await p.click('#pmSong');
+  await expect.poll(() => p.evaluate(() => Math.abs(app.vis.warmth - app.vis.edge) >= 0)).toBe(true);
+  await p.waitForTimeout(450);
+  const before = await p.evaluate(() => ({ w: app.vis.warmth, e: app.vis.edge }));
+
+  // Switch back to Patch (still Patch off!) and radically change the unused synth to Noise + High + Grit
+  await p.click('#tPatch');
+  await p.locator('#m-osc .waves button[aria-label="Noise"]').click();
+  await p.locator('#m-filter .waves button[aria-label="High"]').click();
+  await p.click('#fxInsert');
+  await p.locator('#m-fx .waves button[aria-label="Grit"]').click();
+  await p.evaluate(() => {
+    const setR = (id, v) => { const el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    setR('#p-filtCut', 980); setR('#p-filtRes', 920); setR('#p-fxFeed', 920); setR('#p-fxMix', 920);
+  });
+  await p.click('#tPerform');
+  await expect.poll(() => p.evaluate(b => Math.max(Math.abs(app.vis.warmth - b.w), Math.abs(app.vis.edge - b.e)), before), { timeout: 5000 }).toBeLessThan(0.03);
+
+  // Now change what is ACTUALLY audible: mute warm Kick & Snare in Song so only crisp Hi-hat plays
+  await p.evaluate(() => {
+    for (const b of app.S.song) b.mute = 0b011; // mute Kick (0) and Snare (1), leave Hi-hat (2) audible
+  });
+  await expect.poll(() => p.evaluate(b => Math.abs(app.vis.warmth - b.w) + Math.abs(app.vis.edge - b.e), before), { timeout: 5000 }).toBeGreaterThan(0.15);
+});
+
+test('Automatic Dare nudge waits until after the first successful Catch', async ({ page: p }) => {
+  await p.evaluate(() => {
+    const r = document.querySelector('#bpm'); r.value = 160; r.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await p.click('#play');
+  await p.waitForTimeout(3400); // > 2 full bars at 160 BPM (1.5s/bar) with no Catch yet
+  await expect(p.locator('#dareNudge')).toBeHidden();
+  // Manual Dares remain available anytime
+  await p.click('#dareBtn');
+  await expect(p.locator('#dareBar')).toBeVisible();
+});
