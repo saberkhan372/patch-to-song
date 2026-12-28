@@ -1179,8 +1179,8 @@ function buildMods() {
     if (m.id === 'seq') { const st = el('div', { className: 'steps', id: 'steps' });
       for (let i = 0; i < 8; i++) { const r = el('input', { type: 'range', min: 0, max: 10, id: 'n' + i }); r.setAttribute('aria-label', `Note ${i + 1}`);
         const b = el('button', { id: 'g' + i });
-        r.oninput = () => { S.patch.p.notes[i] = +r.value; b.textContent = noteName(+r.value); r.setAttribute('aria-valuetext', b.textContent); sync('patch'); checkChallenge(); }; r.onchange = commit;
-        b.onclick = () => { S.patch.p.on ^= 1 << i; sync('patch'); commit(); controls(); checkChallenge(); }; st.append(el('div', {}, r, b)); }
+        r.oninput = () => { S.patch.p.notes[i] = +r.value; b.textContent = noteName(+r.value); r.setAttribute('aria-valuetext', b.textContent); sync('patch'); triggerCause('seq'); checkChallenge(); }; r.onchange = commit;
+        b.onclick = () => { S.patch.p.on ^= 1 << i; sync('patch'); commit(); controls(); triggerCause('seq'); checkChallenge(); }; st.append(el('div', {}, r, b)); }
       box.append(st); }
     if (m.scope) {
       const c = el('canvas', { height: 42 });
@@ -1199,14 +1199,14 @@ function buildMods() {
         if (k === 'lfoShape' && i === 4) {
           if (!S.patch.p.lfoSrc || !smp[S.patch.p.lfoSrc.sid]) { const idx = S.pads[ui.pad] ? ui.pad : S.pads.findIndex(Boolean); if (idx < 0) return note('Catch a sound to a pad first.'); bindPadTo('lfo', idx); return; }
         }
-        S.patch.p[k] = i; sync('patch'); if (!ui.ch) commit(); controls(); checkChallenge();
+        S.patch.p[k] = i; sync('patch'); if (!ui.ch) commit(); controls(); triggerCause(m.id); checkChallenge();
       }; w.append(b); }); box.append(w); }
     if (m.strip && m.params) {
       const vb = el('div', { className: 'vbody' });
       for (const d of m.params) {
         const o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, id: 'p-' + d[0] });
         r.setAttribute('aria-label', m.name + ' ' + d[1]);
-        r.oninput = () => { S.patch.p[d[0]] = toVal(d, r.value); o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); checkChallenge(); };
+        r.oninput = () => { S.patch.p[d[0]] = toVal(d, r.value); o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); triggerCause(m.id); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         const wrap = el('span', { className: 'vsl' }, r);
         if (MOD_MAP[d[0]]) { const dot = el('i', { className: 'mdot', hidden: true }); wrap.append(dot); mdots[d[0]] = [dot, d, MOD_MAP[d[0]]]; }
@@ -1222,7 +1222,7 @@ function buildMods() {
       if (m.params.some(d => ON_SCREEN.has(d[0]))) w.classList.add('compact');
       for (const d of m.params) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: 1, id: 'p-' + d[0] });
         if (num) r.setAttribute('aria-label', m.name + ' ' + d[1]);
-        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
+        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); triggerCause(m.id); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         if (num) {
           const box = el('label', { className: 'num', title: 'Drag sideways to change only this, or click and use the arrow keys' }, el('span', { id: 'lbl-' + d[0], textContent: d[1] }), o, r);
@@ -1267,7 +1267,151 @@ function controls() {
   $('scaleSel').value = p.scale || 0; labelKeys();
   for (let i = 0; i < 8; i++) { const r = $('n' + i), b = $('g' + i); r.value = p.notes[i]; b.textContent = noteName(p.notes[i]); r.setAttribute('aria-valuetext', b.textContent); const on = !!(p.on >> i & 1); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Step ${i + 1}, ${on ? 'on' : 'off'}`); }
 }
-let flows = [], laneMap = new Map();
+let flows = [], laneMap = new Map(), cableMainMap = new Map(), pulseGroup = null;
+const cablePulses = [], causeStamp = {};
+const vis = { vitality: 0, warmth: 0.52, edge: 0.22, space: 0.12, motion: 0.2, bass: 0, bright: 0, wasAlive: false, lastKey: '', envPeak: 0, envPhase: 0 };
+
+function lerpRgb(a, b, t) {
+  const k = Math.max(0, Math.min(1, t));
+  return [Math.round(a[0] + (b[0] - a[0]) * k), Math.round(a[1] + (b[1] - a[1]) * k), Math.round(a[2] + (b[2] - a[2]) * k)];
+}
+const rgbStr = (c, a = 1) => a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+
+// Derive cohesive, gallery-grade acoustic palette from real sound/patch physics (never gratuitous neon)
+function voicePalette(w = vis.warmth, e = vis.edge, sp = vis.space) {
+  // Warm sub/organic: terracotta & amber ember | Balanced: signature coral & gold | Metallic/brittle: mineral cyan & silver-ice
+  const coldMain = [76, 198, 222], midMain = [255, 110, 80], warmMain = [235, 118, 54];
+  const coldHi = [214, 242, 255], midHi = [244, 200, 59], warmHi = [247, 198, 106];
+  const coldScr = [18, 26, 34], midScr = [30, 26, 34], warmScr = [33, 24, 22];
+  const coldBg = [10, 17, 24], midBg = [17, 13, 23], warmBg = [20, 14, 12];
+  const mBase = w < 0.5 ? lerpRgb(coldMain, midMain, w * 2) : lerpRgb(midMain, warmMain, (w - 0.5) * 2);
+  const hiBase = w < 0.5 ? lerpRgb(coldHi, midHi, w * 2) : lerpRgb(midHi, warmHi, (w - 0.5) * 2);
+  const scrBase = w < 0.5 ? lerpRgb(coldScr, midScr, w * 2) : lerpRgb(midScr, warmScr, (w - 0.5) * 2);
+  const bgBase = w < 0.5 ? lerpRgb(coldBg, midBg, w * 2) : lerpRgb(midBg, warmBg, (w - 0.5) * 2);
+  // High edge shifts highlights crisper toward silver-ice; high space deepens ground toward indigo-plum
+  const main = lerpRgb(mBase, [118, 212, 232], Math.max(0, (e - 0.55) * 0.65));
+  const hi = lerpRgb(hiBase, [236, 246, 255], Math.max(0, (e - 0.5) * 0.7));
+  const scr = lerpRgb(scrBase, [24, 20, 38], sp * 0.48);
+  const bg = lerpRgb(bgBase, [18, 14, 30], sp * 0.55);
+  return {
+    mainRgb: main, hiRgb: hi, scrRgb: scr, bgRgb: bg,
+    main: rgbStr(main), hi: rgbStr(hi), screen: rgbStr(scr), bg: rgbStr(bg),
+    tint: rgbStr(main, 0.085), glow: rgbStr(main, 0.24)
+  };
+}
+function computePatchPhysics(pObj = S.patch) {
+  const p = pObj.p, cs = pObj.cables || [];
+  const waveWarm = [0.92, 0.78, 0.44, 0.24, 0.08, 0.52][p.oscWave || 0] ?? 0.5;
+  const waveEdge = [0.06, 0.16, 0.52, 0.74, 0.92, 0.42][p.oscWave || 0] ?? 0.3;
+  const cutNorm = Math.max(0, Math.min(1, Math.log(Math.max(40, p.filtCut || 600) / 40) / Math.log(14000 / 40)));
+  const modeWarm = [0.22, -0.06, -0.34][p.filtMode || 0] || 0;
+  const tuneWarm = Math.max(-0.22, Math.min(0.24, -(p.oscTune || 0) / 56));
+  const res = Math.max(0, Math.min(1, p.filtRes || 0));
+  const fxOn = cs.some(c => c.endsWith('>fx.in'));
+  const grit = fxOn && p.fxMode === 2 ? (p.fxFeed ?? .45) * (p.fxMix ?? .45) : 0;
+  const spaceAmt = fxOn && p.fxMode !== 2 ? ((p.fxMix ?? .45) * 0.65 + (p.fxFeed ?? .45) * 0.35) : Math.min(0.32, (p.envR || 0.25) / 5);
+  const lfoWired = cs.some(c => c.startsWith('lfo.out>'));
+  const motionAmt = lfoWired ? Math.min(1, 0.25 + (Math.log(Math.max(0.1, p.lfoRate || 2) / 0.1) / Math.log(300)) * 0.55 + Math.max(p.filtMod || 0, p.oscMod || 0) * 0.35) : 0.08;
+  const warmth = Math.max(0, Math.min(1, waveWarm * 0.42 + (1 - cutNorm) * 0.36 + (1 - res) * 0.14 + modeWarm + tuneWarm - grit * 0.35));
+  const edge = Math.max(0, Math.min(1, waveEdge * 0.34 + res * 0.38 + cutNorm * 0.16 + grit * 0.45 + (p.filtMode === 2 ? 0.16 : 0)));
+  return { warmth, edge, space: Math.max(0, Math.min(1, spaceAmt)), motion: motionAmt };
+}
+function wakeMod(modId, col) {
+  if (calm || ui.ear) return;
+  const box = $('m-' + modId); if (!box) return;
+  box.style.setProperty('--wake-col', col || voicePalette().main);
+  box.classList.remove('woke'); void box.offsetWidth; box.classList.add('woke');
+  clearTimeout(box._wt); box._wt = setTimeout(() => box.classList.remove('woke'), 440);
+}
+function pushCablePulse(cable, col, delay = 0, dur = 420) {
+  if (calm || ui.ear || !cableMainMap.has(cable)) return;
+  cablePulses.push({ cable, t0: performance.now() + delay, dur, col: col || voicePalette().main });
+  if (cablePulses.length > 36) cablePulses.shift();
+}
+function triggerCause(modId, force = false) {
+  if (calm || ui.ear) return;
+  const now = performance.now();
+  if (!force && now - (causeStamp[modId] || 0) < 115) return;
+  causeStamp[modId] = now;
+  const pal = voicePalette();
+  const outRoleCol = role => role === 'time' ? COL.time : role === 'modu' ? COL.modu : pal.main;
+  const hop1 = S.patch.cables.filter(c => c.startsWith(modId + '.'));
+  const seenMod = new Set([modId]);
+  for (const c of hop1) {
+    const [a, b] = c.split('>'), dest = b.split('.')[0], col = outRoleCol(modOf(a).role);
+    pushCablePulse(c, col, 0, 390);
+    setTimeout(() => wakeMod(dest, col), 180);
+    if (!seenMod.has(dest)) {
+      seenMod.add(dest);
+      for (const c2 of S.patch.cables.filter(x => x.startsWith(dest + '.'))) {
+        const [a2, b2] = c2.split('>'), d2 = b2.split('.')[0], col2 = outRoleCol(modOf(a2).role);
+        pushCablePulse(c2, col2, 120, 380);
+        setTimeout(() => wakeMod(d2, col2), 290);
+      }
+    }
+  }
+}
+function fireElectricWake() {
+  if (calm || ui.ear) return;
+  const pal = voicePalette();
+  S.patch.cables.forEach((c, idx) => {
+    const [a, b] = c.split('>'), r = modOf(a).role;
+    const col = r === 'time' ? COL.time : r === 'modu' ? COL.modu : pal.main;
+    pushCablePulse(c, col, idx * 42, 460);
+    setTimeout(() => wakeMod(b.split('.')[0], col), idx * 42 + 180);
+  });
+}
+function updateAcousticIdentity(snap) {
+  const alive = !!(snap && (snap.playing || !snap.quiet || ui.loomActive));
+  if (alive && !vis.wasAlive) { vis.wakeAt = performance.now(); fireElectricWake(); }
+  vis.wasAlive = alive;
+  const tgtV = alive ? 1 : 0;
+  vis.vitality += (tgtV - vis.vitality) * (alive ? 0.24 : 0.08);
+  if (vis.vitality < 0.005) vis.vitality = 0;
+
+  // Measure live spectral warmth/brightness from mix output when playing
+  let bass = 0, bright = 0;
+  const dMix = snap?.scopes?.[OUTS.length];
+  if (alive && dMix && dMix.length >= 512) {
+    let eSum = 0, dfSum = 0, lowS = 0;
+    for (let i = 1; i < 512; i += 2) {
+      const v = dMix[i], df = v - dMix[i - 1];
+      eSum += v * v; dfSum += df * df; lowS += (v + dMix[i - 1]) * (v + dMix[i - 1]) * 0.25;
+    }
+    bass = Math.min(1, Math.sqrt(lowS / 256) * 2.5);
+    bright = Math.min(1, Math.sqrt(dfSum / Math.max(1e-6, eSum)) * 2.1);
+  }
+  vis.bass += (bass - vis.bass) * 0.22;
+  vis.bright += (bright - vis.bright) * 0.22;
+
+  const phys = computePatchPhysics();
+  // Blend synthesis physics (instant, legible even on quiet notes) with real live spectral reading
+  const liveBlend = alive ? Math.min(0.35, (vis.bass + vis.bright) * 0.22) : 0;
+  const tgtW = phys.warmth * (1 - liveBlend) + (1 - vis.bright * 0.85 + vis.bass * 0.15) * liveBlend;
+  const tgtE = Math.max(0, Math.min(1, phys.edge * (1 - liveBlend) + vis.bright * liveBlend));
+  vis.warmth += (tgtW - vis.warmth) * 0.14;
+  vis.edge += (tgtE - vis.edge) * 0.14;
+  vis.space += (phys.space - vis.space) * 0.12;
+  vis.motion += (phys.motion - vis.motion) * 0.14;
+
+  const pal = voicePalette();
+  const key = `${pal.main}|${pal.screen}|${alive ? 1 : 0}`;
+  if (key !== vis.lastKey) {
+    vis.lastKey = key;
+    const st = document.documentElement.style;
+    st.setProperty('--voice', pal.main);
+    st.setProperty('--voice-hi', pal.hi);
+    st.setProperty('--voice-tint', pal.tint);
+    st.setProperty('--voice-glow', pal.glow);
+    st.setProperty('--screen-live', pal.screen);
+    // Tint active sound cables to echo the instrument's current acoustic identity
+    for (const [c, mainEl] of cableMainMap.entries()) {
+      const role = modOf(c.split('>')[0]).role;
+      if (role === 'sound') mainEl.setAttribute('stroke', alive ? pal.main : COL.sound);
+    }
+  }
+  document.body.classList.toggle('alive', alive);
+}
 // Every socket faces the wide open Patch Bay, so each cord drapes cleanly across its own lane.
 function route(a, b, y, sameRow, trim = 0) {
   const w = b.x - a.x, aw = Math.abs(w), k = Math.sign(w) || 1;
@@ -1297,16 +1441,21 @@ function lanes() {
 }
 function centre(id) { const r = jacks[id].firstChild.getBoundingClientRect(), o = $('mods').getBoundingClientRect(); return { x: r.x + r.width / 2 - o.x, y: r.y + r.height / 2 - o.y }; }
 function wires(ghost) {
-  const svg = $('wires'); svg.textContent = ''; flows = [];
+  const svg = $('wires'); svg.textContent = ''; flows = []; cableMainMap.clear();
   svg.classList.toggle('has-sel', !!ui.cable);
   syncSpaceState();
+  const pal = voicePalette(), alive = vis.wasAlive;
   const add = (d, c, s, key) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); if (key) p.dataset.c = key; svg.append(p); return p; };
   for (const { c, d, hd } of lanes()) {
     const [a, b] = c.split('>'), isSel = ui.cable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
+    const role = modOf(a).role, cordCol = role === 'sound' && alive ? pal.main : COL[role];
     add(d, 'shd' + dimCls, null, c);
     add(d, 'back' + (isSel ? ' sel' : '') + dimCls, null, c);
-    const main = add(d, dimCls.trim(), COL[modOf(a).role], c);
-    flows.push([add(d, 'flow' + dimCls, null, c), OUTS.indexOf(a), 0, 0, main]);
+    const main = add(d, ('cord-main' + dimCls).trim(), cordCol, c);
+    cableMainMap.set(c, main);
+    const fl = add(d, 'flow' + dimCls, null, c);
+    if (!alive) fl.style.opacity = '0';
+    flows.push([fl, OUTS.indexOf(a), 0, 0, main]);
     const selectCable = () => {
       ui.cable = c;
       svg.classList.add('has-sel');
@@ -1340,12 +1489,23 @@ function wires(ghost) {
     };
   }
   if (ghost) add(`M${ghost[0].x} ${ghost[0].y}Q${(ghost[0].x + ghost[1].x) / 2} ${Math.max(ghost[0].y, ghost[1].y) + 18} ${ghost[1].x} ${ghost[1].y}`, '', '#fff');
+  pulseGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  pulseGroup.setAttribute('class', 'pulses');
+  pulseGroup.setAttribute('pointer-events', 'none');
+  svg.append(pulseGroup);
   if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
 }
 function connect(a, b) {
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
-  if (!S.patch.cables.includes(c)) { S.patch.cables.push(c); did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
+  const isNew = !S.patch.cables.includes(c);
+  if (isNew) { S.patch.cables.push(c); did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
   arm(null); ui.cable = null; note(); wires(); say(`Connected ${portName(o)} to ${portName(i)}.`);
+  if (isNew) {
+    const r = modOf(o).role, col = r === 'time' ? COL.time : r === 'modu' ? COL.modu : voicePalette().main;
+    pushCablePulse(c, col, 0, 440);
+    setTimeout(() => wakeMod(i.split('.')[0], col), 190);
+    triggerCause(i.split('.')[0], true);
+  }
 }
 function unplug(c) { S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); cableNote(); say(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
 const fits = (a, b) => a !== b && OUTS.includes(a) !== OUTS.includes(b);
@@ -1569,17 +1729,51 @@ function padRootAid(p, depth = 0) {
   const parent = S.pads.find(q => q && aidOf(q) === pa);
   return parent ? padRootAid(parent, depth + 1) : pa;
 }
+const padDnaCache = new WeakMap();
+function padAcousticDNA(p) {
+  if (!p) return { warmth: 0.5, edge: 0.25, space: 0.1 };
+  const s = smp[p.sid];
+  if (s && padDnaCache.has(s) && p._dnaRev === p.rev) return padDnaCache.get(s);
+  let warmth = 0.5, edge = 0.25, space = 0.1;
+  if (p.patch) {
+    const ph = computePatchPhysics(p.patch);
+    warmth = ph.warmth; edge = ph.edge; space = ph.space;
+  }
+  if (s && s.d && s.d.length > 64) {
+    const d = s.d, n = Math.min(d.length, 44100), step = Math.max(1, Math.floor(n / 1200));
+    let eSum = 0, dfSum = 0;
+    for (let i = step; i < n; i += step) {
+      const v = d[i], df = v - d[i - step];
+      eSum += v * v; dfSum += df * df;
+    }
+    const bright = Math.min(1, Math.sqrt(dfSum / Math.max(1e-6, eSum)) * 1.45);
+    warmth = p.patch ? warmth * 0.65 + (1 - bright) * 0.35 : (1 - bright);
+    edge = p.patch ? edge * 0.65 + bright * 0.35 : bright;
+    const res = { warmth, edge, space };
+    p._dnaRev = p.rev; padDnaCache.set(s, res);
+    return res;
+  }
+  return { warmth, edge, space };
+}
 function padFamilyColor(p) {
-  if (!p) return { fill: '#FF6E50A0', hi: '#FF6E50', glow: '#FF6E5040' };
-  if (p.frozen) return { fill: '#B6B0C088', hi: '#DED8E6', glow: '#B6B0C033' };
-  if (!p.patch) return { fill: '#E2B86B99', hi: '#F4C83B', glow: '#F4C83B33' };
+  if (!p) return { fill: '#FF6E50A0', hi: '#FF6E50', glow: '#FF6E5040', edge: 0.25, warmth: 0.5 };
+  if (p.frozen) return { fill: '#B6B0C088', hi: '#DED8E6', glow: '#B6B0C033', edge: 0.2, warmth: 0.5 };
+  const dna = padAcousticDNA(p);
+  if (!p.patch) return { fill: '#D9AE6299', hi: '#F4C83B', glow: '#F4C83B33', edge: dna.edge, warmth: dna.warmth };
   const root = padRootAid(p);
-  let h = 14;
-  if (/^start[012]$/.test(root)) h = [12, 34, 48][+root[5]];
-  else { let sum = 0; for (let i = 0; i < root.length; i++) sum = (sum * 31 + root.charCodeAt(i)) % 360; h = (sum % 6) * 52 + 10; }
-  const gen = padParentAids(p).length ? 1 : 0;
-  const hue = (h + gen * (p.role === 'lfo' ? 185 : 26)) % 360;
-  return { fill: `hsla(${hue},84%,64%,0.58)`, hi: `hsl(${hue},92%,68%)`, glow: `hsla(${hue},90%,60%,0.22)` };
+  const pal = voicePalette(dna.warmth, dna.edge, dna.space);
+  const hasParent = padParentAids(p).length > 0;
+  if (/^start[012]$/.test(root) && !hasParent) {
+    const h = [14, 34, 48][+root[5]];
+    return { fill: `hsla(${h},80%,62%,0.56)`, hi: `hsl(${h},88%,68%)`, glow: `hsla(${h},86%,58%,0.20)`, edge: dna.edge, warmth: dna.warmth };
+  }
+  // Living pads derive their base hue from their genuine acoustic character, then refract gently for descendants
+  let rgb = pal.mainRgb, hiRgb = pal.hiRgb;
+  if (hasParent) {
+    rgb = p.role === 'lfo' ? lerpRgb(rgb, [94, 185, 240], 0.52) : lerpRgb(rgb, [244, 200, 59], 0.34);
+    hiRgb = p.role === 'lfo' ? [184, 232, 255] : lerpRgb(hiRgb, [255, 244, 214], 0.45);
+  }
+  return { fill: rgbStr(rgb, 0.56), hi: rgbStr(hiRgb, 0.96), glow: rgbStr(rgb, 0.24), edge: dna.edge, warmth: dna.warmth };
 }
 function drawPadWave(c, p, pos) {
   const sil = c && c.clientWidth ? silhouette(p) : null; if (!sil) return;
@@ -1587,19 +1781,33 @@ function drawPadWave(c, p, pos) {
   const pal = padFamilyColor(p), isHit = !!c.closest('.pad.hit');
   const padIdx = padCanvases.find(([, cv]) => cv === c)?.[0];
   const prevSil = padIdx != null && ui.ripplePrev?.sils?.[padIdx];
-  // Ambient family glow on pad glass
+  // Ambient acoustic glass glow (calm in silence, radiant when alive or struck)
   if (!isHit && !ui.ear) {
-    const gr = g.createRadialGradient(w * .5, h * .58, 2, w * .5, h * .58, w * .55);
+    const gr = g.createRadialGradient(w * .5, h * .58, 2, w * .5, h * .58, w * .56);
     gr.addColorStop(0, pal.glow); gr.addColorStop(1, 'transparent');
+    g.globalAlpha = vis.wasAlive || pos != null ? 1 : 0.48;
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.globalAlpha = 1;
+    // Fine horizontal drafting center rule for tactile clarity
+    g.strokeStyle = 'rgba(247,242,235,0.09)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(6, h * .57); g.lineTo(w - 6, h * .57); g.stroke();
   }
-  // Multi-ribbon terrain layers
+  // Multi-ribbon terrain layers shaped by acoustic warmth vs. metallic edge
   g.fillStyle = isHit ? '#201F1Daa' : prevSil ? '#ffffff26' : pal.fill;
   traceSilhouette(g, sil, p.rev, x, h * .57, sw, h * .74);
   if (!isHit && !prevSil) {
     g.fillStyle = pos != null ? '#fff' : pal.hi;
-    g.globalAlpha = pos != null ? 0.9 : 0.72;
-    traceSilhouette(g, sil, p.rev, x, h * .57, sw, h * .44);
+    g.globalAlpha = pos != null ? 0.92 : (0.55 + (pal.warmth || 0.5) * 0.25);
+    traceSilhouette(g, sil, p.rev, x, h * .57, sw, h * (0.38 + (1 - (pal.edge || 0)) * 0.14));
+    // Crisp crystalline overtone hatching for sharp/metallic sounds
+    if (!ui.ear && pal.edge > 0.52 && sil.amp?.length) {
+      g.strokeStyle = pal.hi; g.globalAlpha = (pal.edge - 0.45) * 0.48; g.lineWidth = 1;
+      for (let k = 2; k < sw - 2; k += 6) {
+        const idx = Math.floor((p.rev ? 1 - k / sw : k / sw) * (sil.amp.length - 1));
+        const bh = (sil.amp[idx] || 0) * h * 0.66;
+        if (bh > 5) { g.beginPath(); g.moveTo(x + k, h * .57 - bh * .5); g.lineTo(x + k, h * .57 + bh * .5); g.stroke(); }
+      }
+    }
     g.globalAlpha = 1;
   }
   // Hold-to-audition Ripple proposed silhouette overlay!
@@ -2274,6 +2482,7 @@ function filterXYPos(w, h) {
   const ny = Math.max(0, Math.min(1, p.filtRes));
   return [8 + nx * (w - 16), h - 8 - ny * (h - 16)];
 }
+let filterTrail = [], filterAnchor = null, envDragGhost = null, fxTrail = [], fxAnchor = null;
 function attachFilterXY(c) {
   let down = false, grip = [0, 0];
   const apply = e => {
@@ -2282,28 +2491,70 @@ function attachFilterXY(c) {
     const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - grip[1] - 8) / Math.max(1, r.height - 16)));
     S.patch.p.filtCut = 40 * Math.pow(14000 / 40, nx);
     S.patch.p.filtRes = ny;
+    filterTrail.push({ nx, ny, t: performance.now() });
+    if (filterTrail.length > 18) filterTrail.shift();
     syncParamUI('filtCut'); syncParamUI('filtRes');
-    sync('patch'); checkChallenge(); ui.dirty = 1;
+    sync('patch'); triggerCause('filter'); checkChallenge(); ui.dirty = 1;
   };
-  c.onpointerdown = e => { if (document.body.classList.contains('hidevals')) return; e.preventDefault(); c.setPointerCapture(e.pointerId); down = true; const r = c.getBoundingClientRect(); grip = gripOffset(e.clientX - r.x, e.clientY - r.y, ...filterXYPos(r.width, r.height)); audio(); apply(e); };
+  c.onpointerdown = e => {
+    if (document.body.classList.contains('hidevals')) return;
+    e.preventDefault(); c.setPointerCapture(e.pointerId); down = true;
+    const r = c.getBoundingClientRect();
+    const [ax, ay] = filterXYPos(r.width, r.height);
+    filterAnchor = { nx: (ax - 8) / Math.max(1, r.width - 16), ny: 1 - (ay - 8) / Math.max(1, r.height - 16), t: performance.now(), hold: true };
+    grip = gripOffset(e.clientX - r.x, e.clientY - r.y, ax, ay);
+    audio(); apply(e);
+  };
   c.onpointermove = e => { if (down) apply(e); };
-  c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (!ui.ch) commit(); };
+  c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (filterAnchor) { filterAnchor.hold = false; filterAnchor.t = performance.now(); } if (!ui.ch) commit(); };
 }
 function drawFilterScreen(c, snap) {
   const [g, w, h] = fit(c), p = S.patch.p, hide = document.body.classList.contains('hidevals');
   if (hide) return;
-  const [hx, hy] = filterXYPos(w, h);
+  const [hx, hy] = filterXYPos(w, h), now = performance.now();
+  const alive = !!(snap && (snap.playing || !snap.quiet)), lv = alive ? Math.min(1, (snap.mixMeter || 0) * 1.6) : 0;
+  const pal = voicePalette(), accent = ui.dare ? warmColor(ui.dare.warmth) : (alive ? pal.main : '#9B92A4');
   if (!ui.ear) {
-    const alive = snap && (snap.playing || !snap.quiet), lv = alive ? Math.min(1, (snap.mixMeter || 0) * 1.6) : 0;
-    const accent = ui.dare ? warmColor(ui.dare.warmth) : COL.sound;
-    g.strokeStyle = COL.grid; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(hx, 0); g.lineTo(hx, h); g.moveTo(0, hy); g.lineTo(w, hy); g.stroke();
-    // Layered living spectral ridge ribbons beneath frequency curve
+    // Subtle calibrated drafting reticle
+    g.strokeStyle = alive ? 'rgba(247,242,235,0.08)' : 'rgba(247,242,235,0.05)'; g.lineWidth = 1;
+    g.beginPath();
+    for (let k = 1; k < 4; k++) { const gx = w * k / 4; g.moveTo(gx, 0); g.lineTo(gx, h); }
+    g.moveTo(hx, 0); g.lineTo(hx, h); g.moveTo(0, hy); g.lineTo(w, hy); g.stroke();
+    // Resonance thermal/crystalline bloom behind peak when alive
+    if (alive && p.filtRes > 0.12) {
+      const rr = 14 + p.filtRes * 32 + lv * 10;
+      const rg = g.createRadialGradient(hx, hy, 2, hx, hy, rr);
+      rg.addColorStop(0, rgbStr(ui.dare ? [245, 166, 35] : pal.mainRgb, 0.16 + p.filtRes * 0.24));
+      rg.addColorStop(1, 'transparent');
+      g.fillStyle = rg; g.fillRect(0, 0, w, h);
+    }
     const low = v => h - 6 - v * (h - 12);
     const pts = [];
     for (let x = 0; x <= 96; x++) {
       const t = x / 96, q = 40 * Math.pow(350, t) / p.filtCut, k = 2 - 1.93 * p.filtRes, m = Math.hypot(1 - q * q, k * q);
       pts.push([t * w, low(Math.min(1, [1, k * q, q * q][p.filtMode] / m * .62))]);
+    }
+    // Two-speed immediate gesture feedback: starting anchor + live trajectory ribbon under finger
+    if (!calm && filterAnchor) {
+      const age = filterAnchor.hold ? 0 : (now - filterAnchor.t) / 900;
+      if (age >= 1) filterAnchor = null;
+      else {
+        const ax = 8 + filterAnchor.nx * (w - 16), ay = h - 8 - filterAnchor.ny * (h - 16);
+        g.strokeStyle = rgbStr(pal.hiRgb, (1 - age) * 0.45); g.setLineDash([2, 3]); g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(hx, hy); g.stroke(); g.setLineDash([]);
+        g.beginPath(); g.arc(ax, ay, 4, 0, 6.283); g.stroke();
+      }
+    }
+    if (!calm && filterTrail.length > 1) {
+      filterTrail = filterTrail.filter(pt => now - pt.t < 520);
+      for (let i = 1; i < filterTrail.length; i++) {
+        const a = filterTrail[i - 1], b = filterTrail[i], fade = Math.max(0, 1 - (now - b.t) / 520);
+        g.strokeStyle = rgbStr(pal.hiRgb, fade * 0.65); g.lineWidth = 1.4 + fade * 2.2;
+        g.beginPath();
+        g.moveTo(8 + a.nx * (w - 16), h - 8 - a.ny * (h - 16));
+        g.lineTo(8 + b.nx * (w - 16), h - 8 - b.ny * (h - 16));
+        g.stroke();
+      }
     }
     // Brief ghost traces of the last 2 attempts during a Dare (feedback where the player acts!)
     if (ui.dare?.traces?.length) {
@@ -2311,39 +2562,41 @@ function drawFilterScreen(c, snap) {
         const tx = 8 + Math.log(Math.max(40, tr.cut) / 40) / Math.log(14000 / 40) * (w - 16);
         const ty = h - 8 - Math.max(0, Math.min(1, tr.res)) * (h - 16);
         g.beginPath(); g.arc(tx, ty, 5, 0, 6.283);
-        g.strokeStyle = warmColor(tr.warmth); g.globalAlpha = ti ? 0.55 : 0.28; g.lineWidth = 1.6; g.stroke();
+        g.strokeStyle = warmColor(tr.warmth); g.globalAlpha = ti ? 0.58 : 0.28; g.lineWidth = 1.6; g.stroke();
       });
       g.globalAlpha = 1;
     }
     const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, ui.dare ? 'rgba(245,166,35,0.28)' : 'rgba(255,110,80,0.26)');
-    grad.addColorStop(1, 'rgba(30,26,34,0)');
+    grad.addColorStop(0, alive ? (ui.dare ? 'rgba(245,166,35,0.28)' : rgbStr(pal.mainRgb, 0.28)) : 'rgba(180,172,190,0.09)');
+    grad.addColorStop(1, 'rgba(20,16,24,0)');
     g.beginPath(); g.moveTo(0, h); for (const [px, py] of pts) g.lineTo(px, py); g.lineTo(w, h); g.closePath();
     g.fillStyle = grad; g.fill();
-    for (let r = 2; r >= 1; r--) {
-      g.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        const dy = r * (2.6 + lv * 2.4);
-        if (i === 0) g.moveTo(pts[i][0], Math.min(h - 2, pts[i][1] + dy)); else g.lineTo(pts[i][0], Math.min(h - 2, pts[i][1] + dy));
+    if (alive) {
+      for (let r = 2; r >= 1; r--) {
+        g.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const dy = r * (2.4 + lv * 2.4);
+          if (i === 0) g.moveTo(pts[i][0], Math.min(h - 2, pts[i][1] + dy)); else g.lineTo(pts[i][0], Math.min(h - 2, pts[i][1] + dy));
+        }
+        g.strokeStyle = accent; g.globalAlpha = 0.2 + lv * 0.16; g.lineWidth = 1.1; g.stroke();
       }
-      g.strokeStyle = accent; g.globalAlpha = 0.2 + lv * 0.16; g.lineWidth = 1.2; g.stroke();
+      g.globalAlpha = 1;
     }
-    g.globalAlpha = 1;
     g.beginPath(); for (let i = 0; i < pts.length; i++) i ? g.lineTo(pts[i][0], pts[i][1]) : g.moveTo(pts[i][0], pts[i][1]);
-    g.strokeStyle = accent; g.lineWidth = 2.4; g.stroke();
+    g.strokeStyle = accent; g.lineWidth = alive ? (vis.edge > 0.55 ? 2.0 : 2.6) : 1.5; g.stroke();
     if (alive) {
       let sum = 0, has = false;
       for (const cb of S.patch.cables) if (cb.endsWith('>filter.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
       if (has) {
         const mc = Math.max(40, Math.min(14000, p.filtCut * Math.pow(2, Math.max(-9, Math.min(9, sum * p.filtMod * 5)))));
         const mx = 8 + Math.log(mc / 40) / Math.log(14000 / 40) * (w - 16);
-        g.strokeStyle = '#5EB9F088'; g.lineWidth = 3; g.beginPath(); g.moveTo(hx, hy); g.lineTo(mx, hy); g.stroke();
+        g.strokeStyle = '#5EB9F099'; g.lineWidth = 3; g.beginPath(); g.moveTo(hx, hy); g.lineTo(mx, hy); g.stroke();
         g.beginPath(); g.arc(mx, hy, 4.8, 0, 6.283); g.fillStyle = COL.modu; g.fill();
       }
     }
   }
   g.beginPath(); g.arc(hx, hy, 7, 0, 6.283);
-  g.fillStyle = COL.sound; g.fill();
+  g.fillStyle = alive ? pal.main : COL.sound; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
 }
 function envHandles(w, h) {
@@ -2384,22 +2637,47 @@ function attachEnvADSR(c) {
       S.patch.p.envR = .02 + Math.pow(f, 2.5) * 3.98;
       syncParamUI('envR');
     }
-    sync('patch'); checkChallenge(); ui.dirty = 1;
+    sync('patch'); triggerCause('env'); checkChallenge(); ui.dirty = 1;
   };
-  c.onpointerdown = ev => { if (document.body.classList.contains('hidevals')) return; ev.preventDefault(); c.setPointerCapture(ev.pointerId); const r = c.getBoundingClientRect(); drag = pickHandle(ev.clientX - r.x, ev.clientY - r.y, r.width, r.height); audio(); apply(ev); };
+  c.onpointerdown = ev => {
+    if (document.body.classList.contains('hidevals')) return;
+    ev.preventDefault(); c.setPointerCapture(ev.pointerId);
+    const r = c.getBoundingClientRect();
+    envDragGhost = { envA: S.patch.p.envA, envD: S.patch.p.envD, envS: S.patch.p.envS, envR: S.patch.p.envR, t: performance.now(), hold: true };
+    drag = pickHandle(ev.clientX - r.x, ev.clientY - r.y, r.width, r.height);
+    audio(); apply(ev);
+  };
   c.onpointermove = ev => { if (drag) apply(ev); };
-  c.onpointerup = c.onpointercancel = () => { if (!drag) return; drag = null; if (!ui.ch) commit(); };
+  c.onpointerup = c.onpointercancel = () => { if (!drag) return; drag = null; if (envDragGhost) { envDragGhost.hold = false; envDragGhost.t = performance.now(); } if (!ui.ch) commit(); };
 }
 function drawEnvScreen(c, snap) {
   const [g, w, h] = fit(c), hide = document.body.classList.contains('hidevals');
   if (hide) return;
-  const e = envHandles(w, h);
+  const e = envHandles(w, h), now = performance.now();
+  const alive = !!(snap && (snap.playing || !snap.quiet));
   if (!ui.ear) {
-    const lv = snap && (snap.playing || !snap.quiet) ? Math.max(0, Math.min(1, snap.v[3] || 0)) : 0;
+    const lv = alive ? Math.max(0, Math.min(1, snap.v[3] || 0)) : 0;
     const pts = [[e.x0, e.yBot], [e.xA, e.yTop]];
     for (let k = 1; k <= 20; k++) { const u = k / 20; pts.push([e.xA + u * (e.xD - e.xA), e.yS + (e.yTop - e.yS) * Math.exp(-4 * u)]); }
     pts.push([e.xH, e.yS]);
     for (let k = 1; k <= 20; k++) { const u = k / 20; pts.push([e.xH + u * (e.xR - e.xH), e.yBot + (e.yS - e.yBot) * Math.exp(-4 * u)]); }
+    // Subtle baseline drafting rail
+    g.strokeStyle = 'rgba(247,242,235,0.07)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(e.x0, e.yBot); g.lineTo(w - 6, e.yBot); g.stroke();
+    // Immediate drag comparison ghost (previous ADSR shape fading smoothly)
+    if (!calm && envDragGhost) {
+      const age = envDragGhost.hold ? 0 : (now - envDragGhost.t) / 950;
+      if (age >= 1) envDragGhost = null;
+      else {
+        const x0 = 6, us = Math.max(20, w - 32);
+        const xA = x0 + 4 + Math.pow(Math.max(0, (envDragGhost.envA - .001) / 1.999), .4) * us * .26;
+        const xD = xA + 6 + Math.pow(Math.max(0, (envDragGhost.envD - .02) / 2.98), .4) * us * .32;
+        const xH = xD + us * .14, xR = Math.min(w - 9, xH + 6 + Math.pow(Math.max(0, (envDragGhost.envR - .02) / 3.98), .4) * us * .26);
+        const yS = (h - 9) - Math.max(0, Math.min(1, envDragGhost.envS)) * (h - 18);
+        g.beginPath(); g.moveTo(x0, h - 9); g.lineTo(xA, 9); g.lineTo(xD, yS); g.lineTo(xH, yS); g.lineTo(xR, h - 9);
+        g.strokeStyle = `rgba(247,242,235,${((1 - age) * 0.42).toFixed(2)})`; g.setLineDash([2, 3]); g.lineWidth = 1.4; g.stroke(); g.setLineDash([]);
+      }
+    }
     // Brief ghost traces of previous ADSR attempts during a Dare
     if (ui.dare?.traces?.length) {
       ui.dare.traces.forEach((tr, ti) => {
@@ -2409,23 +2687,43 @@ function drawEnvScreen(c, snap) {
         const xH = xD + us * .14, xR = Math.min(w - 9, xH + 6 + Math.pow(Math.max(0, (tr.envR - .02) / 3.98), .4) * us * .26);
         const yS = (h - 9) - Math.max(0, Math.min(1, tr.envS)) * (h - 18);
         g.beginPath(); g.moveTo(x0, h - 9); g.lineTo(xA, 9); g.lineTo(xD, yS); g.lineTo(xH, yS); g.lineTo(xR, h - 9);
-        g.strokeStyle = warmColor(tr.warmth); g.globalAlpha = ti ? 0.5 : 0.24; g.setLineDash([3, 3]); g.lineWidth = 1.5; g.stroke(); g.setLineDash([]);
+        g.strokeStyle = warmColor(tr.warmth); g.globalAlpha = ti ? 0.55 : 0.26; g.setLineDash([3, 3]); g.lineWidth = 1.5; g.stroke(); g.setLineDash([]);
       });
       g.globalAlpha = 1;
     }
     const grad = g.createLinearGradient(0, e.yTop, 0, e.yBot);
-    grad.addColorStop(0, `rgba(94,185,240,${(0.22 + lv * 0.28).toFixed(2)})`);
-    grad.addColorStop(1, 'rgba(30,26,34,0.02)');
+    grad.addColorStop(0, alive ? `rgba(94,185,240,${(0.2 + lv * 0.32).toFixed(2)})` : 'rgba(168,192,207,0.09)');
+    grad.addColorStop(1, 'rgba(20,16,24,0.02)');
     g.beginPath(); g.moveTo(e.x0, e.yBot); for (const [px, py] of pts) g.lineTo(px, py); g.lineTo(e.xR, e.yBot); g.closePath();
     g.fillStyle = grad; g.fill();
-    for (let r = 2; r >= 1; r--) {
-      g.beginPath(); for (let i = 0; i < pts.length; i++) { const py = pts[i][1] + (e.yBot - pts[i][1]) * r * 0.22; i ? g.lineTo(pts[i][0], py) : g.moveTo(pts[i][0], py); }
-      g.strokeStyle = COL.modu; g.globalAlpha = 0.22 + lv * 0.22; g.lineWidth = 1.1; g.stroke();
+    if (alive) {
+      for (let r = 2; r >= 1; r--) {
+        g.beginPath(); for (let i = 0; i < pts.length; i++) { const py = pts[i][1] + (e.yBot - pts[i][1]) * r * 0.22; i ? g.lineTo(pts[i][0], py) : g.moveTo(pts[i][0], py); }
+        g.strokeStyle = COL.modu; g.globalAlpha = 0.2 + lv * 0.24; g.lineWidth = 1.1; g.stroke();
+      }
+      g.globalAlpha = 1;
     }
-    g.globalAlpha = 1;
     g.beginPath(); for (let i = 0; i < pts.length; i++) i ? g.lineTo(pts[i][0], pts[i][1]) : g.moveTo(pts[i][0], pts[i][1]);
-    g.strokeStyle = COL.modu; g.lineWidth = 2.4; g.stroke();
-    if (lv > 0.01) { g.fillStyle = COL.time; g.fillRect(1, e.yBot - lv * (e.yBot - e.yTop), 3, lv * (e.yBot - e.yTop)); }
+    g.strokeStyle = alive ? COL.modu : '#8CA4B5'; g.lineWidth = alive ? 2.4 : 1.5; g.stroke();
+    // Live ADSR playhead cursor riding the real envelope level!
+    if (alive && lv > 0.01) {
+      const gate = (snap.v[1] || 0) > 0.5;
+      const rising = lv > vis.envPeak + 0.015;
+      vis.envPeak = lv;
+      let px = e.x0, py = e.yBot - lv * (e.yBot - e.yTop);
+      if (gate && rising) px = e.x0 + lv * (e.xA - e.x0);
+      else if (gate) {
+        const s = Math.max(0.01, S.patch.p.envS);
+        const f = Math.max(0, Math.min(1, (1 - lv) / Math.max(0.05, 1 - s)));
+        px = e.xA + f * (e.xH - e.xA);
+      } else {
+        const f = 1 - Math.min(1, lv / Math.max(0.05, S.patch.p.envS || 0.5));
+        px = e.xH + f * (e.xR - e.xH);
+      }
+      g.strokeStyle = 'rgba(244,200,59,0.38)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(px, e.yBot); g.lineTo(px, py); g.stroke();
+      g.beginPath(); g.arc(px, py, 3.8, 0, 6.283); g.fillStyle = COL.time; g.fill();
+    }
   }
   for (const [hx, hy] of [[e.xA, e.yTop], [e.xD, e.yS], [e.xR, e.yBot]]) {
     g.beginPath(); g.arc(hx, hy, 6.5, 0, 6.283);
@@ -2441,41 +2739,62 @@ function attachFxXY(c) {
     const nx = Math.max(0, Math.min(1, (e.clientX - r.x - grip[0] - 8) / Math.max(1, r.width - 16)));
     const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - grip[1] - 8) / Math.max(1, r.height - 16)));
     S.patch.p.fxTime = nx; S.patch.p.fxFeed = ny;
+    fxTrail.push({ nx, ny, t: performance.now() });
+    if (fxTrail.length > 16) fxTrail.shift();
     syncParamUI('fxTime'); syncParamUI('fxFeed');
-    sync('patch'); checkChallenge(); ui.dirty = 1;
+    sync('patch'); triggerCause('fx'); checkChallenge(); ui.dirty = 1;
   };
-  c.onpointerdown = e => { if (document.body.classList.contains('hidevals')) return; e.preventDefault(); c.setPointerCapture(e.pointerId); down = true; const r = c.getBoundingClientRect(); grip = gripOffset(e.clientX - r.x, e.clientY - r.y, ...fxXYPos(r.width, r.height)); audio(); apply(e); };
+  c.onpointerdown = e => {
+    if (document.body.classList.contains('hidevals')) return;
+    e.preventDefault(); c.setPointerCapture(e.pointerId); down = true;
+    const r = c.getBoundingClientRect();
+    const [ax, ay] = fxXYPos(r.width, r.height);
+    fxAnchor = { nx: (ax - 8) / Math.max(1, r.width - 16), ny: 1 - (ay - 8) / Math.max(1, r.height - 16), t: performance.now(), hold: true };
+    grip = gripOffset(e.clientX - r.x, e.clientY - r.y, ax, ay);
+    audio(); apply(e);
+  };
   c.onpointermove = e => { if (down) apply(e); };
-  c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (!ui.ch) commit(); };
+  c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (fxAnchor) { fxAnchor.hold = false; fxAnchor.t = performance.now(); } if (!ui.ch) commit(); };
 }
 function drawFxScreen(c, snap) {
   const [g, w, h] = fit(c), p = S.patch.p, hide = document.body.classList.contains('hidevals');
   if (hide) return;
-  const fm = p.fxMode || 0, ft = p.fxTime ?? .28, ff = p.fxFeed ?? .45;
+  const fm = p.fxMode || 0, ft = p.fxTime ?? .28, ff = p.fxFeed ?? .45, now = performance.now();
   const [hx, hy] = fxXYPos(w, h);
   const patched = S.patch.cables.some(cb => cb.endsWith('>fx.in'));
-  const lv = snap && (snap.playing || !snap.quiet) ? Math.min(1, (snap.mixMeter || 0) * 1.8) : 0;
+  const alive = !!(snap && (snap.playing || !snap.quiet)), lv = alive ? Math.min(1, (snap.mixMeter || 0) * 1.8) : 0;
+  const pal = voicePalette(), fxCol = alive ? pal.main : '#9B92A4';
   if (!ui.ear) {
-    g.strokeStyle = COL.grid; g.lineWidth = 1;
+    g.strokeStyle = 'rgba(247,242,235,0.07)'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(hx, 0); g.lineTo(hx, h); g.moveTo(0, hy); g.lineTo(w, hy); g.stroke();
+    // Immediate drag trajectory
+    if (!calm && fxTrail.length > 1) {
+      fxTrail = fxTrail.filter(pt => now - pt.t < 500);
+      for (let i = 1; i < fxTrail.length; i++) {
+        const a = fxTrail[i - 1], b = fxTrail[i], fade = Math.max(0, 1 - (now - b.t) / 500);
+        g.strokeStyle = rgbStr(pal.hiRgb, fade * 0.6); g.lineWidth = 1.4 + fade * 2;
+        g.beginPath();
+        g.moveTo(8 + a.nx * (w - 16), h - 8 - a.ny * (h - 16));
+        g.lineTo(8 + b.nx * (w - 16), h - 8 - b.ny * (h - 16));
+        g.stroke();
+      }
+    }
     if (fm === 0) {
-      // Echo receding waveform ghosts + glowing tap pillars
       const gap = Math.max(8, 9 + ft * (w * .23));
       for (let k = 0; k < 12; k++) {
         const x = 10 + k * gap; if (x > w - 6) break;
         const amp = Math.pow(Math.max(.18, ff * .92), k);
-        const bh = Math.max(3, amp * (h - 10) * (0.76 + lv * 0.35));
-        g.fillStyle = k === 0 ? '#F7F2EB' : COL.sound;
-        g.globalAlpha = patched ? Math.max(.18, amp * (0.75 + lv * 0.25)) : Math.max(.14, amp * .4);
-        g.fillRect(x, h / 2 - bh / 2, 3.5, bh);
-        if (patched && k < 5 && !calm) {
-          g.strokeStyle = COL.sound; g.lineWidth = 1; g.globalAlpha = amp * 0.35;
-          g.beginPath(); g.arc(x + 1.75, h / 2, bh * 0.45, -1.1, 1.1); g.stroke();
+        const bh = Math.max(3, amp * (h - 10) * (alive ? (0.72 + lv * 0.42) : 0.64));
+        g.fillStyle = k === 0 ? '#F7F2EB' : fxCol;
+        g.globalAlpha = patched ? Math.max(.16, amp * (alive ? (0.74 + lv * 0.26) : 0.46)) : Math.max(.12, amp * .32);
+        g.fillRect(x, h / 2 - bh / 2, 3.2, bh);
+        if (patched && alive && k < 5 && !calm) {
+          g.strokeStyle = fxCol; g.lineWidth = 1; g.globalAlpha = amp * (0.28 + lv * 0.25);
+          g.beginPath(); g.arc(x + 1.6, h / 2, bh * 0.48, -1.05, 1.05); g.stroke();
         }
       }
       g.globalAlpha = 1;
     } else if (fm === 1) {
-      // Room glowing atmospheric shimmer ribbons
       const cols = 32, spread = .25 + ft * .75;
       for (let layer = 0; layer < 2; layer++) {
         g.beginPath();
@@ -2485,19 +2804,18 @@ function drawFxScreen(c, snap) {
           const px = 6 + u * (w - 12), py = h / 2 + (layer ? -wave : wave);
           k ? g.lineTo(px, py) : g.moveTo(px, py);
         }
-        g.strokeStyle = layer ? '#A78BFA' : COL.sound; g.lineWidth = 1.8;
-        g.globalAlpha = patched ? 0.45 + lv * 0.45 : 0.22; g.stroke();
+        g.strokeStyle = layer ? '#9C88E8' : fxCol; g.lineWidth = alive ? 1.8 : 1.2;
+        g.globalAlpha = patched ? (alive ? 0.45 + lv * 0.45 : 0.28) : 0.18; g.stroke();
       }
       for (let k = 0; k < cols; k++) {
         const u = k / (cols - 1), env = Math.exp(-u * (3.8 - ff * 2.9));
         const jitter = .6 + .4 * Math.abs(Math.sin(k * 12.7 + ft * 9));
         const bh = Math.max(2, env * jitter * spread * (h - 10));
-        g.fillStyle = COL.sound; g.globalAlpha = patched ? .22 + env * .55 : .2;
+        g.fillStyle = fxCol; g.globalAlpha = patched ? (alive ? .22 + env * .52 : .18) : .14;
         g.fillRect(6 + u * (w - 14), h / 2 - bh / 2, 2, bh);
       }
       g.globalAlpha = 1;
     } else {
-      // Grit folded analog-saturation multi-ribbon
       const drv = 1 + ff * 12, steps = Math.max(4, Math.round(4 + ft * 28));
       for (let r = 2; r >= 0; r--) {
         g.beginPath();
@@ -2508,12 +2826,12 @@ function drawFxScreen(c, snap) {
           const y = h / 2 - s * (h / 2 - 6) + (r ? (r - 1.5) * 3 : 0);
           if (x === 0) g.moveTo(4 + u * (w - 8), y); else g.lineTo(4 + u * (w - 8), y);
         }
-        g.strokeStyle = r === 0 ? COL.sound : '#F4C83B'; g.lineWidth = r === 0 ? 2.2 : 1.1;
-        g.globalAlpha = patched ? (r === 0 ? 1 : 0.35 + lv * 0.3) : 0.35; g.stroke();
+        g.strokeStyle = r === 0 ? fxCol : pal.hi; g.lineWidth = r === 0 ? (alive ? 2.2 : 1.5) : 1.0;
+        g.globalAlpha = patched ? (r === 0 ? (alive ? 1 : 0.55) : (alive ? 0.34 + lv * 0.3 : 0.18)) : 0.26; g.stroke();
       }
       g.globalAlpha = 1;
     }
-    if (snap && (snap.playing || !snap.quiet)) {
+    if (alive) {
       let sum = 0, has = false;
       for (const cb of S.patch.cables) if (cb.endsWith('>fx.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
       if (has) {
@@ -2524,7 +2842,7 @@ function drawFxScreen(c, snap) {
     }
   }
   g.beginPath(); g.arc(hx, hy, 7, 0, 6.283);
-  g.fillStyle = COL.sound; g.fill();
+  g.fillStyle = alive && patched ? pal.main : COL.sound; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
 }
 function drawOutMeter(snap) {
@@ -2585,11 +2903,48 @@ function rest(i, w, h) { // what each module does, drawn from its settings while
     out.push([t * w, mid(y * .8)]); }
   return out;
 }
-function line(c, i, pts, dim) { const [g] = pts; g.beginPath(); for (const [x, y] of pts[1]) g.lineTo(x, y); g.globalAlpha = dim ? .6 : 1; g.strokeStyle = i < 4 ? COL.modu : COL.sound; g.lineWidth = 2.5; g.stroke(); g.globalAlpha = 1; }
+function line(c, i, pts, dim) {
+  const [g] = pts, w = c.clientWidth, h = c.clientHeight;
+  // Quiet calibrated drafting horizon in stillness
+  g.strokeStyle = 'rgba(247,242,235,0.06)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+  g.beginPath(); for (const [x, y] of pts[1]) g.lineTo(x, y);
+  g.globalAlpha = dim ? .42 : 1; g.strokeStyle = i < 4 ? '#8CA4B5' : '#9B92A4'; g.lineWidth = dim ? 1.5 : 2.4; g.stroke(); g.globalAlpha = 1;
+}
+function renderCablePulses(now) {
+  if (!pulseGroup) return;
+  if (calm || ui.ear || !cablePulses.length) { if (pulseGroup.childNodes.length) pulseGroup.textContent = ''; return; }
+  const active = [];
+  for (let i = cablePulses.length - 1; i >= 0; i--) {
+    const p = cablePulses[i];
+    if (now > p.t0 + p.dur) { cablePulses.splice(i, 1); continue; }
+    if (now >= p.t0) active.push(p);
+  }
+  pulseGroup.textContent = '';
+  for (const p of active) {
+    const pathEl = cableMainMap.get(p.cable); if (!pathEl) continue;
+    const u = Math.max(0, Math.min(1, (now - p.t0) / p.dur));
+    const ease = 1 - Math.pow(1 - u, 2.2);
+    const len = pathEl.getTotalLength();
+    const pt = pathEl.getPointAtLength(ease * len);
+    const alpha = Math.sin(u * Math.PI);
+    const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    halo.setAttribute('cx', pt.x.toFixed(1)); halo.setAttribute('cy', pt.y.toFixed(1));
+    halo.setAttribute('r', (6 + alpha * 4).toFixed(1));
+    halo.setAttribute('fill', p.col); halo.setAttribute('opacity', (alpha * 0.42).toFixed(2));
+    const core = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    core.setAttribute('cx', pt.x.toFixed(1)); core.setAttribute('cy', pt.y.toFixed(1));
+    core.setAttribute('r', '3.4');
+    core.setAttribute('fill', '#FFFBF2'); core.setAttribute('opacity', (alpha * 0.96).toFixed(2));
+    pulseGroup.append(halo, core);
+  }
+}
 let lastStep = -2, lastBlk = -2, lastHits = '';
 function frame() {
-  requestAnimationFrame(frame); const n = ui.snap;
+  requestAnimationFrame(frame); const n = ui.snap, now = performance.now();
+  renderCablePulses(now);
   if (!n) {
+    updateAcousticIdentity(null);
     if (ui.dirty) {
       ui.dirty = 0;
       for (const [c, i] of scopes) {
@@ -2601,10 +2956,13 @@ function frame() {
         else { const [g, w, h] = fit(c); line(c, i, [g, rest(i, w, h)], true); }
       }
       drawOutMeter(null);
+      if (ui.view === 'perform') drawPerformStage(null);
     }
     return;
   }
-  if (n !== frame.n || ui.dirty) { frame.n = n; ui.dirty = 0;
+  updateAcousticIdentity(n);
+  if (n !== frame.n || ui.dirty || filterTrail.length || fxTrail.length || filterAnchor || envDragGhost) { frame.n = n; ui.dirty = 0;
+    const pal = voicePalette(), alive = !!(n.playing || !n.quiet);
     for (const [c, i] of scopes) {
       if (!c.clientWidth) continue;
       if (drawPeelPreviewOnScope(c, i)) continue;
@@ -2614,25 +2972,44 @@ function frame() {
       const [g, w, h] = fit(c), d = n.scopes[i], ctl = i < 4;
       if (!n.playing && i !== 2 && i !== OUTS.length && n.quiet) { line(c, i, [g, rest(i, w, h)], true); continue; }
       let a = 0, len = ctl ? 128 : 480; if (!ctl) { while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++; if (a >= 500) a = 0; }
-      const col = ui.dare && !ctl ? warmColor(ui.dare.warmth) : (ctl ? COL.modu : COL.sound);
+      const col = ui.dare && !ctl ? warmColor(ui.dare.warmth) : (ctl ? COL.modu : pal.main);
       const lv = Math.min(1, (n.mixMeter || 0) * 1.5);
-      // Multi-ribbon luminous contour on live Oscillator & LFO OLEDs
+      // Calibrated drafting horizon inside Oscillator & LFO OLEDs
+      g.strokeStyle = 'rgba(247,242,235,0.06)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+      // Acoustic-character rendering: warm organic under-fill vs. crisp metallic overtone echo
       if (!ui.ear && !calm) {
+        if (!ctl && vis.warmth > 0.5) {
+          const wg = g.createLinearGradient(0, 0, 0, h);
+          wg.addColorStop(0, rgbStr(pal.mainRgb, 0.22 * vis.warmth));
+          wg.addColorStop(0.5, rgbStr(pal.mainRgb, 0.04));
+          wg.addColorStop(1, rgbStr(pal.mainRgb, 0.18 * vis.warmth));
+          g.beginPath(); g.moveTo(0, h / 2);
+          for (let k = 0; k < len; k += 2) g.lineTo(k / (len - 1) * w, h / 2 - Math.max(-1, Math.min(1, d[a + k])) * (h / 2 - 4));
+          g.lineTo(w, h / 2); g.closePath(); g.fillStyle = wg; g.fill();
+        }
         for (let r = 2; r >= 1; r--) {
           g.beginPath();
           for (let k = 0; k < len; k += 2) {
             const s = Math.max(-1, Math.min(1, d[a + k]));
-            const y = h / 2 - s * (h / 2 - 4) * (1 - r * 0.16) + r * (ctl ? 2.2 : 2.8) * (0.6 + lv * 0.5);
-            k ? g.lineTo(k / (len - 1) * w, y) : g.moveTo(0, y);
+            const shift = (!ctl && vis.edge > 0.52) ? (r * 3) : 0;
+            const y = h / 2 - s * (h / 2 - 4) * (1 - r * 0.15) + r * (ctl ? 2.0 : (vis.edge > 0.52 ? 1.4 : 2.8)) * (0.6 + lv * 0.45);
+            const x = Math.min(w, k / (len - 1) * w + shift);
+            k ? g.lineTo(x, y) : g.moveTo(x, y);
           }
-          g.strokeStyle = col; g.globalAlpha = 0.22 + lv * 0.18; g.lineWidth = 1.2; g.stroke();
+          g.strokeStyle = (!ctl && vis.edge > 0.52 && r === 1) ? pal.hi : col;
+          g.globalAlpha = 0.2 + lv * 0.18; g.lineWidth = vis.edge > 0.52 ? 1.0 : 1.3; g.stroke();
         }
         g.globalAlpha = 1;
       }
       g.beginPath(); for (let k = 0; k < len; k++) { const y = h / 2 - Math.max(-1, Math.min(1, d[a + k])) * (h / 2 - 4); g.lineTo(k / (len - 1) * w, y); }
-      g.strokeStyle = col; g.lineWidth = 2.4; g.stroke();
+      g.strokeStyle = col; g.lineWidth = (!ctl && vis.edge > 0.58) ? 1.9 : 2.5; g.stroke();
+      // Live LFO output beacon on right edge
+      if (ctl && i === 2 && alive && !ui.ear) {
+        const ly = h / 2 - Math.max(-1, Math.min(1, n.v[2] || 0)) * (h / 2 - 5);
+        g.beginPath(); g.arc(w - 5, ly, 3.6, 0, 6.283); g.fillStyle = '#F7F2EB'; g.fill();
+      }
     }
-    document.body.classList.toggle('alive', !!(n.playing || !n.quiet));
     if (ui.view === 'perform') drawPerformStage(n);
     drawOutMeter(n);
     const st = n.playing ? n.step % 16 : -1;
@@ -2649,7 +3026,16 @@ function frame() {
       if ($('reelR')) $('reelR').style.transform = tf;
     }
     if (ui.rewind && (preview || (ui.loomActive && loomBuf?.big))) drawTape();
-    for (const f of flows) { let v = f[1] < 4 ? Math.abs(n.v[f[1]]) : 0; if (f[1] >= 4) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); } f[3] = Math.min(1, v); f[0].style.opacity = f[3]; if (f[4]) f[4].style.strokeWidth = (!calm && !ui.ear) ? (5.5 + f[3] * 3.2).toFixed(1) : '6'; }
+    for (const f of flows) {
+      let v = 0;
+      if (alive) {
+        v = f[1] < 4 ? Math.abs(n.v[f[1]]) : 0;
+        if (f[1] >= 4) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); }
+      }
+      f[3] = Math.min(1, v);
+      f[0].style.opacity = alive ? (f[3] * 0.85).toFixed(2) : '0';
+      if (f[4]) f[4].style.strokeWidth = (!calm && !ui.ear && alive) ? (5.4 + f[3] * 3.0).toFixed(1) : '6';
+    }
     const p = S.patch.p, cs = S.patch.cables;
     for (const [key, [dot, d, jack]] of Object.entries(mdots)) {
       let sum = 0, has = false;
@@ -2672,10 +3058,10 @@ function frame() {
         const y = i === 0 ? h - 4 - Math.max(0, Math.min(1, s / 2)) * (h - 8) : (i === 1 || i === 3) ? h - 4 - Math.max(0, Math.min(1, s)) * (h - 8) : h / 2 - Math.max(-1, Math.min(1, s)) * (h / 2 - 3);
         g.lineTo(k / (len - 1) * w, y);
       }
-      g.strokeStyle = ctl ? COL.modu : COL.sound; g.lineWidth = 2; g.stroke();
+      g.strokeStyle = ctl ? COL.modu : pal.main; g.lineWidth = 2; g.stroke();
     }
   }
-  if (!calm) for (const f of flows) { f[2] -= .3 + (f[3] || 0) * 1.4; f[0].style.strokeDashoffset = f[2] % 18; }
+  if (!calm && vis.wasAlive) for (const f of flows) { f[2] -= .25 + (f[3] || 0) * 1.45; f[0].style.strokeDashoffset = f[2] % 24; }
 }
 
 /* ---------- wiring up ---------- */
@@ -3042,12 +3428,61 @@ $('shareSong').onclick = async () => {
 
 /* ---------- Living Instrument: Ear-First Dares, Keep Both, Perform Stage & Album Cover ---------- */
 const DARES = {
-  nervous: { label: 'Nervous', title: 'Make it nervous without changing the notes.', kind: 'nervous' },
-  breathe: { label: 'Breathe', title: 'Make it breathe — bright attack, then real silence before the next beat.', kind: 'breathe' },
-  disguise: { label: 'Disguise', title: 'Bring it back in disguise — turn a caught sound into a living child and play both.', kind: 'disguise' },
-  argue: { label: 'Argue', title: 'Make two sounds argue — your ears decide.', kind: 'argue' }
+  nervous: { label: 'Nervous', title: 'Make it nervous without changing the notes.', kind: 'nervous', mods: ['lfo', 'filter', 'osc'] },
+  breathe: { label: 'Breathe', title: 'Make it breathe — bright attack, then real silence before the next beat.', kind: 'breathe', mods: ['env', 'filter'] },
+  disguise: { label: 'Disguise', title: 'Bring it back in disguise — turn a caught sound into a living child and play both.', kind: 'disguise', mods: ['osc', 'lfo'] },
+  argue: { label: 'Argue', title: 'Make two sounds argue — your ears decide.', kind: 'argue', mods: ['osc', 'filter', 'fx'] }
 };
 let dareEvalT = 0;
+function applyDareModuleFocus(kind) {
+  document.querySelectorAll('.mod.dare-focus').forEach(m => m.classList.remove('dare-focus'));
+  const list = kind && DARES[kind] ? DARES[kind].mods : [];
+  for (const id of list) $('m-' + id)?.classList.add('dare-focus');
+}
+function fireSolvedRipple() {
+  if (calm || ui.ear) return;
+  S.patch.cables.forEach((c, idx) => {
+    pushCablePulse(c, '#F4C83B', idx * 38, 560);
+    const dest = c.split('>')[1]?.split('.')[0];
+    if (dest) setTimeout(() => wakeMod(dest, '#F4C83B'), idx * 38 + 200);
+  });
+}
+function animateKeepBoth(slotA, slotB) {
+  const pa = $('pad' + slotA), pb = $('pad' + slotB);
+  for (const elp of [pa, pb]) {
+    if (!elp) continue;
+    elp.classList.remove('preserved'); void elp.offsetWidth; elp.classList.add('preserved');
+    setTimeout(() => elp.classList.remove('preserved'), 820);
+  }
+  if (calm || !pa || !pb) return;
+  const old = $('keepArcOverlay'); if (old) old.remove();
+  const rack = $('mods')?.getBoundingClientRect() || { left: innerWidth * 0.25, top: innerHeight * 0.25, width: innerWidth * 0.5, height: innerHeight * 0.3 };
+  const ra = pa.getBoundingClientRect(), rb = pb.getBoundingClientRect();
+  const sx = rack.left + rack.width * 0.5, sy = rack.top + rack.height * 0.52;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.id = 'keepArcOverlay'; svg.setAttribute('aria-hidden', 'true');
+  const pal = voicePalette();
+  const arcs = [
+    { x: ra.left + ra.width / 2, y: ra.top + ra.height / 2, col: '#F4C83B' },
+    { x: rb.left + rb.width / 2, y: rb.top + rb.height / 2, col: pal.main }
+  ];
+  for (const t of arcs) {
+    const cx = (sx + t.x) / 2, cy = Math.min(sy, t.y) - 44;
+    const d = `M${sx.toFixed(1)} ${sy.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${t.x.toFixed(1)} ${t.y.toFixed(1)}`;
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    bg.setAttribute('d', d); bg.setAttribute('stroke', t.col); bg.setAttribute('stroke-width', '8'); bg.setAttribute('opacity', '0.28');
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d); p.setAttribute('stroke', t.col); p.setAttribute('stroke-width', '3');
+    svg.append(bg, p);
+    const len = Math.max(80, Math.hypot(t.x - sx, t.y - sy) * 1.25);
+    for (const elPath of [bg, p]) {
+      elPath.style.setProperty('--arc-len', len.toFixed(1));
+      elPath.setAttribute('stroke-dasharray', len.toFixed(1));
+    }
+  }
+  document.body.append(svg);
+  setTimeout(() => svg.remove(), 920);
+}
 function showDareNudge() {
   const box = $('dareNudge'); if (!box || ui.dare || ui.ch || ui.nudgeDismissed) return;
   box.hidden = false;
@@ -3066,8 +3501,10 @@ function startDare(kind = 'nervous') {
   if (ui.ch) exitChallenge(false);
   const keepOrig = ui.dare && ui.dare.origPatch ? ui.dare.origPatch : clone(S.patch);
   if (ui.dare && ui.dare.hearing === 'orig' && ui.dare.minePatch) { S.patch = clone(ui.dare.minePatch); sync('patch'); controls(); wires(); }
-  ui.dare = { kind, origPatch: keepOrig, minePatch: clone(S.patch), hearing: 'mine', warmth: 0.12, solved: false, cue: '', hint: '', showHint: false, traces: [] };
+  ui.dare = { kind, origPatch: keepOrig, minePatch: clone(S.patch), hearing: 'mine', warmth: 0.12, prevWarmth: 0.12, solved: false, changed: false, cue: '', hint: '', showHint: false, traces: [] };
   document.body.classList.add('dare-on');
+  document.body.classList.remove('dare-solved');
+  applyDareModuleFocus(kind);
   $('dareBtn').setAttribute('aria-pressed', 'true');
   renderDareBar();
   evalDare();
@@ -3078,7 +3515,8 @@ function stopDare() {
   clearTimeout(dareEvalT);
   if (ui.dare.hearing === 'orig' && ui.dare.minePatch) { S.patch = clone(ui.dare.minePatch); sync('patch'); controls(); wires(); }
   ui.dare = null;
-  document.body.classList.remove('dare-on');
+  document.body.classList.remove('dare-on', 'dare-solved');
+  applyDareModuleFocus(null);
   document.documentElement.style.removeProperty('--warm');
   $('dareBar').hidden = true;
   $('dareBtn').setAttribute('aria-pressed', 'false');
@@ -3102,12 +3540,15 @@ function evalDare() {
     d.traces.push({ cut: p.filtCut, res: p.filtRes, envA: p.envA, envD: p.envD, envS: p.envS, envR: p.envR, warmth: res.warmth });
     if (d.traces.length > 2) d.traces.shift();
   }
+  d.prevWarmth = d.warmth;
   d.warmth = res.warmth; d.solved = res.solved; d.cue = res.cue; d.hint = res.hint || ''; d.title = res.title || DARES[d.kind].title; d.measurable = res.measurable;
-  const col = warmColor(d.warmth);
+  d.changed = JSON.stringify(activePatch) !== JSON.stringify(d.origPatch);
+  const col = res.solved ? '#F4C83B' : warmColor(d.warmth);
   document.documentElement.style.setProperty('--warm', col);
+  document.body.classList.toggle('dare-solved', !!res.solved);
   ui.dirty = 1;
   renderDareBar();
-  if (justSolved) say(res.cue);
+  if (justSolved) { fireSolvedRipple(); say(res.cue); }
 }
 function toggleDareHear() {
   const d = ui.dare; if (!d) return;
@@ -3164,7 +3605,7 @@ function keepBothFromDare(confirmedSlots = null) {
   if (!S.pats[1][0] && !S.pats[1][1] && !S.pats[1][2]) { S.pats[1][0] = S.pats[0][0]; S.pats[1][1] = S.pats[0][1]; S.pats[1][2] = S.pats[0][2]; }
   ui.pad = slotB;
   sync('all'); commit(); pads(); edit(); pattern(); song();
-  flash('pad' + slotA, 'pad' + slotB);
+  animateKeepBoth(slotA, slotB);
   note(`Kept both! "Original" on Pad ${slotA + 1} (Pattern A) and "${pB.name}" on Pad ${slotB + 1} (Pattern B). Flip A/B or open Song to build the contrast.`);
 }
 function renderDareBar() {
@@ -3180,10 +3621,11 @@ function renderDareBar() {
   sel.value = d.kind; sel.setAttribute('aria-label', 'Choose a musical dare');
   const hintBtn = d.hint ? [el('button', { className: 'act', textContent: d.showHint ? 'Hide hint' : 'Hint', onclick: () => { d.showHint = !d.showHint; renderDareBar(); } })] : [];
   const ab = el('button', { className: 'act', textContent: d.hearing === 'orig' ? 'Hear yours' : 'Hear original', onclick: toggleDareHear });
-  const kb = el('button', { className: 'act keep', textContent: 'Keep both', title: 'Turn your Original and current discovery into Patterns A and B', onclick: () => keepBothFromDare() });
+  const kb = el('button', { className: 'act keep' + (d.solved || d.changed ? ' ready' : ''), textContent: '◈ Keep both', title: 'Turn your Original and current discovery into Patterns A and B', onclick: () => keepBothFromDare() });
+  kb.setAttribute('aria-label', 'Keep both');
   const x = el('button', { className: 'xbtn', textContent: '×', onclick: stopDare }); x.setAttribute('aria-label', 'Close living dare');
   box.replaceChildren(
-    el('span', { id: 'dareOrb', title: d.measurable ? (d.solved ? 'Solved' : 'Warmer as you get closer') : 'Your ears decide' }),
+    el('span', { id: 'dareOrb', className: d.solved ? 'solved' : '', title: d.measurable ? (d.solved ? 'Solved' : 'Warmer as you get closer') : 'Your ears decide' }),
     el('div', { id: 'dareCopy' }, el('div', { id: 'dareTitle', textContent: d.title || info.title }), el('div', { id: 'dareCue', textContent: d.showHint && d.hint ? d.hint : (d.cue || '') })),
     switcher, sel, el('div', { id: 'dareActs' }, ...hintBtn, ab, kb, x)
   );
@@ -3191,7 +3633,8 @@ function renderDareBar() {
 
 /* ---------- Perform Stage & Reversible Live Master XY Filter ---------- */
 let perfTrail = [], perfXYDown = false, perfX = 0.72, perfY = 0.25, perfFilterOn = false;
-const perfHist = []; // 120-column scrolling temporal acoustic terrain
+const perfSlices = [], perfGhosts = []; // 3D perspective receding acoustic strata + fading filter sculpture traces
+let perfLastSlice = 0, perfLastGhost = 0;
 function syncPerfUI() {
   if ($('pmLoop')) $('pmLoop').setAttribute('aria-pressed', ui.perfMode === 'loop');
   if ($('pmSong')) $('pmSong').setAttribute('aria-pressed', ui.perfMode === 'song');
@@ -3213,15 +3656,25 @@ function drawPerfXY() {
   const c = $('perfXY'); if (!c || !c.clientWidth) return;
   const [g, w, h] = fit(c);
   const x = 8 + perfX * (w - 16), y = h - 8 - perfY * (h - 16);
+  const pal = voicePalette();
+  // Subtle filter response silhouette inside the XY pad
+  g.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const t = i / 48, cut = 60 * Math.pow(200, perfX), q = 60 * Math.pow(200, t) / cut;
+    const k = 2 - 1.75 * (0.08 + perfY * 0.82), m = Math.hypot(1 - q * q, k * q);
+    const py = h - 4 - Math.min(1, 0.56 / m) * (h - 10);
+    i ? g.lineTo(t * w, py) : g.moveTo(0, py);
+  }
+  g.strokeStyle = perfFilterOn ? 'rgba(245,166,35,0.45)' : rgbStr(pal.mainRgb, 0.28); g.lineWidth = 1.4; g.stroke();
   g.strokeStyle = perfFilterOn ? '#F5A62344' : '#352F3C'; g.lineWidth = 1;
   g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
   for (let i = 0; i < perfTrail.length; i++) {
-    const pt = perfTrail[i], a = (i + 1) / perfTrail.length * 0.45;
-    g.beginPath(); g.arc(pt[0] * w, pt[1] * h, 3 + i * 0.3, 0, 6.283); g.fillStyle = `rgba(245,166,35,${a.toFixed(2)})`; g.fill();
+    const pt = perfTrail[i], a = (i + 1) / perfTrail.length * 0.48;
+    g.beginPath(); g.arc(pt[0] * w, pt[1] * h, 2.5 + i * 0.28, 0, 6.283); g.fillStyle = `rgba(245,166,35,${a.toFixed(2)})`; g.fill();
   }
-  g.beginPath(); g.arc(x, y, 7, 0, 6.283); g.fillStyle = perfFilterOn ? '#F5A623' : COL.sound; g.fill();
+  g.beginPath(); g.arc(x, y, 7, 0, 6.283); g.fillStyle = perfFilterOn ? '#F5A623' : pal.main; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
-  g.fillStyle = perfFilterOn ? '#F4C83B' : '#B5ACBF'; g.font = '700 10px system-ui,sans-serif';
+  g.fillStyle = perfFilterOn ? '#F4C83B' : '#CBC3D6'; g.font = '700 10px "Familjen Grotesk",system-ui,sans-serif';
   const hz = Math.round(60 * Math.pow(200, perfX));
   g.fillText(perfFilterOn ? `MIX FILTER · ${hz >= 1000 ? (hz / 1000).toFixed(1) + 'k' : hz + 'Hz'}` : 'MIX FILTER × PEAK', 6, 12);
 }
@@ -3256,126 +3709,262 @@ function drawPerfXY() {
   };
 }
 let perfTime = 0;
+function sampleTerrainSlice(snap, playing) {
+  const N = 40, pts = new Float32Array(N);
+  const dMix = snap?.scopes?.[OUTS.length];
+  const lv = playing ? Math.min(1, (snap.mixMeter || 0) * 1.7) : 0;
+  const env = playing ? Math.max(0, Math.min(1, snap.v[3] || 0)) : 0;
+  const hit = playing && snap?.hits?.length ? Math.min(1, snap.hits.length * 0.5) : 0;
+  if (playing && dMix && dMix.length >= 512) {
+    // Symmetric acoustic energy relief across 40 spatial columns (smooth, architectural, zero jagged noise)
+    const raw = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1), bell = Math.pow(Math.sin(u * Math.PI), 0.72);
+      const a0 = Math.floor(u * 460);
+      let pk = 0, rms = 0;
+      for (let k = 0; k < 12; k++) { const v = Math.abs(dMix[a0 + k] || 0); pk = Math.max(pk, v); rms += v * v; }
+      const band = Math.sqrt(rms / 12) * 0.7 + pk * 0.3;
+      // Central bass ridge + outer harmonic shoulders
+      const arch = Math.exp(-Math.pow((u - 0.5) * 3.1, 2)) * (vis.bass * 0.85 + hit * 0.45)
+        + Math.exp(-Math.pow((Math.abs(u - 0.5) - 0.24) * 5.2, 2)) * (vis.bright * 0.72 + env * 0.35);
+      raw[i] = Math.min(1.25, (band * 0.78 + arch * 0.62) * bell);
+    }
+    // 2-pass spatial smoothing for sculptural terrain contours
+    for (let i = 0; i < N; i++) {
+      const a = raw[Math.max(0, i - 1)], b = raw[i], c = raw[Math.min(N - 1, i + 1)];
+      pts[i] = a * 0.24 + b * 0.52 + c * 0.24;
+    }
+  }
+  return { pts, warmth: vis.warmth, edge: vis.edge, space: vis.space, lv, bass: vis.bass, bright: vis.bright, hit, lfo: playing ? (snap.v[2] || 0) : 0 };
+}
 function drawPerformStage(snap) {
   const c = $('stageCanvas'); if (!c || !c.clientWidth) return;
-  const [g, w, h] = fit(c);
-  perfTime += 0.016;
+  const [g, w, h] = fit(c), now = performance.now();
+  if (!calm) perfTime += 0.016;
   const playing = !!(snap && (snap.playing || !snap.quiet));
-  const lv = playing ? Math.min(1, (snap.mixMeter || 0) * 1.7) : 0;
-  // Compute real spectral/energy features from live mix scope for the scrolling terrain
-  let bass = 0, bright = 0;
-  const dMix = snap?.scopes?.[OUTS.length];
-  if (playing && dMix && dMix.length) {
-    let eSum = 0, dfSum = 0, lowS = 0;
-    for (let i = 1; i < 512; i += 2) {
-      const v = dMix[i], df = v - dMix[i - 1];
-      eSum += v * v; dfSum += df * df; lowS += (v + dMix[i - 1]) * (v + dMix[i - 1]) * 0.25;
-    }
-    bass = Math.min(1, Math.sqrt(lowS / 256) * 2.4);
-    bright = Math.min(1, Math.sqrt(dfSum / Math.max(1e-6, eSum)) * 2.1);
-  }
-  const hitGlow = snap?.hits?.length ? Math.min(1, snap.hits.length * 0.45) : 0;
-  if (playing || perfHist.length < 120) {
-    perfHist.push({ lv, bass, bright, env: playing ? Math.max(0, Math.min(1, snap.v[3] || 0)) : 0, lfo: playing ? (snap.v[2] || 0) : 0, hit: hitGlow, beat: playing && (snap.step % 4 === 0) });
-    if (perfHist.length > 120) perfHist.shift();
+  const lv = playing ? Math.min(1, (snap.mixMeter || 0) * 1.65) : 0;
+  const pal = voicePalette();
+
+  // Seed calm slices when empty; sample a fresh topographic stratum every ~80ms while playing
+  const MAX_SLICES = 18;
+  while (perfSlices.length < MAX_SLICES) perfSlices.push(sampleTerrainSlice(null, false));
+  if (playing && now - perfLastSlice >= 80) {
+    perfLastSlice = now;
+    perfSlices.push(sampleTerrainSlice(snap, true));
+    if (perfSlices.length > MAX_SLICES) perfSlices.shift();
+  } else if (!playing && now - perfLastSlice >= 140) {
+    perfLastSlice = now;
+    // Gently settle front strata back toward quiet flat terrain when stopped
+    perfSlices.push(sampleTerrainSlice(null, false));
+    if (perfSlices.length > MAX_SLICES) perfSlices.shift();
   }
 
-  const accent = ui.dare ? warmColor(ui.dare.warmth) : (perfFilterOn ? '#F5A623' : '#FF6E50');
-  // Deep atmospheric backdrop with living energy bloom
-  const bg = g.createRadialGradient(w * (perfFilterOn ? perfX : 0.5), h * (perfFilterOn ? 1 - perfY : 0.45), 14, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-  bg.addColorStop(0, perfFilterOn ? `rgba(245,166,35,${(0.14 + lv * 0.22).toFixed(2)})` : ui.dare ? 'rgba(167,139,250,0.22)' : `rgba(255,110,80,${(0.05 + lv * 0.24).toFixed(2)})`);
-  bg.addColorStop(0.55, '#171222');
-  bg.addColorStop(1, '#0E0A15');
-  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  // 1. Deep Gallery Acoustic Ground & Horizon Atmosphere
+  const horizonY = h * 0.42;
+  const bgGrad = g.createLinearGradient(0, 0, 0, h);
+  bgGrad.addColorStop(0, rgbStr(lerpRgb(pal.bgRgb, [6, 5, 10], 0.35)));
+  bgGrad.addColorStop(0.45, pal.bg);
+  bgGrad.addColorStop(1, rgbStr(lerpRgb(pal.bgRgb, [4, 3, 7], 0.55)));
+  g.fillStyle = bgGrad; g.fillRect(0, 0, w, h);
 
-  // Song panorama progress bar along top
+  // Subtle horizon core luminance (quiet in silence, alive with sound & filter focal point)
+  const fxFocusX = perfFilterOn ? w * (0.2 + perfX * 0.6) : w * 0.5;
+  const fxFocusY = perfFilterOn ? h * (0.48 - perfY * 0.24) : h * 0.33;
+  const bloomA = playing ? (0.09 + lv * 0.22 + (perfFilterOn ? 0.08 : 0)) : 0.035;
+  const bloomCol = perfFilterOn ? [245, 166, 35] : pal.mainRgb;
+  const rad = g.createRadialGradient(fxFocusX, fxFocusY, 10, fxFocusX, fxFocusY, Math.max(w, h) * 0.62);
+  rad.addColorStop(0, rgbStr(bloomCol, bloomA));
+  rad.addColorStop(0.55, rgbStr(pal.scrRgb, bloomA * 0.35));
+  rad.addColorStop(1, 'transparent');
+  g.fillStyle = rad; g.fillRect(0, 0, w, h);
+
+  // Architectural registration grid (poised, restrained perspective meridians)
+  g.strokeStyle = rgbStr(pal.hiRgb, playing ? 0.055 : 0.035); g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(18, horizonY); g.lineTo(w - 18, horizonY);
+  for (let m = -3; m <= 3; m++) {
+    const tx = w * 0.5 + m * (w * 0.085), bx = w * 0.5 + m * (w * 0.21);
+    g.moveTo(tx, horizonY); g.lineTo(bx, h * 0.84);
+  }
+  g.stroke();
+
+  // 2. Architectural Song Panorama Score Strip (top band)
   const inSong = snap && snap.playing && snap.mode === 'song' && S.song[snap.block];
   if ($('stagePart')) {
     if (inSong) {
       const part = S.song[snap.block];
       const keyLbl = part.tr ? ` · Key ${PART_KEYS.find(([v]) => v === part.tr)?.[1] || ''}` : '';
       $('stagePart').textContent = `${part.name}${keyLbl}`;
-    } else $('stagePart').textContent = `Pattern ${'ABCD'[ui.playPat]} · Live Score`;
+    } else $('stagePart').textContent = playing ? `Pattern ${'ABCD'[ui.playPat]} · Live Score` : 'Perform · Ready for sound';
   }
   if (S.song.length) {
-    const tot = Math.max(1, bars()), py = 34, ph = 18;
-    let x0 = 14, fullW = w - 28;
+    const tot = Math.max(1, bars()), py = 32, ph = 18;
+    let x0 = 16, fullW = w - 32;
     S.song.forEach((b, idx) => {
       const bw = b.bars / tot * fullW, isNow = inSong && snap.block === idx;
-      g.fillStyle = isNow ? 'rgba(244,200,59,0.22)' : 'rgba(255,255,255,0.05)';
-      g.strokeStyle = isNow ? '#F4C83B' : '#ffffff18'; g.lineWidth = 1;
+      g.fillStyle = isNow ? rgbStr(pal.hiRgb, 0.2) : 'rgba(255,255,255,0.05)';
+      g.strokeStyle = isNow ? pal.hi : 'rgba(255,255,255,0.18)'; g.lineWidth = 1;
       g.fillRect(x0, py, Math.max(2, bw - 3), ph); g.strokeRect(x0, py, Math.max(2, bw - 3), ph);
+      if (bw > 44) {
+        g.fillStyle = isNow ? '#FFFBF2' : 'rgba(232,226,240,0.48)';
+        g.font = '700 9px "Familjen Grotesk",system-ui,sans-serif';
+        g.fillText(b.name.toUpperCase(), x0 + 6, py + 12);
+      }
       if (b.mv) {
         g.beginPath();
         for (let k = 0; k < 17; k++) { const mx = x0 + k / 16 * Math.max(2, bw - 3), my = py + ph - 2 - SongEngine.move(b.mv, k / 16) * (ph - 4); k ? g.lineTo(mx, my) : g.moveTo(mx, my); }
         g.strokeStyle = b.mv[0] === 'v' ? '#F4C83B' : '#5EB9F0'; g.lineWidth = 1.6; g.stroke();
       }
+      if (isNow && snap.bar != null) {
+        const bx = x0 + ((snap.bar + (snap.step % 16) / 16) / Math.max(1, b.bars)) * Math.max(2, bw - 3);
+        g.strokeStyle = '#F4C83B'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(bx, py - 2); g.lineTo(bx, py + ph + 2); g.stroke();
+      }
       x0 += bw;
     });
   }
 
-  // Perspective-layered scrolling acoustic terrain (magnifies hits AND negative space!)
-  const layers = [
-    { key: 'bright', yBase: h * 0.36, scale: h * 0.22, col: '#5EB9F0', fill: 'rgba(94,185,240,0.09)', lw: 1.4 },
-    { key: 'env', yBase: h * 0.45, scale: h * 0.24, col: '#A78BFA', fill: 'rgba(167,139,250,0.12)', lw: 1.8 },
-    { key: 'bass', yBase: h * 0.55, scale: h * 0.28, col: accent, fill: 'rgba(255,110,80,0.16)', lw: 2.6 },
-    { key: 'lv', yBase: h * 0.65, scale: h * 0.22, col: '#F4C83B', fill: 'rgba(244,200,59,0.10)', lw: 2.0 }
-  ];
-  const nH = perfHist.length;
-  for (const ly of layers) {
-    g.beginPath(); g.moveTo(0, ly.yBase);
-    for (let i = 0; i < nH; i++) {
-      const pt = perfHist[i], x = (i / Math.max(1, nH - 1)) * w;
-      const val = pt[ly.key] || 0;
-      const ripple = Math.sin(i * 0.28 + perfTime * 2) * (pt.lfo || 0) * 6;
-      const y = ly.yBase - val * ly.scale + ripple;
-      g.lineTo(x, y);
+  // 3. Center Harmonic Resonance Sculpture (above horizon) + Fading Filter Sweep Traces
+  const scX = w * 0.5, scY = Math.max(76, h * 0.27);
+  const baseR = Math.min(w * 0.13, h * 0.175) * (playing ? (0.82 + lv * 0.32) : 0.68) * (perfFilterOn ? (0.72 + perfX * 0.48) : 1);
+  const dMix = snap?.scopes?.[OUTS.length];
+  const makeContour = (rx, ry, edgeAmt) => {
+    const pts = [], M = 72;
+    const tilt = playing ? (snap.v[2] || 0) * 0.26 : 0;
+    for (let k = 0; k < M; k++) {
+      const a = (k / M) * Math.PI * 2;
+      let wv = 0;
+      if (playing && dMix && dMix.length >= 480) {
+        const idx = Math.floor((k / M) * 420);
+        wv = (dMix[idx] || 0) * 0.42;
+      }
+      // Smooth elliptical warmth vs. faceted harmonic symmetry when edge/resonance rises
+      const harm = Math.cos(a * (edgeAmt > 0.5 ? 6 : 3) + perfTime * (playing ? 1.4 : 0.2)) * (0.04 + edgeAmt * 0.14 + (perfFilterOn ? perfY * 0.16 : 0));
+      const rMod = 1 + wv * (0.55 + lv * 0.45) + harm;
+      const px = Math.cos(a) * rx * rMod, py = Math.sin(a) * ry * rMod;
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      pts.push([scX + px * ct - py * st, scY + px * st + py * ct]);
     }
-    g.lineTo(w, ly.yBase); g.closePath();
-    g.fillStyle = ly.fill; g.fill();
-    g.beginPath();
-    for (let i = 0; i < nH; i++) {
-      const pt = perfHist[i], x = (i / Math.max(1, nH - 1)) * w;
-      const val = pt[ly.key] || 0;
-      const ripple = Math.sin(i * 0.28 + perfTime * 2) * (pt.lfo || 0) * 6;
-      const y = ly.yBase - val * ly.scale + ripple;
-      i ? g.lineTo(x, y) : g.moveTo(x, y);
-    }
-    g.strokeStyle = ly.col; g.lineWidth = ly.lw; g.stroke();
+    return pts;
+  };
+  const livePts = makeContour(baseR * 1.55, baseR * 0.68, vis.edge);
+  // Capture fading previous-contour trace while sweeping MIX FILTER × PEAK (or on strong transients)
+  if (!calm && perfFilterOn && now - perfLastGhost >= 105) {
+    perfLastGhost = now;
+    perfGhosts.push({ pts: livePts, t: now, col: '#F5A623' });
+    if (perfGhosts.length > 5) perfGhosts.shift();
   }
-  // Vertical light streaks on beat hits in the scrolling terrain (leaving clear valleys in silence)
-  for (let i = 1; i < nH; i++) {
-    const pt = perfHist[i];
-    if (pt.hit > 0.1 && perfHist[i - 1].hit <= 0.1) {
-      const x = (i / Math.max(1, nH - 1)) * w;
-      const gr = g.createLinearGradient(0, h * 0.22, 0, h * 0.72);
-      gr.addColorStop(0, 'transparent'); gr.addColorStop(0.5, `rgba(244,200,59,${(pt.hit * 0.35).toFixed(2)})`); gr.addColorStop(1, 'transparent');
-      g.strokeStyle = gr; g.lineWidth = 2; g.beginPath(); g.moveTo(x, h * 0.22); g.lineTo(x, h * 0.72); g.stroke();
+  for (let i = perfGhosts.length - 1; i >= 0; i--) {
+    const gh = perfGhosts[i], age = (now - gh.t) / 1150;
+    if (age >= 1) { perfGhosts.splice(i, 1); continue; }
+    g.beginPath();
+    gh.pts.forEach(([px, py], idx) => idx ? g.lineTo(px, py) : g.moveTo(px, py));
+    g.closePath();
+    g.strokeStyle = gh.col; g.globalAlpha = (1 - age) * 0.42; g.lineWidth = 1.4; g.stroke();
+  }
+  g.globalAlpha = 1;
+  // Concentric resonance echoes when Peak or Filter resonance is elevated
+  const rings = perfFilterOn ? 3 : (playing && vis.edge > 0.45 ? 2 : 1);
+  for (let r = rings; r >= 1; r--) {
+    const s = 1 + r * (0.11 + (perfFilterOn ? perfY * 0.12 : vis.space * 0.14));
+    g.beginPath();
+    livePts.forEach(([px, py], idx) => {
+      const rx = scX + (px - scX) * s, ry = scY + (py - scY) * s;
+      idx ? g.lineTo(rx, ry) : g.moveTo(rx, ry);
+    });
+    g.closePath();
+    g.strokeStyle = perfFilterOn ? '#F5A623' : (r === 1 ? pal.main : pal.hi);
+    g.globalAlpha = playing ? (0.28 / r) : 0.08; g.lineWidth = 1.1; g.stroke();
+  }
+  g.globalAlpha = 1;
+  // Primary sculpture ribbon
+  g.beginPath();
+  livePts.forEach(([px, py], idx) => idx ? g.lineTo(px, py) : g.moveTo(px, py));
+  g.closePath();
+  g.fillStyle = rgbStr(perfFilterOn ? [245, 166, 35] : pal.mainRgb, playing ? (0.08 + lv * 0.1) : 0.025);
+  g.fill();
+  g.strokeStyle = perfFilterOn ? '#F4C83B' : (playing ? pal.hi : rgbStr(pal.hiRgb, 0.32));
+  g.lineWidth = playing ? (1.8 + lv * 1.1) : 1.1;
+  g.stroke();
+
+  // 4. Perspective 3D Receding Acoustic Topography (18 strata, back-to-front with true occlusion!)
+  const terrainH = h * 0.37;
+  const nS = perfSlices.length;
+  for (let s = 0; s < nS; s++) {
+    const sl = perfSlices[s], t = s / Math.max(1, nS - 1);
+    const depth = Math.pow(t, 1.48);
+    const spanW = w * (0.62 + 0.44 * (0.45 + 0.55 * depth));
+    const x0 = (w - spanW) / 2, yBase = horizonY + depth * terrainH;
+    const ampScale = h * (0.09 + 0.21 * depth);
+    const sp = voicePalette(sl.warmth, sl.edge, sl.space);
+    const pts = sl.pts, M = pts.length;
+    g.beginPath();
+    g.moveTo(x0, yBase);
+    for (let i = 0; i < M; i++) {
+      const px = x0 + (i / (M - 1)) * spanW;
+      const py = yBase - pts[i] * ampScale;
+      if (i === 0) g.lineTo(px, py);
+      else {
+        const px0 = x0 + ((i - 1) / (M - 1)) * spanW, py0 = yBase - pts[i - 1] * ampScale;
+        g.quadraticCurveTo(px0, py0, (px0 + px) / 2, (py0 + py) / 2);
+      }
     }
+    g.lineTo(x0 + spanW, yBase);
+    g.lineTo(x0 + spanW, yBase + 42);
+    g.lineTo(x0, yBase + 42);
+    g.closePath();
+    // Opaque deep atmospheric body occludes strata behind it like physical relief
+    const bodyCol = lerpRgb(pal.bgRgb, sp.scrRgb, 0.25 + depth * 0.35);
+    g.fillStyle = rgbStr(bodyCol, 0.88);
+    g.fill();
+    // Crisp luminous ridge crest colored by that slice's true acoustic warmth/edge
+    g.beginPath();
+    for (let i = 0; i < M; i++) {
+      const px = x0 + (i / (M - 1)) * spanW;
+      const py = yBase - pts[i] * ampScale;
+      if (i === 0) g.moveTo(px, py);
+      else {
+        const px0 = x0 + ((i - 1) / (M - 1)) * spanW, py0 = yBase - pts[i - 1] * ampScale;
+        g.quadraticCurveTo(px0, py0, (px0 + px) / 2, (py0 + py) / 2);
+      }
+    }
+    const crestRgb = perfFilterOn && s >= nS - 3 ? [245, 166, 35] : lerpRgb(sp.mainRgb, sp.hiRgb, Math.min(1, sl.hit * 0.7 + sl.bright * 0.35));
+    const crestAlpha = playing ? (0.14 + depth * 0.78) : (0.06 + depth * 0.16);
+    g.strokeStyle = rgbStr(crestRgb, crestAlpha);
+    g.lineWidth = 0.9 + depth * (sl.hit > 0.2 ? 1.8 : 1.2);
+    g.stroke();
   }
 
-  // 8 Living Pad Horizon Silhouettes + Glowing Family Lineage Arcs
-  const baseH = h * 0.85, padW = (w - 40) / 8;
+  // 5. Eight Living Pad Horizon Monoliths + Vertical Hit Meridians + Family Lineage Arches
+  const baseH = h * 0.88, padW = (w - 44) / 8;
   const centers = [];
   for (let i = 0; i < 8; i++) {
-    const p = S.pads[i], cx = 20 + i * padW + padW / 2;
+    const p = S.pads[i], cx = 22 + i * padW + padW / 2;
     centers.push([cx, baseH]);
     if (!p) continue;
     const sil = silhouette(p); if (!sil) continue;
-    const pal = padFamilyColor(p), active = snap?.hits?.includes(i) || (snap?.padPos?.[i] != null);
-    const sw = padW * 0.78, sh = h * (active ? 0.24 : 0.12);
+    const ppal = padFamilyColor(p), active = snap?.hits?.includes(i) || (snap?.padPos?.[i] != null);
+    const sw = padW * 0.76, sh = h * (active ? 0.2 : 0.105);
     if (active) {
-      const gr = g.createRadialGradient(cx, baseH, 4, cx, baseH, padW * 0.6);
-      gr.addColorStop(0, pal.glow); gr.addColorStop(1, 'transparent');
-      g.fillStyle = gr; g.fillRect(cx - padW * 0.6, baseH - h * 0.2, padW * 1.2, h * 0.32);
+      // Vertical architectural meridian beam linking pad hit into the terrain
+      const beam = g.createLinearGradient(0, horizonY, 0, baseH);
+      beam.addColorStop(0, 'transparent');
+      beam.addColorStop(0.65, ppal.glow);
+      beam.addColorStop(1, ppal.hi);
+      g.strokeStyle = beam; g.globalAlpha = 0.55; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(cx, horizonY); g.lineTo(cx, baseH - sh * 0.35); g.stroke();
+      g.globalAlpha = 1;
+      const gr = g.createRadialGradient(cx, baseH, 3, cx, baseH, padW * 0.55);
+      gr.addColorStop(0, ppal.glow); gr.addColorStop(1, 'transparent');
+      g.fillStyle = gr; g.fillRect(cx - padW * 0.55, baseH - h * 0.16, padW * 1.1, h * 0.26);
     }
-    g.fillStyle = active ? '#fff' : pal.hi;
-    g.globalAlpha = active ? 0.94 : 0.56;
+    g.fillStyle = active ? '#FFFBF2' : ppal.hi;
+    g.globalAlpha = active ? 0.95 : (playing ? 0.52 : 0.32);
     traceSilhouette(g, sil, p.rev, cx - sw / 2, baseH, sw, sh);
     g.globalAlpha = 1;
-    g.fillStyle = active ? '#F4C83B' : '#CBC3D699';
-    g.font = '700 11px system-ui,sans-serif'; g.textAlign = 'center';
-    g.fillText(p.name, cx, h - 10);
+    g.fillStyle = active ? '#F4C83B' : '#CBC3D688';
+    g.font = '700 11px "Familjen Grotesk",system-ui,sans-serif'; g.textAlign = 'center';
+    g.fillText(p.name, cx, h - 9);
   }
   g.textAlign = 'left';
   for (let i = 0; i < 8; i++) {
@@ -3384,9 +3973,9 @@ function drawPerformStage(snap) {
       const pi = S.pads.findIndex(q => q && aidOf(q) === pa);
       if (pi < 0 || pi === i) continue;
       const [x1, y1] = centers[pi], [x2, y2] = centers[i], active = snap?.hits?.includes(i) || snap?.hits?.includes(pi);
-      g.beginPath(); g.moveTo(x1, y1 - 12); g.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - 55 - Math.abs(x2 - x1) * 0.14, x2, y2 - 12);
+      g.beginPath(); g.moveTo(x1, y1 - 10); g.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - 52 - Math.abs(x2 - x1) * 0.13, x2, y2 - 10);
       g.strokeStyle = active ? '#F4C83B' : padFamilyColor(p).hi;
-      g.globalAlpha = active ? 0.95 : 0.38; g.lineWidth = active ? 2.6 : 1.5; g.stroke();
+      g.globalAlpha = active ? 0.92 : (playing ? 0.36 : 0.18); g.lineWidth = active ? 2.4 : 1.3; g.stroke();
       g.globalAlpha = 1;
     }
   }
@@ -3397,10 +3986,24 @@ function drawPerformStage(snap) {
 function exportCoverArt() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 1080;
   const g = cv.getContext('2d');
-  // Deep gallery ground + soft radial harmonic aura
-  const bg = g.createRadialGradient(540, 460, 40, 540, 540, 740);
-  bg.addColorStop(0, '#2B1F3A'); bg.addColorStop(0.55, '#181320'); bg.addColorStop(1, '#100C16');
+  // Derive cover palette from the song's genuine acoustic character
+  const pal = voicePalette();
+  const bg = g.createRadialGradient(540, 420, 40, 540, 540, 760);
+  bg.addColorStop(0, rgbStr(lerpRgb(pal.scrRgb, pal.mainRgb, 0.22)));
+  bg.addColorStop(0.55, pal.bg);
+  bg.addColorStop(1, rgbStr(lerpRgb(pal.bgRgb, [6, 5, 10], 0.55)));
   g.fillStyle = bg; g.fillRect(0, 0, 1080, 1080);
+  // Subtle architectural topographic contour lines behind the graphic score
+  for (let r = 0; r < 6; r++) {
+    const y0 = 260 + r * 92;
+    g.beginPath();
+    for (let x = 36; x <= 1044; x += 24) {
+      const u = (x - 36) / 1008;
+      const dy = Math.sin(u * Math.PI * (2 + r * 0.4) + vis.warmth * 4) * (12 + vis.edge * 18) * Math.sin(u * Math.PI);
+      x === 36 ? g.moveTo(x, y0 + dy) : g.lineTo(x, y0 + dy);
+    }
+    g.strokeStyle = rgbStr(pal.hiRgb, 0.07); g.lineWidth = 1.5; g.stroke();
+  }
   g.strokeStyle = '#F5F2EA24'; g.lineWidth = 3; g.strokeRect(36, 36, 1008, 1008);
   // Render entire song arrangement as sweeping luminous graphic score
   const tot = Math.max(1, bars()), padX = 76, fullW = 928, topY = 140, laneH = 74;

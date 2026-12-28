@@ -14,6 +14,8 @@
   --lip:#B3AC98;
   --time-edge:#C79E1E;--sound-edge:#C94930;--sound-lip:#B53E26;--danger-edge:#A52230;
   --screen-line:#352F3C;--screen-lip:#141018;
+  /* Acoustic visual identity tokens (continuously driven by live sound + patch physics) */
+  --voice:#FF6E50;--voice-hi:#F4C83B;--voice-tint:rgba(255,110,80,.06);--voice-glow:rgba(255,110,80,.20);--screen-live:#1E1A22;
   /* Four text sizes: name, control, label, mark */
   --t1:18px;--t2:15px;--t3:13px;--t4:11px;
   /* Three corners: screens are square-ish, things you press are soft, panels are softest. Round = things you turn or plug. */
@@ -96,16 +98,50 @@ section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
 [data-view=perform] #right{display:none}
 [data-view=perform] #wideBtn{display:none}
 
-/* Living Instrument vitality: quiet when silent, luminous OLEDs & cables as you play */
-.mod canvas{transition:box-shadow .25s ease,border-color .25s ease}
-body.alive .mod.sound canvas{box-shadow:inset 0 2px 6px #00000077,0 0 12px #FF6E5026}
-body.alive .mod.modu canvas{box-shadow:inset 0 2px 6px #00000077,0 0 12px #5EB9F026}
-body.dare-on .mod canvas{border-color:var(--warm,#5EB9F0)}
+/* Living Instrument vitality: quiet architectural stillness in silence, acoustic electricity as you play */
+.mod{transition:outline-color .14s,box-shadow .35s ease,background .35s ease,border-color .45s ease}
+.mod h3::before{transition:background .45s ease,opacity .45s ease,box-shadow .45s ease}
+.mod canvas{transition:box-shadow .4s ease,border-color .4s ease,background .5s ease}
+body:not(.alive) .mod.time{border-top-color:#D8CCA0}
+body:not(.alive) .mod.modu{border-top-color:#A8C0CF}
+body:not(.alive) .mod.sound{border-top-color:#CFA69B}
+body:not(.alive) .mod.down.sound{border-bottom-color:#CFA69B}
+body:not(.alive) .mod.time .jack[data-d=out] i{border-color:#D8CCA0}
+body:not(.alive) .mod.modu .jack[data-d=out] i{border-color:#A8C0CF}
+body:not(.alive) .mod.sound .jack[data-d=out] i{border-color:#CFA69B}
+body:not(.alive) .mod h3::before{opacity:.38;box-shadow:none}
+body:not(.alive) #wires .flow{opacity:0!important}
+body:not(.alive) #wires .cord-main{filter:saturate(.38) brightness(.94)}
+body:not(.alive) #patchBay{background:radial-gradient(#C8C0AE 1px,transparent 1px) 8px 8px/16px 16px,#E5E0D288}
+body:not(.alive) #patchBay span{opacity:.42}
+body.alive .mod.sound{border-top-color:var(--voice)}
+body.alive .mod.down.sound{border-bottom-color:var(--voice)}
+body.alive .mod.sound .jack[data-d=out] i{border-color:var(--voice);box-shadow:0 2px 4px #1E1A2238,0 0 8px var(--voice-glow)}
+body.alive .mod.modu .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 7px #5EB9F040}
+body.alive .mod.time .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 7px #F4C83B40}
+body.alive .mod.sound h3::before{background:var(--voice);box-shadow:0 0 0 2px color-mix(in srgb,var(--voice) 28%,transparent),0 0 8px var(--voice-glow)}
+body.alive .mod.modu h3::before{box-shadow:0 0 0 2px #5EB9F040,0 0 7px #5EB9F055}
+body.alive .mod.time h3::before{box-shadow:0 0 0 2px #F4C83B44,0 0 7px #F4C83B55}
+body.alive .mod canvas{background:var(--screen-live)}
+body.alive .mod.sound canvas{border-color:color-mix(in srgb,var(--voice) 38%,var(--screen-line));box-shadow:inset 0 2px 7px #00000088,0 0 14px var(--voice-glow)}
+body.alive .mod.modu canvas{border-color:color-mix(in srgb,var(--mod) 34%,var(--screen-line));box-shadow:inset 0 2px 7px #00000088,0 0 12px #5EB9F024}
+body.alive #patchBay{background:radial-gradient(color-mix(in srgb,var(--voice) 36%,#B8B09A) 1px,transparent 1px) 8px 8px/16px 16px,linear-gradient(180deg,#E2DCCB66 0%,var(--voice-tint) 100%);border-color:color-mix(in srgb,var(--voice) 28%,#C4BDA8)}
+body.alive #patchBay span{color:color-mix(in srgb,var(--voice) 32%,#7F7664);opacity:.72}
+body.alive .mod.sound input[type=range]::-webkit-slider-thumb{background:var(--voice)}
+body.alive .mod.sound .waves [aria-pressed=true]{color:var(--voice)}
+/* Causality wake-wave when a cable connects or an upstream control moves */
+.mod.woke{box-shadow:0 2px 0 var(--lip),0 0 0 2px var(--wake-col,var(--voice)),0 0 16px color-mix(in srgb,var(--wake-col,var(--voice)) 30%,transparent)!important}
+/* Dare alignment resonance directly on relevant modules */
+body.dare-on .mod.dare-focus{box-shadow:0 2px 0 var(--lip),0 0 0 1.5px color-mix(in srgb,var(--warm,#5EB9F0) 65%,transparent),inset 0 1px 0 #ffffffdd}
+body.dare-on .mod.dare-focus canvas{border-color:var(--warm,#5EB9F0);box-shadow:inset 0 2px 6px #00000088,0 0 14px color-mix(in srgb,var(--warm,#5EB9F0) 32%,transparent)}
+body.dare-solved .mod.dare-focus{box-shadow:0 2px 0 var(--lip),0 0 0 2px #F4C83B,0 0 18px #F4C83B40}
+body.dare-solved #dareBar{border-top-color:#F4C83B;box-shadow:0 -8px 26px #14101B66,inset 0 1px 22px #F4C83B38}
 
 /* Living Ear-First Provocation Bar (docked to #tapeSlot bottom — 0px stolen from rack, wraps cleanly on narrow screens!) */
-#dareBar{position:absolute;left:0;right:0;bottom:0;min-height:100%;z-index:7;background:linear-gradient(90deg,#181421 0%,#231C30 100%);color:var(--screen-ink);border-top:2px solid var(--warm,#5EB9F0);padding:5px max(12px,1.2vw);display:flex;align-items:center;gap:6px 7px;flex-wrap:nowrap;box-shadow:0 -6px 22px #14101B55,inset 0 1px 16px color-mix(in srgb,var(--warm,#5EB9F0) 24%,transparent);transition:border-color .35s ease,box-shadow .35s ease}
+#dareBar{position:absolute;left:0;right:0;bottom:0;min-height:100%;z-index:7;background:linear-gradient(90deg,#16131E 0%,#221B2D 100%);color:var(--screen-ink);border-top:2px solid var(--warm,#5EB9F0);padding:5px max(12px,1.2vw);display:flex;align-items:center;gap:6px 7px;flex-wrap:nowrap;box-shadow:0 -6px 22px #14101B55,inset 0 1px 16px color-mix(in srgb,var(--warm,#5EB9F0) 24%,transparent);transition:border-color .4s ease,box-shadow .4s ease}
 #dareBar[hidden]{display:none!important}
 #dareOrb{width:13px;height:13px;border-radius:50%;flex:none;background:var(--warm,#5EB9F0);box-shadow:0 0 12px var(--warm,#5EB9F0);transition:background .35s ease,box-shadow .35s ease}
+#dareOrb.solved{background:#F4C83B;box-shadow:0 0 0 3px #16131E,0 0 0 4.5px #F4C83B,0 0 16px #F4C83Baa}
 #dareCopy{flex:1 1 200px;min-width:0;display:grid;gap:1px}
 #dareTitle{font-size:var(--t3);font-weight:700;line-height:1.15;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dareCue{font-size:var(--t4);color:#CBC3D6;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -115,7 +151,8 @@ body.dare-on .mod canvas{border-color:var(--warm,#5EB9F0)}
 #dareSel{display:none;height:30px;min-height:30px;padding:0 22px 0 8px;background-color:#2E273B;color:#F7F2EB;border-color:#4B415E;font-size:var(--t4);font-weight:700;box-shadow:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23F7F2EB' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-position:right 7px center;flex:none}
 #dareActs{display:flex;align-items:center;gap:5px;flex:none;flex-wrap:wrap}
 #dareBar button.act{min-height:30px;padding:0 9px;font-size:var(--t4);font-weight:700;background:#2E273B;color:#F7F2EB;border-color:#4B415E;box-shadow:none;white-space:nowrap;flex:none}
-#dareBar button.keep{background:var(--warm,#F5A623);color:#14101B;border-color:transparent}
+#dareBar button.keep{background:linear-gradient(180deg,#F7D15C 0%,#E8A22B 100%);color:#19141E;border:1px solid #FFE494;box-shadow:0 1px 0 #8F5E0E,inset 0 1px 0 #FFF4CC;letter-spacing:.01em}
+#dareBar button.keep.ready{box-shadow:0 0 0 2px #16131E,0 0 0 3.5px #F4C83B,0 0 16px #F4C83B77}
 #dareBar button.xbtn{min-height:28px;min-width:28px;padding:0 6px;background:none;border:0;color:#ABA1B9;font-size:var(--t1);box-shadow:none;flex:none}
 @media(max-width:960px){
   #tapeSlot:has(#dareBar:not([hidden])) #tapeBar{display:none}
@@ -135,10 +172,10 @@ body.dare-on .mod canvas{border-color:var(--warm,#5EB9F0)}
 
 /* Perform Stage: full-viewport sound-reactive graphical score + expressive controls */
 #perform{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:7px}
-#stageWrap{position:relative;flex:1 1 0;min-height:180px;border-radius:var(--r-panel);background:#14101B;border:1.5px solid #352F3C;overflow:hidden;box-shadow:inset 0 2px 18px #00000088}
+#stageWrap{position:relative;flex:1 1 0;min-height:180px;border-radius:var(--r-panel);background:#0E0B14;border:1.5px solid #352F3C;overflow:hidden;box-shadow:inset 0 2px 24px #00000099,0 4px 16px #1E1A2226}
 #stageCanvas{width:100%;height:100%;display:block}
-#stageHud{position:absolute;top:10px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:var(--t4);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#CBC3D6cc}
-#stagePart{font-size:var(--t2);letter-spacing:-.01em;text-transform:none;color:#F7F2EB}
+#stageHud{position:absolute;top:10px;left:14px;right:14px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:var(--t4);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#DDD6E8b8}
+#stagePart{font-size:var(--t2);letter-spacing:-.01em;text-transform:none;color:#F7F2EB;text-shadow:0 1px 10px #000000aa}
 #perfBar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px 10px;box-shadow:0 2px 0 var(--lip)}
 #perfCue{display:flex;gap:5px}
 #perfCue button{min-width:48px;min-height:46px;font-size:var(--t2);font-weight:700}
@@ -233,7 +270,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .jacks{display:flex;justify-content:space-around;flex:none;margin:0 -9px}.up .jacks{margin-bottom:-15px}.down .jacks{margin-top:-15px}.wide .jacks{padding-left:50%}
 .jack{display:grid;justify-items:center;gap:1px;background:none;border:0;box-shadow:none;padding:0;min-width:44px;min-height:46px;font-size:var(--t4);font-weight:700;line-height:1.1;color:var(--ink);position:relative;z-index:3;touch-action:none;user-select:none;-webkit-user-select:none}
 .jack:hover,.jack:active{filter:none;transform:none;box-shadow:none}
-.jack i{width:30px;height:30px;border-radius:50%;background:var(--screen);border:5px solid var(--sound);box-shadow:0 2px 4px #1E1A2238;pointer-events:none}
+.jack i{width:30px;height:30px;border-radius:50%;background:var(--screen);border:5px solid var(--sound);box-shadow:0 2px 4px #1E1A2238;pointer-events:none;transition:border-color .45s ease,box-shadow .45s ease}
 .mod.time .jack[data-d=out] i{border-color:var(--time)}.mod.modu .jack[data-d=out] i{border-color:var(--mod)}.mod.sound .jack[data-d=out] i{border-color:var(--sound)}
 .up .jack i{order:2}
 .jack[data-d=in] i{border-color:var(--ink);background:#E3DEC9}
@@ -248,7 +285,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #wires .hit:focus-visible{stroke:#201F1D38;outline:none}
 #wires .shd{stroke:#1E1A2228;stroke-width:11;transform:translateY(3px)}
 #wires .back{stroke:#1E1A22;stroke-width:9.5}#wires .sel{stroke:var(--ink);stroke-width:15}
-#wires .flow{stroke:#fff;stroke-width:2.6;stroke-dasharray:3 15}
+#wires .cord-main{transition:filter .45s ease,stroke .45s ease}
+#wires .flow{stroke:#fff;stroke-width:2.2;stroke-dasharray:2 22;transition:opacity .35s ease}
+#wires .pulses{pointer-events:none}
 #wires.has-sel path.dim{opacity:.28}
 /* Compact floating cable pill inside Patch Bay — never covers the Live Tape! */
 #cablePop{position:absolute;z-index:9;transform:translate(-50%,-50%);background:#1E1A22f5;color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:4px 7px;display:flex;align-items:center;gap:6px;box-shadow:0 8px 22px #1E1A2255;font-size:var(--t4);font-weight:600;white-space:nowrap;pointer-events:auto}
@@ -393,9 +432,14 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .pad.hit{background:var(--sound);color:var(--ink);border-color:var(--sound-edge);transform:scale(.97) translateY(1px)}
 .pad.confirm{outline:3px solid var(--danger);outline-offset:1px;background:var(--danger);color:#fff}
 .pad.caught{animation:catchPop .42s cubic-bezier(.2,1.4,.4,1)}
+.pad.preserved{animation:keepSeal .78s cubic-bezier(.22,1.25,.36,1)}
 .pad.shiver{animation:padShiver .22s ease-in-out}
 .pad.rippled{animation:rippleWave .34s cubic-bezier(.2,1.5,.4,1)}
 @keyframes catchPop{0%{transform:scale(.8) translateY(-16px);box-shadow:0 0 0 6px var(--sound)}60%{transform:scale(1.03) translateY(1px);box-shadow:0 0 0 4px var(--sound)}100%{transform:none}}
+@keyframes keepSeal{0%{transform:scale(.92) translateY(-4px);box-shadow:0 0 0 2px #16131E,0 0 0 5px #F4C83B,0 0 24px #F4C83Baa}45%{transform:scale(1.03);box-shadow:0 0 0 2px #16131E,0 0 0 4px #F4C83B,0 0 18px #F4C83B66}100%{transform:none;box-shadow:0 3px 0 var(--screen-lip),inset 0 1px 0 #ffffff1c}}
+#keepArcOverlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:55;overflow:visible}
+#keepArcOverlay path{fill:none;stroke-linecap:round;animation:arcSweep .86s cubic-bezier(.22,.9,.28,1) forwards}
+@keyframes arcSweep{0%{stroke-dashoffset:var(--arc-len);opacity:.15}28%{opacity:1}78%{stroke-dashoffset:0;opacity:.95}100%{stroke-dashoffset:0;opacity:0}}
 @keyframes padShiver{0%,100%{transform:none}30%{transform:translateX(-1.5px) rotate(-.6deg);filter:brightness(1.22)}70%{transform:translateX(1.5px) rotate(.6deg);filter:brightness(1.18)}}
 @keyframes rippleWave{0%{transform:scale(.92);box-shadow:0 0 0 5px var(--screen-ink);filter:brightness(1.4)}55%{transform:scale(1.04) translateY(-2px);box-shadow:0 0 0 3px var(--screen-ink)}100%{transform:none}}
 .pad.child-osc{border-top:4px solid var(--sound)}.pad.child-lfo{border-top:4px solid var(--mod)}.pad.child-both{border-top:4px solid var(--screen-ink)}
@@ -517,7 +561,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #deck{flex-wrap:wrap}#padsWrap{flex:1 0 100%}#pads{flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
   #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
 }
-@media(prefers-reduced-motion:reduce){.mod.landed{animation:none}.seg button.queued{animation:none;background:var(--time)}#capture.fading::after{animation-timing-function:steps(4)}.point,.pad.caught,.pad.shiver,.pad.rippled{animation:none!important}.pad.shiver,.pad.rippled{filter:brightness(1.25)}.point{outline:3px solid var(--ink)}}
+@media(prefers-reduced-motion:reduce){.mod,.mod canvas,.mod h3::before,#wires .cord-main,#wires .flow,#dareBar,#dareOrb{transition:none!important}.mod.landed{animation:none}.seg button.queued{animation:none;background:var(--time)}#capture.fading::after{animation-timing-function:steps(4)}.point,.pad.caught,.pad.preserved,.pad.shiver,.pad.rippled,#keepArcOverlay path{animation:none!important}.pad.shiver,.pad.rippled,.pad.preserved{filter:brightness(1.22)}.point{outline:3px solid var(--ink)}}
 </style></head><body>
 <header class="row">
  <h1>Patch to song</h1>
