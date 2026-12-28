@@ -222,9 +222,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #edit details.more{position:static}
 #edit details.more summary{min-height:34px;padding:0 9px;background:var(--bg);font-size:var(--t3);box-shadow:0 1px 0 var(--lip)}
 #edit details.more .menu{top:calc(100% + 5px);right:0;left:auto;bottom:auto;min-width:148px;max-width:100%}
-#patWarn{font-size:var(--t4);color:var(--ink);background:none;border:1px solid var(--ink);padding:2px 6px;border-radius:var(--r-key);display:inline-flex;align-items:center;gap:5px;font-weight:600}
+#patStatus{display:flex;align-items:center;height:28px;flex:none;font-size:var(--t4);overflow:hidden}
+#patHint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#patHint[hidden]{display:none}
+#patWarn{font-size:var(--t4);color:var(--ink);background:none;border:1px solid var(--ink);padding:1px 6px;border-radius:var(--r-key);display:inline-flex;align-items:center;gap:5px;font-weight:600;height:26px}
 #patWarn[hidden]{display:none}
-#patWarn button{min-height:26px;padding:0 7px;font-size:var(--t4);background:var(--ink);color:var(--plate);box-shadow:none}
+#patWarn button{min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);background:var(--ink);color:var(--plate);box-shadow:none}
 
 .scroll{overflow-x:auto;padding:2px}
 .fill{flex:1 1 180px;min-height:160px;display:grid}
@@ -384,6 +387,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 /* In-place Hardware Status Strip inside #tapeSlot (0px overlap on synth sliders or Ripple!) */
 #note{position:absolute;inset:0;z-index:8;background:#1E1A22f8;color:var(--screen-ink);padding:4px max(12px,1.2vw);font-size:var(--t3);line-height:1.2;gap:8px;flex-wrap:nowrap;overflow:hidden}
+#tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244}
 #note[hidden]{display:none!important}
 #note span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #note button{min-height:34px;padding:0 10px;font-size:var(--t3);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none;flex:0 0 auto;white-space:nowrap}
@@ -504,7 +508,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  </div>
  <div id="right">
   <div id="edit"></div>
-  <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><span id="patWarn" hidden></span><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
+  <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
+  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span></div>
   <div class="scroll fill"><div id="grid"></div></div>
  </div>
 </main>

@@ -924,3 +924,33 @@ test('Transitions: moves travel in links beside keys; damaged ones are dropped; 
   family(app, 8); app.S.song = Array.from({ length: 32 }, (_, i) => app.mkPart('আমার গান ' + i, i & 3, 1, 0, 7, i & 1 ? RISE : FALL));
   const enc = app.encodeSongPayload(); if (!enc.err) assert.equal(app.decodeSongUrl('#song=' + enc.code).data.song[31].mv, RISE);
 });
+
+test('Shared-link regrow at 84 BPM matches live 1-beat Square + Echo + LFO-mod within < 0.5% RMS', () => {
+  const app = loadLinks();
+  const p = {
+    p: {
+      notes: [0, 1, 3, 0, 5, 3, 2, 2], on: 243, oscWave: 3, oscTune: 0, oscMod: 0.05,
+      lfoRate: 2, lfoShape: 0, envA: 0.004, envD: 0.13, envS: 0.15, envR: 0.38,
+      filtMode: 0, filtCut: 1560, filtRes: 0.31, filtMod: 0.35,
+      fxMode: 0, fxTime: 0.41, fxFeed: 0.34, fxMix: 0.45, ampLevel: 0.8, outVol: 0.75, scale: 2
+    },
+    cables: ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>fx.in', 'fx.out>out.in', 'lfo.out>filter.mod', 'lfo.out>fx.mod']
+  };
+  const bar84 = Math.round(sr * 240 / 84), beat84 = Math.round(bar84 / 4);
+  let got = null;
+  const live = new SongEngine(sr, m => { if (m.t === 'captured') got = m; });
+  live.msg({ t: 'patch', patch: p });
+  live.msg({ t: 'set', v: { bpm: 84, swing: 0, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+  live.msg({ t: 'play', mode: 'loop' });
+  const warm = new Float32Array(128), total = bar84 * 4 + beat84 * 2;
+  for (let i = 0; i < total; i += 128) live.render(warm, Math.min(128, total - i));
+  live.msg({ t: 'capture', src: 'patch', beats: 1, id: 'c84' });
+  assert.ok(got && got.recipe, 'live 1-beat capture produced a recipe');
+  app.S.bpm = 84; app.smp.s84 = { d: got.d, sr };
+  app.S.pads[3] = app.pad('Answer', 's84', p, false, got.recipe);
+  const code = app.encodeSongPayload().code;
+  const decoded = app.decodeSongUrl('#song=' + code);
+  const sharedBeat = decoded.localSmp[decoded.data.pads[3].sid].d;
+  const err = relRms(got.d, sharedBeat);
+  assert.ok(err < 0.005, `expected <0.5% RMS diff at 84 BPM Echo beat, got ${(err * 100).toFixed(3)}%`);
+});

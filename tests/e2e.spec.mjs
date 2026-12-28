@@ -893,3 +893,68 @@ test('open cable panel has an accessible name', async ({ page: p }) => {
   await p.keyboard.press('Escape');
   await expect(panel).toBeHidden();
 });
+
+test('Draw move tool switch preserves prior part curve and explicit switch converts it', async ({ page: p }) => {
+  await p.click('#tSong');
+  await p.click('#drawMv');
+  const pads = p.locator('.mvpad');
+  const r0 = await pads.nth(0).boundingBox();
+  await drag(p, [r0.x + 8, r0.y + r0.height - 8], [r0.x + r0.width - 8, r0.y + 8]);
+  expect(await p.evaluate(() => app.S.song[0].mv?.[0])).toBe('f');
+  await p.locator('#rule').getByRole('button', { name: 'Volume', exact: true }).click();
+  expect(await p.evaluate(() => app.S.song[0].mv?.[0])).toBe('f');
+  const r1 = await pads.nth(1).boundingBox();
+  await drag(p, [r1.x + 8, r1.y + 8], [r1.x + r1.width - 8, r1.y + r1.height - 8]);
+  expect(await p.evaluate(() => [app.S.song[0].mv?.[0], app.S.song[1].mv?.[0]])).toEqual(['f', 'v']);
+  await p.locator('#rule').getByRole('button', { name: 'Filter', exact: true }).click();
+  await p.locator('#rule').getByRole('button', { name: /Switch .* to Filter/ }).click();
+  expect(await p.evaluate(() => [app.S.song[0].mv?.[0], app.S.song[1].mv?.[0]])).toEqual(['f', 'f']);
+});
+
+test('queued pattern switch never drops an active step press or shifts the grid', async ({ page: p }) => {
+  await p.press('#bpm', 'End');
+  const y0 = (await p.locator('#grid').boundingBox()).y;
+  await p.click('#play');
+  await p.click('#tab2');
+  await expect(p.locator('#patWarn')).toBeVisible();
+  expect((await p.locator('#grid').boundingBox()).y).toBe(y0);
+  await p.click('#tab0');
+  await p.click('#cue1');
+  await p.waitForFunction(() => app.ui.snap?.playing && app.ui.snap.step % 16 >= 12);
+  const step = p.locator('#grid [data-s="1"]').first();
+  await expect(step).toHaveAttribute('aria-pressed', 'false');
+  const [x, y] = await point(step);
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  try {
+    await p.waitForFunction(() => app.ui.playPat === 1, { timeout: 6000 });
+  } finally {
+    await p.mouse.up();
+  }
+  await expect(step).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Ripple bar updates on pad rename and shared preview Return stays clickable after WAV export', async ({
+  page: p,
+  browser,
+}) => {
+  await p.click('#pad0');
+  await button(p, 'Open its patch', '#edit');
+  await expect(p.locator('#rippleBar')).toContainText('Editing "Kick drum"');
+  await p.fill('#pname', 'Boom');
+  await p.locator('#pname').blur();
+  await expect(p.locator('#rippleBar')).toContainText('Editing "Boom"');
+  const hash = await share(p);
+  const q = await browser.newPage();
+  try {
+    await open(q, hash);
+    await expect(q.locator('#sharedBar')).toBeVisible();
+    await Promise.all([q.waitForEvent('download', { timeout: 30000 }), q.click('#wav')]);
+    await expect(q.locator('#note')).toBeVisible();
+    await q.locator('#sharedBar').getByRole('button', { name: 'Return to mine', exact: true }).click({ timeout: 2500 });
+    await expect(q.locator('#sharedBar')).toBeHidden();
+    expect(await q.pageErrors()).toEqual([]);
+  } finally {
+    await q.close();
+  }
+});

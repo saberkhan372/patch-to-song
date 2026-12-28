@@ -278,8 +278,10 @@ function heard(m) {
   if (m.t === 'snap') ui.snap = m;
   else if (m.t === 'bar') {
     if (ui.mode === 'loop') {
+      const changed = m.pat !== ui.playPat || m.pat === ui.queued;
       if (m.pat === ui.queued) ui.queued = null;
-      if (m.pat !== ui.playPat) { ui.playPat = m.pat; pattern(); }
+      if (m.pat !== ui.playPat) ui.playPat = m.pat;
+      if (changed) patternChrome();
     } else if (m.pat !== lastPat) {
       ui.playPat = ui.editPat = m.pat; pattern();
     }
@@ -1522,7 +1524,7 @@ function edit() {
   const p = S.pads[ui.pad], box = $('edit'); wave = null;
   if (!p) { box.replaceChildren(el('p', { className: 'dim', textContent: `Pad ${ui.pad + 1} is empty. Your next catch lands here.` })); return; }
   const up = () => { sync('all'); drawWave(); }, name = el('input', { type: 'text', value: p.name, maxLength: 16, id: 'pname' }); name.setAttribute('aria-label', 'Pad name');
-  name.onchange = () => { p.name = name.value.trim() || 'Sound'; commit(); pads(); pattern(); song(); };
+  name.onchange = () => { p.name = name.value.trim() || 'Sound'; if (ui.editingAnc && ui.editingAnc.aid === aidOf(p)) { ui.editingAnc.name = p.name; renderRippleBar(); } commit(); pads(); pattern(); song(); };
   wave = el('canvas', { height: 56 }); let h = null; wave.setAttribute('role', 'img'); wave.setAttribute('aria-label', 'Waveform. Drag the edges to trim.');
   const at = e => { const r = wave.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)); };
   const move = e => { const x = at(e); if (h === 'start') p.start = Math.min(x, p.end - .01); else p.end = Math.max(x, p.start + .01); p.start = Math.max(0, p.start); p.end = Math.min(1, p.end); up(); trim(); };
@@ -1562,7 +1564,7 @@ function drawWave() {
 function launchPat(i) {
   if (ui.playing && ui.mode === 'loop') {
     send({ t: 'queue', pat: i });
-    ui.queued = i === ui.playPat ? null : i; pattern();
+    ui.queued = i === ui.playPat ? null : i; patternChrome();
     say(`Pattern ${'ABCD'[i]} starts next bar.`);
   } else {
     ui.playPat = ui.editPat = i; pattern();
@@ -1606,23 +1608,35 @@ function keepFocus(rebuild) { // rebuilding a list of controls must not drop a k
   if (!was || was.isConnected || !at || !at.id) return;
   path.reduce((n, i) => n && n.children[i], $(at.id))?.focus?.({ preventScroll: true });
 }
+function patternChrome() {
+  syncGrooveUI();
+  keepFocus(() => {
+    $('tabs').replaceChildren(el('span', { className: 'patlbl', textContent: 'Edit' }), ...'ABCD'.split('').map((n, i) => {
+      const b = btn(n, () => { ui.editPat = i; if (!ui.playing) ui.playPat = i; pattern(); });
+      b.id = 'tab' + i; b.setAttribute('aria-pressed', i === ui.editPat); b.setAttribute('aria-label', `Edit pattern ${n}`); return b;
+    }));
+    $('launch').replaceChildren(...'ABCD'.split('').map((n, i) => {
+      const b = btn(n, () => launchPat(i)); b.id = 'go' + i; b.classList.toggle('queued', i === ui.queued); b.setAttribute('aria-pressed', i === ui.playPat); return b;
+    }));
+    $('cue').replaceChildren(el('span', { className: 'patlbl', textContent: 'Play' }), ...'ABCD'.split('').map((n, i) => {
+      const b = btn(n, () => launchPat(i)); b.id = 'cue' + i; b.classList.toggle('queued', i === ui.queued); b.setAttribute('aria-pressed', i === ui.playPat); b.setAttribute('aria-label', `Play or queue pattern ${n}`); return b;
+    }));
+    const mismatch = ui.playing && ui.mode === 'loop' && ui.editPat !== ui.playPat;
+    $('patWarn').hidden = !mismatch;
+    if ($('patHint')) $('patHint').hidden = mismatch;
+    if (mismatch) $('patWarn').replaceChildren(`Hearing ${'ABCD'[ui.playPat]}`, btn(`Play ${'ABCD'[ui.editPat]}`, () => launchPat(ui.editPat)));
+    else if ($('patHint')) $('patHint').textContent = `Editing Pattern ${'ABCD'[ui.editPat]} · tap steps or drag up for accent`;
+    $('copyP').textContent = 'Copy to ' + 'ABCD'[(ui.editPat + 1) % 4];
+    const hsSync = $('handPatSync');
+    if (hsSync) {
+      hsSync.hidden = !mismatch;
+      if (mismatch) { hsSync.textContent = `Edit ${'ABCD'[ui.playPat]}`; hsSync.title = `Switch Steps to playing Pattern ${'ABCD'[ui.playPat]}`; }
+    }
+  });
+}
 function pattern() { keepFocus(drawPattern); }
 function drawPattern() {
-  syncGrooveUI();
-  $('tabs').replaceChildren(el('span', { className: 'patlbl', textContent: 'Edit' }), ...'ABCD'.split('').map((n, i) => {
-    const b = btn(n, () => { ui.editPat = i; if (!ui.playing) ui.playPat = i; pattern(); });
-    b.id = 'tab' + i; b.setAttribute('aria-pressed', i === ui.editPat); b.setAttribute('aria-label', `Edit pattern ${n}`); return b;
-  }));
-  $('launch').replaceChildren(...'ABCD'.split('').map((n, i) => {
-    const b = btn(n, () => launchPat(i)); b.id = 'go' + i; b.classList.toggle('queued', i === ui.queued); b.setAttribute('aria-pressed', i === ui.playPat); return b;
-  }));
-  $('cue').replaceChildren(el('span', { className: 'patlbl', textContent: 'Play' }), ...'ABCD'.split('').map((n, i) => {
-    const b = btn(n, () => launchPat(i)); b.id = 'cue' + i; b.classList.toggle('queued', i === ui.queued); b.setAttribute('aria-pressed', i === ui.playPat); b.setAttribute('aria-label', `Play or queue pattern ${n}`); return b;
-  }));
-  const mismatch = ui.playing && ui.mode === 'loop' && ui.editPat !== ui.playPat;
-  $('patWarn').hidden = !mismatch;
-  if (mismatch) $('patWarn').replaceChildren(`Hearing ${'ABCD'[ui.playPat]}`, btn(`Play ${'ABCD'[ui.editPat]}`, () => launchPat(ui.editPat)));
-  $('copyP').textContent = 'Copy to ' + 'ABCD'[(ui.editPat + 1) % 4];
+  patternChrome();
   const k = [];
   for (let r = 0; r < 8; r++) {
     const rn = el('button', { textContent: S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1), className: 'rname' + (S.pads[r] ? '' : ' dim') + (r === ui.pad ? ' sel' : ''), title: `Select pad ${r + 1}` });
@@ -1644,7 +1658,7 @@ function renderHandSteps() {
   const r = ui.pad, p = S.pads[r], patL = 'ABCD'[ui.editPat];
   const lbl = el('span', { id: 'handStepLbl', textContent: `${patL} · ${p ? p.name : 'Pad ' + (r + 1)}` });
   const mismatch = ui.playing && ui.mode === 'loop' && ui.editPat !== ui.playPat;
-  const syncBtn = mismatch ? [el('button', { id: 'handPatSync', textContent: `Edit ${'ABCD'[ui.playPat]}`, title: `Switch Steps to playing Pattern ${'ABCD'[ui.playPat]}`, onclick: () => { ui.editPat = ui.playPat; pattern(); } })] : [];
+  const syncBtn = el('button', { id: 'handPatSync', hidden: !mismatch, textContent: `Edit ${'ABCD'[ui.playPat]}`, title: `Switch Steps to playing Pattern ${'ABCD'[ui.playPat]}`, onclick: () => { ui.editPat = ui.playPat; pattern(); } });
   const btns = [];
   for (let s = 0; s < 16; s++) {
     const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1);
@@ -1654,7 +1668,7 @@ function renderHandSteps() {
     bindStepGestures(b, r, s);
     btns.push(b);
   }
-  box.replaceChildren(lbl, ...syncBtn, ...btns);
+  box.replaceChildren(lbl, syncBtn, ...btns);
 }
 function setHandMode(mode) {
   ui.hand = mode;
@@ -1722,17 +1736,18 @@ function drawPart(i) {
 function setDraw(on) { ui.draw = on ? { k: 'f', i: -1 } : null; $('drawMv').setAttribute('aria-pressed', on); song(); if (on) say('Drag across a part to draw. Or use Tab to reach a part, then arrow keys.'); }
 function drawBar() {
   const d = ui.draw, b = S.song[d.i];
-  const kind = (k, n) => { const x = btn(n, () => { d.k = k; if (b?.mv && b.mv[0] !== k) { b.mv = k + b.mv.slice(1); sync('all'); commit(); } song(); }); x.setAttribute('aria-pressed', d.k === k); return x; };
+  const kind = (k, n) => { const x = btn(n, () => { d.k = k; song(); }); x.setAttribute('aria-pressed', d.k === k); return x; };
   const seg = el('div', { className: 'seg' }, kind('f', 'Filter'), kind('v', 'Volume')); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What the line moves');
+  const conv = b?.mv && b.mv[0] !== d.k ? [btn(`Switch ${b.name} to ${d.k === 'f' ? 'Filter' : 'Volume'}`, () => { b.mv = d.k + b.mv.slice(1); sync('all'); commit(); song(); })] : [];
   const clr = btn('Clear', () => { delete b.mv; sync('all'); commit(); song(); }); clr.disabled = !b?.mv; if (b) clr.setAttribute('aria-label', 'Clear the move in ' + b.name);
-  return [seg, el('span', { textContent: d.k === 'f' ? 'Drag across a part. High is open, low is muffled.' : 'Drag across a part. High is full, low is silent.' }), clr];
+  return [seg, el('span', { textContent: d.k === 'f' ? 'Drag across a part. High is open, low is muffled.' : 'Drag across a part. High is full, low is silent.' }), ...conv, clr];
 }
 function movePad(b, i) {
   const c = el('div', { className: 'mvpad', tabIndex: 0 }), d = ui.draw; let at = 0, from = null, before = null;
   const heights = () => [...(b.mv || 'fzzzzzzzzzzzzzzzzz').slice(1)].map(x => parseInt(x, 36));
   const put = hs => { b.mv = d.k + hs.map(x => x.toString(36)).join(''); drawPart(i); sync('all'); };
-  const tell = () => { const v = Math.round(heights()[at] / 35 * 100); c.setAttribute('aria-label', `${b.name} ${d.k === 'f' ? 'filter' : 'volume'} line, point ${at + 1} of 17. Left and right choose a point, up and down move it.`); c.setAttribute('aria-valuenow', v); c.setAttribute('aria-valuetext', `Point ${at + 1}, ${v}%`); };
-  const pick = () => { if (d.i !== i) { d.i = i; if (b.mv) d.k = b.mv[0]; $('rule').replaceChildren(...drawBar()); } };
+  const tell = () => { const k = b.mv ? b.mv[0] : d.k, v = Math.round(heights()[at] / 35 * 100); c.setAttribute('aria-label', `${b.name} ${k === 'f' ? 'filter' : 'volume'} line, point ${at + 1} of 17. Left and right choose a point, up and down move it.`); c.setAttribute('aria-valuenow', v); c.setAttribute('aria-valuetext', `Point ${at + 1}, ${v}%`); };
+  const pick = () => { if (d.i !== i) { d.i = i; $('rule').replaceChildren(...drawBar()); } };
   const done = () => { if (!partMove(b.mv)) delete b.mv; if (b.mv !== before) commit(); song(); };
   c.setAttribute('role', 'slider'); c.setAttribute('aria-valuemin', 0); c.setAttribute('aria-valuemax', 100); tell();
   const spot = e => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(16, (e.clientX - r.left) / r.width * 16)), Math.max(0, Math.min(35, Math.round((1 - (e.clientY - r.top - 3) / (r.height - 6)) * 35)))]; };
@@ -2627,10 +2642,10 @@ function encodeSongPayload() {
     const ke = (p.recipe.evs || []).filter(e => e.t === 'key').slice(0, 64).map(e => [e.at, e.deg]);
     const rSt = p.recipe.st || {};
     const k0 = p.recipe.hand && rSt.key != null ? rSt.key : 0;
-    const lp = +(rSt.lfoPhase || 0).toFixed(4), ph = +(rSt.phase || 0).toFixed(4);
+    const lp = +(rSt.lfoPhase || 0).toFixed(6), ph = +(rSt.phase || 0).toFixed(6);
     const stStep = rSt.step ?? -1, stBar = rSt.bar ?? 0;
-    const ss = [+(rSt.env || 0).toFixed(4), rSt.envUp ? 1 : 0, rSt.gateWas ? 1 : 0, +(rSt.toNext || 0).toFixed(3), +(rSt.sm?.fxT ?? .28).toFixed(5), +(rSt.hold || 0).toFixed(4), +(rSt.ic1 || 0).toFixed(4), +(rSt.ic2 || 0).toFixed(4), +(rSt.oscPos || 0).toFixed(2), rSt.oscGateWas ? 1 : 0];
-    const sv = (rSt.v || []).map(x => +(x || 0).toFixed(4));
+    const ss = [+(rSt.env || 0).toFixed(6), rSt.envUp ? 1 : 0, rSt.gateWas ? 1 : 0, +(rSt.toNext || 0).toFixed(6), +(rSt.sm?.fxT ?? .28).toFixed(6), +(rSt.hold || 0).toFixed(6), +(rSt.ic1 || 0).toFixed(6), +(rSt.ic2 || 0).toFixed(6), +(rSt.oscPos || 0).toFixed(4), rSt.oscGateWas ? 1 : 0];
+    const sv = (rSt.v || []).map(x => +(x || 0).toFixed(6));
     return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, da: p.recipe.drumAmp || 0 };
   });
   const hasAcc = S.acc && S.acc.some(row => row.some(Boolean));

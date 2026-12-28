@@ -323,15 +323,33 @@ class SongEngine {
     e.p = startPatch.p; if (e.key != null) e.keyPitch = degToOct(e.key, e.p.scale);
     e.ins = INS.map(i => startPatch.cables.filter(c => c.split('>')[1] === i).map(c => OUTS.indexOf(c.split('>')[0])).filter(i => i >= 0));
     e.prepSources();
-    // Warm up Echo/Room delay & reverb tails without shifting synth phase/RNG at pos=0
+    // Warm up Echo/Room delay & reverb tails across exact integer bars with rewound oscillator & LFO phase
     const usesWetFx = !recipe.hand && st.playing && (st.bar >= 0 || recipe.preRoll) && (startPatch.p.fxMode || 0) < 2 && startPatch.cables.some(c => c.endsWith('>fx.in'));
     if (usesWetFx) {
       const saved = e.snapshot();
-      const preLen = Math.min(Math.round(e.sr * 4), Math.round(32 * e.stepLen()));
+      const preBars = e.bpm >= 75 ? 2 : 1;
+      const preLen = Math.round(preBars * 16 * e.stepLen());
+      const sw = Math.max(0, Math.min(100, e.swing || 0)) / 100 / 3;
+      const hasPitch = e.ins[0].includes(0);
+      if ((e.p.oscWave || 0) < 4 && !e.ins[1].length) {
+        let totalCycles = 0, lastOct = saved.v[0] || 0;
+        for (let s = 0; s < 16; s++) {
+          const stepNum = saved.step + 1 + s, st8 = (stepNum >> 1) & 7;
+          if (e.p.on >> st8 & 1) lastOct = degToOct(e.p.notes[st8], e.p.scale);
+          const dur = e.stepLen() * (stepNum & 1 ? 1 - sw : 1 + sw);
+          const oct = (hasPitch ? lastOct : 0) + (e.p.oscTune || 0) / 12 + (e.tr || 0) / 12;
+          totalCycles += Math.min(0.45, 110 * Math.pow(2, oct) / e.sr) * dur;
+        }
+        e.phase = (((saved.phase - preBars * totalCycles) % 1) + 1) % 1;
+      }
+      if (!e.ins[2].length) {
+        const lr = (e.p.lfoShape === 4 && e.lfoEnv) ? Math.min(30, (e.p.lfoRate / 2) / e.lfoSliceDur) : Math.min(60, e.p.lfoRate || 0);
+        e.lfoPhase = (((saved.lfoPhase - (preLen / e.sr) * lr) % 1) + 1) % 1;
+      }
       const warm = new Float32Array(128);
       for (let done = 0; done < preLen; done += 128) e.render(warm, Math.min(128, preLen - done));
       Object.assign(e, {
-        bpm: saved.bpm, mode: saved.mode, cur: saved.cur, patchOn: saved.patchOn,
+        bpm: saved.bpm, swing: saved.swing || 0, mode: saved.mode, cur: saved.cur, patchOn: saved.patchOn,
         playing: saved.playing, step: saved.step, toNext: saved.toNext, bar: saved.bar,
         phase: saved.phase, lfoPhase: saved.lfoPhase, hold: saved.hold,
         oscPos: saved.oscPos || 0, oscGateWas: !!saved.oscGateWas,
