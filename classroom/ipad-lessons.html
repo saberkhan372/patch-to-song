@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>iPad + Pencil Lessons | Patch to Song Classroom</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.intro{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between} .intro .lead{max-width:62ch;margin:0} .btns{display:flex;flex-wrap:wrap;gap:10px} .btns .btn{min-height:44px}
+.panel{scroll-margin-top:70px} .panel h2{font-size:1.4rem} .panel li,.panel p{max-width:66ch} .panel td{font-size:1rem} .t{white-space:nowrap}
+.wrap{overflow-x:auto} .checks{padding-left:22px;margin:0} .checks li{margin-bottom:8px}
+.q{font-size:1.12rem;font-weight:700;margin:0 0 14px} .kick{display:block;font-size:.9rem;font-weight:700;color:var(--muted);margin-bottom:2px;letter-spacing:0}
+.say{border-left:4px solid var(--yellow);padding-left:12px;font-size:1.05rem;margin:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:18px 36px;margin-top:18px} .two h3{margin-bottom:6px} .two p{margin:0}
+.sounds{display:flex;flex-wrap:wrap;gap:10px 16px;margin:0 0 16px} .sounds figure{margin:0;flex:1 1 200px;max-width:280px} .sounds figcaption{font-weight:700;font-size:.9rem;margin-bottom:4px} .sounds audio{width:100%;height:36px;display:block}
+.show{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 32px;align-items:start;margin-bottom:18px} .shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:10px;background:var(--chassis)} .watch{margin-top:10px;min-height:44px}
+.sheet{max-width:620px} .sheet td,.sheet th{text-align:center} .sheet td:last-child{min-width:220px} summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
+@media screen and (max-width:760px){.plan,.plan tbody,.plan tr,.plan td{display:block} .plan thead{display:none} .plan tr{padding:10px 0;border-bottom:1.5px solid var(--border)} .plan td{border:0;padding:3px 12px} .topbar{position:static} .container{padding:14px 12px 48px} .panel{padding:18px 16px} .show{grid-template-columns:minmax(0,1fr)} .t{white-space:normal}}
+@media print{footer,.sounds,.pic{display:none!important} html,body{background:#fff} .container{padding:0} .show{grid-template-columns:1fr} tr,.two>div{break-inside:avoid} .lesson{break-before:page;break-inside:auto} h2{break-after:avoid} .panel td{font-size:9.5pt}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="ipad-lab.html" class="active">iPad + Pencil</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html">Visuals &amp; Loops</a><a class="launch-btn" href="../index.html" target="patch-app">Open Synth App</a></nav></div></header>
+<main class="container">
+<section class="panel"><div class="intro"><div><h1>Teach with iPad and Pencil</h1><p class="lead">Four lessons that use what a Pencil does well: pressing, pointing and drawing. Each one stands alone, and each starts with a sound and a question. You don’t need a music background.</p></div><div class="btns no-print"><a class="btn btn-primary" href="ipad-lab.html">Open the student tutorials</a><button type="button" class="btn" onclick="print()">Print the lessons</button></div></div></section>
+
+<section class="panel" id="choose"><h2>Choose a lesson</h2><div class="wrap"><table class="plan"><thead><tr><th>Lesson</th><th>Time</th><th>Students find out</th><th>Fits well in</th></tr></thead><tbody>
+<tr><td><a href="#l1"><b>1. Same beat, two drummers</b></a></td><td class="t">30 min</td><td>How loud and soft change the feel of a beat</td><td>Music, any first class</td></tr>
+<tr><td><a href="#l2"><b>2. When does a beat become a note?</b></a></td><td class="t">30 min</td><td>What happens when a sound repeats faster and faster</td><td>Math, science</td></tr>
+<tr><td><a href="#l3"><b>3. Guess the filter</b></a></td><td class="t">25 min</td><td>How to hear a number before seeing it</td><td>Computer science, math, music</td></tr>
+<tr><td><a href="#l4"><b>4. Two hands, one performance</b></a></td><td class="t">45 min</td><td>How to shape a sound while playing it</td><td>Music, a last class or showcase</td></tr></tbody></table></div></section>
+
+<section class="panel" id="before"><h2>Before class</h2><ul class="checks">
+<li><b>Try the <a href="ipad-lab.html#tutorials">five tutorials</a> on a class iPad, with a class Pencil.</b> So far they have been tested with a simulated Pencil, so find out how hard your students will need to press.</li>
+<li><b>Check which Pencil you have.</b> The USB-C model can’t feel pressure, and not every iPad shows previews. The <a href="ipad-lab.html#setup">set-up table</a> covers both. All four lessons work without them.</li>
+<li><b>Bring headphones that plug into your iPads.</b> Bluetooth adds a delay between pressing and hearing.</li>
+<li><b>Sharing iPads?</b> Put students in pairs. One draws, one listens, and they swap at each step. Between classes, open <b>⋯</b> in the app and press <b>Start over</b> twice.</li>
+<li><b>Print <a href="ipad-lab.html#card">All the moves</a></b>, one for each iPad.</li></ul></section>
+
+<section class="panel lesson" id="l1"><h2><span class="kick">Lesson 1 · 30 minutes</span>Same beat, two drummers</h2><p class="q">How can the same notes feel different?</p>
+<div class="sounds"><figure><figcaption>Drummer 1</figcaption><audio controls preload="none" src="ipad/even.mp3"></audio></figure><figure><figcaption>Drummer 2</figcaption><audio controls preload="none" src="ipad/leans.mp3"></audio></figure></div>
+<div class="wrap"><table class="plan"><thead><tr><th>Time</th><th>Part</th><th>Students</th><th>You</th></tr></thead><tbody>
+<tr><td class="t"><b>0 to 5</b></td><td><b>Listen</b></td><td>Hear both drummers twice. Tell a partner what changed.</td><td>Keep the screen off. Take every answer, and don’t say who is right.</td></tr>
+<tr><td class="t"><b>5 to 12</b></td><td><b>Learn</b></td><td><a href="ipad-lab.html#t1">Tutorials 1 and 2</a>.</td><td>Check for gold edges on the loud boxes. No gold? Show them the <b>Accent</b> button.</td></tr>
+<tr><td class="t"><b>12 to 20</b></td><td><b>Make</b></td><td>Paint a soft hi-hat row in A. Press <b>Copy to B</b>. In B, choose three to five boxes to make loud.</td><td>One rule: no adding or removing hits. Only how loud they are can change.</td></tr>
+<tr><td class="t"><b>20 to 26</b></td><td><b>Swap</b></td><td>Hear a partner’s A and B with eyes closed. Draw 16 boxes on paper and mark the loud ones.</td><td>Have them open their eyes and compare the paper with the screen.</td></tr>
+<tr><td class="t"><b>26 to 30</b></td><td><b>Finish</b></td><td>Write one sentence: “I made boxes ___ loud because…”</td><td>Play one B that leans on the beat and one that leans between beats.</td></tr></tbody></table></div>
+<div class="two"><div><h3>Say</h3><p class="say">“Both drummers play the same hits. A hit that is louder than the ones around it is called an accent. It tells your body where to lean.”</p></div><div><h3>They’ve got it when</h3><p>They can point to an accent they chose and describe what it does to the beat.</p></div><div><h3>Make it easier</h3><p>Use just two loud hits, on boxes 1 and 9.</p></div><div><h3>Go further</h3><p>Try every third box: 1, 4, 7, 10, 13 and 16. Why does it seem to pull away from the kick drum?</p></div></div></section>
+
+<section class="panel lesson" id="l2"><h2><span class="kick">Lesson 2 · 30 minutes</span>When does a beat become a note?</h2><p class="q">If a sound repeats fast enough, do you still hear it repeat?</p>
+<div class="sounds"><figure><figcaption>Loop 1</figcaption><audio controls preload="none" src="ipad/loop-443.mp3"></audio></figure><figure><figcaption>Loop 2</figcaption><audio controls preload="none" src="ipad/loop-83.mp3"></audio></figure><figure><figcaption>Loop 3</figcaption><audio controls preload="none" src="ipad/loop-40.mp3"></audio></figure></div>
+<div class="wrap"><table class="plan"><thead><tr><th>Time</th><th>Part</th><th>Students</th><th>You</th></tr></thead><tbody>
+<tr><td class="t"><b>0 to 5</b></td><td><b>Listen</b></td><td>Hear all three. Which could you tap your foot to? Which could you hum?</td><td>Play them in order. Don’t say how long each piece is yet.</td></tr>
+<tr><td class="t"><b>5 to 10</b></td><td><b>Learn</b></td><td><a href="ipad-lab.html#t3">Tutorial 3</a>, with the patch off so only drums play.</td><td>Remind them to press slowly. The number above the tip is the length of the piece.</td></tr>
+<tr><td class="t"><b>10 to 20</b></td><td><b>Measure</b></td><td>Fill in the table below. Squeeze close to each length, then write what you hear.</td><td>Close is fine. Holding 100 exactly is hard, so 90 or 110 is good.</td></tr>
+<tr><td class="t"><b>20 to 30</b></td><td><b>Argue</b></td><td>Draw a line in the table where the beat turned into a buzz. Defend it to another pair.</td><td>Collect the lines on the board. They won’t all match, and that’s the point.</td></tr></tbody></table></div>
+<h3 style="margin-top:20px">Student table</h3><p>Loops each second = 1000 ÷ the length in ms.</p>
+<div class="wrap sheet"><table><thead><tr><th>Length</th><th>Loops each second</th><th>What I hear</th></tr></thead><tbody><tr><td>1000 ms</td><td>1</td><td></td></tr><tr><td>500 ms</td><td></td><td></td></tr><tr><td>200 ms</td><td></td><td></td></tr><tr><td>100 ms</td><td></td><td></td></tr><tr><td>50 ms</td><td></td><td></td></tr><tr><td>40 ms</td><td></td><td></td></tr></tbody></table></div>
+<details class="no-print"><summary>Show the answers</summary><p>1, 2, 5, 10, 20 and 25 loops each second. The three opening loops are 443, 83 and 40 ms long. Many people stop hearing separate repeats somewhere near 20. There is no exact line, and it depends on the sound.</p></details>
+<div class="two"><div><h3>Say</h3><p class="say">“We didn’t add anything. It’s the same tiny piece of drum, repeating faster. Rhythm and pitch are both repeating. One is just much quicker.”</p></div><div><h3>They’ve got it when</h3><p>They can say what happens to the loops each second when the piece gets half as long.</p></div><div><h3>Make it easier</h3><p>Measure only 500, 100 and 40.</p></div><div><h3>Go further</h3><p>Middle C repeats about 262 times each second. How long is one repeat? (About 3.8 ms, ten times shorter than the app’s shortest piece.)</p></div></div></section>
+
+<section class="panel lesson" id="l3"><h2><span class="kick">Lesson 3 · 25 minutes</span>Guess the filter</h2><p class="q">Can you hear a number before you see it?</p>
+<div class="show"><div><p>For the opening demo, start the loop and hold the Pencil just above the left side of the <b>Filter</b> screen. Read the number aloud. Ask how it will sound. Then touch it. Do the same on the right side.</p><p>No preview on your iPad? Point, let them guess, then touch. Read <b>Cutoff</b> under the screen.</p></div><div class="pic no-print"><video class="shot" src="ipad/4-hover.mp4" poster="ipad/4-hover.webp" width="1120" height="1016" playsinline preload="metadata" aria-label="A Pencil held above the Filter screen shows a number while the sound stays the same. When it touches, the bass gets bright, then dark."></video><button type="button" class="btn watch">▶ Watch it</button></div></div>
+<div class="wrap"><table class="plan"><thead><tr><th>Time</th><th>Part</th><th>Students</th><th>You</th></tr></thead><tbody>
+<tr><td class="t"><b>0 to 4</b></td><td><b>Predict</b></td><td>Say “darker” or “brighter” before each touch.</td><td>Do the demo above. Wait for guesses before you touch.</td></tr>
+<tr><td class="t"><b>4 to 9</b></td><td><b>Learn</b></td><td><a href="ipad-lab.html#t4">Tutorial 4</a>.</td><td>Check that the patch is on. With it off, the Filter does nothing they can hear.</td></tr>
+<tr><td class="t"><b>9 to 19</b></td><td><b>Play</b></td><td>In pairs. One looks away while the other touches the Filter. Guess the <b>Cutoff</b>, write it down, then look. Swap after each turn, five turns each.</td><td>Ask pairs to keep Peak near the middle, so they are comparing one thing.</td></tr>
+<tr><td class="t"><b>19 to 25</b></td><td><b>Compare</b></td><td>Find your closest guess and your worst one.</td><td>Ask: “Were low numbers or high numbers easier? Why might that be?”</td></tr></tbody></table></div>
+<div class="two"><div><h3>Say</h3><p class="say">“This filter lets low sounds through and turns down everything above the number. A small number leaves only the deep part, so it sounds dark.”</p></div><div><h3>They’ve got it when</h3><p>Their guesses get closer, or they can explain what they were listening for.</p></div><div><h3>Make it easier</h3><p>Guess “low, middle or high” in place of a number.</p></div><div><h3>Go further in math</h3><p>Read the number at five evenly spaced points across the screen. Divide each one by the one before it. The answers come out nearly the same, so each step multiplies. It doesn’t add.</p></div></div></section>
+
+<section class="panel lesson" id="l4"><h2><span class="kick">Lesson 4 · 45 minutes</span>Two hands, one performance</h2><p class="q">What can you do while a sound is playing that you can’t do before it starts?</p>
+<div class="show"><div><p>Play the clip once with no introduction. Then ask: “What was each hand doing?”</p><p>Students can work alone, or in pairs with one on the keys and one on the Pencil. Do <a href="#l1">Lesson 1</a> or <a href="ipad-lab.html#t1">Tutorials 1 to 3</a> first.</p></div><div class="pic no-print"><video class="shot" src="ipad/5-hands.mp4" poster="ipad/5-hands.webp" width="1000" height="524" playsinline preload="metadata" aria-label="One hand holds notes on the keys while a Pencil draws curves on the Filter screen. The held notes open up and close down."></video><button type="button" class="btn watch">▶ Watch it</button></div></div>
+<div class="wrap"><table class="plan"><thead><tr><th>Time</th><th>Part</th><th>Students</th><th>You</th></tr></thead><tbody>
+<tr><td class="t"><b>0 to 5</b></td><td><b>Watch</b></td><td>Name what each hand does.</td><td>Play the clip twice. The second time, ask them to listen for one hand only.</td></tr>
+<tr><td class="t"><b>5 to 13</b></td><td><b>Learn</b></td><td><a href="ipad-lab.html#t5">Tutorial 5</a>.</td><td>Notes fading too soon? Have them drag the middle <b>Envelope</b> dot up.</td></tr>
+<tr><td class="t"><b>13 to 28</b></td><td><b>Build</b></td><td><a href="ipad-lab.html#piece">Make a piece</a>, steps 1 to 4.</td><td>At 20 minutes, everyone should have a different A and B.</td></tr>
+<tr><td class="t"><b>28 to 36</b></td><td><b>Record</b></td><td>Practice once. Then do steps 5 to 7 and save <b>live-take.wav</b>.</td><td>Suggest a shape: start dark, open up, then end dark. A take can be up to 3 minutes, but 30 seconds is plenty.</td></tr>
+<tr><td class="t"><b>36 to 45</b></td><td><b>Share</b></td><td>Play your take. Listeners name one change they heard and when.</td><td>Hear three or four. Ask the player: “Did you plan that, or find it?”</td></tr></tbody></table></div>
+<div class="two"><div><h3>Say</h3><p class="say">“A recording plays the same way every time. You don’t. Decide what you want us to notice, then make it happen with your hands.”</p></div><div><h3>They’ve got it when</h3><p>Their take has at least one change they made on purpose, and they can tell you when it comes.</p></div><div><h3>Make it easier</h3><p>Skip the tape. Just switch between A and B while drawing in <b>Mix filter × peak</b>.</p></div><div><h3>Go further</h3><p>Perform the whole song from the Student Lab. In <b>Perform</b>, press <b>Song</b> next to <b>Loop</b>.</p></div></div></section>
+
+<section class="panel" id="look"><h2>What to look for in their work</h2><div class="wrap"><table class="plan"><thead><tr><th>Goal</th><th>You can tell because</th></tr></thead><tbody>
+<tr><td><b>Listens before looking</b></td><td>They make a guess first, then check it.</td></tr>
+<tr><td><b>Makes a choice</b></td><td>They can say why a hit is loud or why a sound opens up.</td></tr>
+<tr><td><b>Uses the right words</b></td><td>They use <em>accent</em>, <em>loop</em> and <em>filter</em> to describe what they hear.</td></tr></tbody></table></div><p style="margin:14px 0 0">Grade the choices they can explain. Neat strokes and a steady hand don’t matter.</p></section>
+<footer><span>iPad + Pencil Lessons | Patch to Song</span><a href="ipad-lab.html">Go to the student tutorials</a></footer>
+</main>
+<script>
+document.querySelectorAll('video').forEach(v=>{v.addEventListener('play',()=>v.controls=true);v.addEventListener('ended',()=>v.controls=false)});const media=[...document.querySelectorAll('audio,video')];media.forEach(m=>m.addEventListener('play',()=>media.forEach(o=>o!==m&&o.pause())));document.querySelectorAll('.watch').forEach(b=>{const v=b.previousElementSibling;b.onclick=()=>{v.currentTime=0;v.play()};v.onended=()=>b.textContent='↻ Watch again'});
+</script>
+</body>
+</html>

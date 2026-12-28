@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>iPad + Pencil Lab | Patch to Song Classroom</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.intro{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between}
+.intro .lead{max-width:60ch;margin-bottom:0}
+.jump{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:18px 0 0;padding:14px 0 0;border-top:1.5px solid var(--border)}
+.jump a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--border);border-radius:10px;background:var(--white);color:var(--ink);font-weight:700;font-size:.95rem}
+.panel{scroll-margin-top:70px} .panel h2{font-size:1.5rem;margin-bottom:4px}
+.steps{list-style:none;margin:0;padding:0}
+.step{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px 32px;align-items:start;padding:26px 0;border-top:1.5px solid var(--border);scroll-margin-top:70px}
+.step.wide{grid-template-columns:minmax(0,1fr)}
+.step h3{font-size:1.25rem;display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.num{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--white);font-size:1rem}
+.words p,.words li{font-size:1.06rem;margin:0 0 8px;max-width:58ch}
+.words ol{margin:0;padding-left:22px}
+.words .listen{border-left:4px solid var(--yellow);padding-left:12px;margin:12px 0}
+.words .tip{color:var(--muted);font-size:.98rem}
+.words .plain{background:var(--blue-bg);border-radius:10px;padding:10px 12px;font-size:.98rem;margin:12px 0}
+.shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:10px;background:var(--chassis)}
+.watch{margin-top:10px;min-height:44px}
+.sounds{display:flex;flex-wrap:wrap;gap:10px 16px;margin:12px 0}
+.sounds figure{margin:0;flex:1 1 200px;max-width:260px} .sounds figcaption{font-weight:700;font-size:.9rem;margin-bottom:4px} .sounds audio{width:100%;height:36px;display:block}
+.did{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;cursor:pointer} .did input{width:22px;height:22px;accent-color:var(--green-dark)}
+#count{font-weight:700;margin:0}
+.wrap{overflow-x:auto} .panel td{font-size:1rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px} .cards.pairs{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))} .cards p{max-width:58ch} .cards h3{font-size:1.12rem} .cards p{margin:0 0 8px}
+.cards .choice-row{grid-template-columns:1fr} .choice-btn{min-height:44px} .choice-btn:disabled{color:var(--ink);opacity:1;cursor:default} .say{font-weight:700}
+.lvl{display:inline-block;font-size:.8rem;font-weight:800;padding:2px 8px;border-radius:7px;border:1.5px solid var(--ink);margin-bottom:6px} .l1{background:var(--green-bg)} .l2{background:var(--yellow-bg)} .l3{background:var(--coral-bg)}
+.head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-start;justify-content:space-between;margin-bottom:12px} .head .btn{min-height:44px}
+.fixes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 40px} .fixes h3{font-size:1.1rem;margin-bottom:6px} .fixes p{margin:0}
+@media(max-width:760px){.step{grid-template-columns:minmax(0,1fr)} .topbar{position:static} .container{padding:14px 12px 48px} .panel{padding:18px 16px}}
+@media screen and (max-width:760px){#card table,#card tbody,#card tr,#card td{display:block} #card thead{display:none} #card tr{padding:10px 0;border-bottom:1.5px solid var(--border)} #card td{border:0;padding:3px 12px} #card td[data-h]::before{content:attr(data-h) ": ";font-weight:700}}
+@media print{.sounds,.did,.btn,.jump{display:none!important} .step,.cards article,.fixes div,tr{break-inside:avoid} .step{padding:12px 0} .panel{break-inside:auto} .shot{max-height:46mm;width:auto} html,body{background:#fff} body.one .panel:not(#card),body.one footer{display:none} body.one #card{border:0;padding:0}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="ipad-lab.html" class="active" aria-current="page">iPad + Pencil</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html">Visuals &amp; Loops</a><a class="launch-btn" href="../index.html" target="patch-app">Open Synth App</a></nav></div></header>
+<main class="container">
+<section class="panel">
+<div class="intro"><div><h1>Play it with a Pencil</h1><p class="lead">Five short tutorials for iPad and Apple Pencil. You will paint beats, squeeze time, and draw a sound while you play it. Never used the app? Do Part 1 of the <a href="student-lab.html">Student Lab</a> first.</p></div><a class="btn btn-primary" href="../index.html" target="patch-app">Open the app</a></div>
+<ul class="jump" aria-label="On this page"><li><a href="#setup">Get set up</a></li><li><a href="#tutorials">Tutorials</a></li><li><a href="#piece">Make a piece</a></li><li><a href="#challenges">Challenges</a></li><li><a href="#puzzles">Ear puzzles</a></li><li><a href="#card">All the moves</a></li><li><a href="ipad-lessons.html">Lessons for teachers</a></li></ul>
+</section>
+
+<section class="panel" id="setup"><h2>Get set up</h2><p class="lead">This page opens the app in a new tab. Keep both tabs open and switch between them.</p>
+<div class="words"><ol><li>Put on headphones and turn up the volume.</li><li>Look for the rack of cables and the grid of boxes. If you can’t see the grid, press <b>Pattern</b> at the top.</li><li>Find your Pencil in the table. Every tutorial also has a way to do it without pressure.</li></ol></div>
+<div class="wrap" style="margin-top:14px"><table><thead><tr><th>You have</th><th>Feels how hard you press?</th><th>Shows a preview above the glass?</th></tr></thead><tbody>
+<tr><td><b>Apple Pencil Pro</b></td><td>Yes</td><td>Yes</td></tr>
+<tr><td><b>Apple Pencil (2nd generation)</b></td><td>Yes</td><td>Only on an iPad Pro with an M2 chip</td></tr>
+<tr><td><b>Apple Pencil (USB-C)</b></td><td>No</td><td>On iPad Pro and iPad Air with an M2 chip or newer, and iPad mini with an A17 Pro chip or newer</td></tr>
+<tr><td><b>Apple Pencil (1st generation)</b></td><td>Yes</td><td>No</td></tr>
+<tr><td><b>A finger</b></td><td>No</td><td>No</td></tr></tbody></table></div>
+<p style="margin:14px 0 0;max-width:66ch"><b>Want more room?</b> In Safari, tap Share, then <b>Add to Home Screen</b>. Then always open the app the same way. A song you make in Safari won’t show up in the Home Screen app.</p></section>
+
+<section class="panel" id="tutorials"><h2>Five tutorials</h2><p class="lead">About three minutes each. Do them in order the first time.</p><ol class="steps">
+
+<li class="step" id="t1"><div class="words"><h3><span class="num" aria-hidden="true">1</span>Paint a beat</h3><ol><li>Press <b>Play loop</b>. Then press <b>Patch on</b> so it says <b>Patch off</b>. Now you hear only the drums.</li><li>Find the <b>Hi-hat</b> row in the grid. Touch its first box lightly, slide to the last box, and lift.</li><li>Press <b>Undo</b>. The whole stroke goes away at once. Paint it again.</li></ol>
+<p class="listen"><b>Listen for</b> the hi-hat getting busier as soon as you lift.</p><p class="tip">If your hand drifts up or down, the stroke stays in the row where you started. To take out one box, tap it lightly.</p><p class="plain"><b>Using a finger?</b> Tap the boxes one at a time.</p>
+<label class="did"><input type="checkbox" data-step="1"> Tutorial 1 done</label></div>
+<div class="pic"><video class="shot" src="ipad/1-paint.mp4" poster="ipad/1-paint.webp" width="968" height="732" playsinline preload="metadata" aria-label="A Pencil slides across the Hi-hat row. Every box it crosses turns coral, and the hi-hat gets busier."></video><button type="button" class="btn watch">▶ Watch it</button></div></li>
+
+<li class="step" id="t2"><div class="words"><h3><span class="num" aria-hidden="true">2</span>Press for loud hits</h3><ol><li>Slide across the <b>Hi-hat</b> row again. This time, press harder on boxes 1, 5, 9 and 13.</li><li>Look for the word <b>Accent</b> above the tip, and a gold edge on each loud box.</li><li>Slide lightly across the row to make every hit soft again.</li></ol>
+<p class="listen"><b>Listen for</b> a pulse. There are just as many hits, but some of them lean forward.</p><div class="sounds"><figure><figcaption>All the same</figcaption><audio controls preload="none" src="ipad/even.mp3"></audio></figure><figure><figcaption>Loud on 1, 5, 9 and 13</figcaption><audio controls preload="none" src="ipad/leans.mp3"></audio></figure></div>
+<p class="plain"><b>No pressure?</b> Press <b>Accent</b>, tap the boxes you want loud, then press <b>Accent</b> again. With a finger, you can also drag up on a box.</p>
+<label class="did"><input type="checkbox" data-step="2"> Tutorial 2 done</label></div>
+<div class="pic"><video class="shot" src="ipad/2-press.mp4" poster="ipad/2-press.webp" width="968" height="732" playsinline preload="metadata" aria-label="A Pencil slides across the Hi-hat row and presses harder on boxes 1, 5, 9 and 13. Those boxes get a gold edge and sound louder."></video><button type="button" class="btn watch">▶ Watch it</button></div></li>
+
+<li class="step wide" id="t3"><div class="words"><h3><span class="num" aria-hidden="true">3</span>Squeeze the tape</h3><ol><li>Let the drums play for a few seconds. The dark strip above the pads is a tape of what you just heard.</li><li>Rest the Pencil near the bottom of the tape and hold still. One piece of the beat starts to repeat.</li><li>Press harder, little by little. The number above the tip gets smaller. Then ease off and bring the beat back.</li><li>Lift, then press <b>Catch</b> right away. <b>Loom 1</b> lands on the next empty pad.</li></ol>
+<p class="listen"><b>Listen for</b> the beat stuttering, then blurring into a buzz at <b>40 ms</b>.</p><p class="tip">Catch keeps the last bar of what you played on the tape, squeeze and all. You have 8 seconds after you lift.</p><p class="plain"><b>No pressure?</b> Slide up the tape instead. The higher you go, the shorter the piece. This works with a finger too.</p>
+<label class="did"><input type="checkbox" data-step="3"> Tutorial 3 done</label></div>
+<div class="pic"><video class="shot" src="ipad/3-tape.mp4" poster="ipad/3-tape.webp" width="1832" height="390" playsinline preload="metadata" aria-label="A Pencil rests on the tape and a two-second piece repeats. As it presses harder the piece shrinks to 40 milliseconds and buzzes. It lifts, presses Catch, and Loom 1 lands on pad 4."></video><button type="button" class="btn watch">▶ Watch it</button></div></li>
+
+<li class="step" id="t4"><div class="words"><h3><span class="num" aria-hidden="true">4</span>Look before you touch</h3><ol><li>Press <b>Patch off</b> so it says <b>Patch on</b>.</li><li>Hold the tip just above <b>LFO Out</b> without touching the glass. Dashed rings show where its cable can go.</li><li>Move over the <b>Filter</b> screen, still without touching. Read the number. Nothing has changed yet.</li><li>Guess how that spot will sound. Then touch it.</li></ol>
+<p class="listen"><b>Listen for</b> a dark sound at low numbers and a bright one at high numbers.</p><p class="plain"><b>No preview?</b> On a trackpad, hold <b>Shift</b> and move the pointer. Or guess first, touch the screen, and read <b>Cutoff</b> underneath.</p>
+<label class="did"><input type="checkbox" data-step="4"> Tutorial 4 done</label></div>
+<div class="pic"><video class="shot" src="ipad/4-hover.mp4" poster="ipad/4-hover.webp" width="1120" height="1016" playsinline preload="metadata" aria-label="A Pencil held above LFO Out makes dashed rings appear on other sockets. Held above the Filter screen, it shows a number while the sound stays the same. When it touches, the bass gets bright, then dark."></video><button type="button" class="btn watch">▶ Watch it</button></div></li>
+
+<li class="step" id="t5"><div class="words"><h3><span class="num" aria-hidden="true">5</span>Use both hands</h3><ol><li>Press <b>Stop</b>, so the only sound is yours.</li><li>On the <b>Envelope</b> screen, drag the middle dot up. Now notes last as long as you hold them.</li><li>Hold <b>A</b> on the keyboard. With the Pencil, draw a slow curve across the <b>Filter</b> screen.</li><li>Keep drawing and change notes with <b>A S D F G H J K</b>.</li></ol>
+<p class="listen"><b>Listen for</b> one hand choosing the note while the other changes its color.</p><p class="tip">Keys <b>1</b> to <b>8</b> play the pads. The space bar starts and stops the loop.</p><p class="plain"><b>No keyboard?</b> Hold a key at the bottom of the screen with a finger. If the iPad ignores your finger, press <b>Play loop</b> and just draw.</p>
+<label class="did"><input type="checkbox" data-step="5"> Tutorial 5 done</label></div>
+<div class="pic"><video class="shot" src="ipad/5-hands.mp4" poster="ipad/5-hands.webp" width="1000" height="524" playsinline preload="metadata" aria-label="One hand holds notes on the keys while a Pencil draws curves on the Filter screen. The held notes open up and close down."></video><button type="button" class="btn watch">▶ Watch it</button></div></li></ol>
+<p id="count" aria-live="polite"></p></section>
+
+<section class="panel" id="piece"><h2>Make a piece with all five</h2><p class="lead">About 15 minutes. You leave with a recording of yourself playing.</p><div class="step"><div class="words"><ol>
+<li>Press <b>Play loop</b> and turn the patch off. In Pattern <b>A</b>, paint a soft hi-hat row.</li>
+<li>Press <b>Copy to B</b>. Next to <b>Edit</b>, press <b>B</b>. Give B some loud hits.</li>
+<li>Squeeze the tape until it buzzes. Lift and press <b>Catch</b>.</li>
+<li>Still in B, find the row for your new <b>Loom</b> pad. Tap its first box.</li>
+<li>Press <b>Perform</b>, then <b>Rec take</b>.</li>
+<li>Switch between <b>A</b> and <b>B</b>. Draw in <b>Mix filter × peak</b> with the Pencil while they play.</li>
+<li>Press the red <b>Stop</b> button where <b>Rec take</b> was. Your recording saves as <b>live-take.wav</b>.</li></ol>
+<p class="listen"><b>Listen for</b> B sounding bigger than A. If it doesn’t, take something out of A.</p></div>
+<div class="pic"><img class="shot" src="ipad/6-perform.webp" alt="The Perform stage. Below it are buttons A, B, C and D, a Mix filter screen with a Pencil drawing on it, and Rec take" width="1400" height="809" loading="lazy"></div></div></section>
+
+<section class="panel" id="challenges"><h2>Challenges</h2><p class="lead">Pick one. The first two go well with a partner.</p><div class="cards pairs">
+<article><span class="lvl l1">Warm up</span><h3>Two drummers</h3><p>Paint a soft hi-hat row in A and press <b>Copy to B</b>. In B, change <em>only</em> which hits are loud.</p><p>Play A, then B, while your partner looks away. Can they tell you what changed?</p></article>
+<article><span class="lvl l2">Tricky</span><h3>Same spot by ear</h3><p>Look away while your partner touches the <b>Filter</b> screen. They write down the <b>Cutoff</b> number, let you listen, then move the dot somewhere else.</p><p>Put the dot back by ear. How close is your number?</p></article>
+<article><span class="lvl l2">Tricky</span><h3>Only two</h3><p>In one stroke, paint all 16 boxes with exactly <b>two</b> loud hits. No fixing it after you lift.</p><p>Got it? Move one loud hit over by one box. Does the beat trip or bounce?</p></article>
+<article><span class="lvl l3">Hard</span><h3>Hold it at 100</h3><p>Squeeze the tape until the number says about <b>100 ms</b>. Keep it between 80 and 120 while you count to five.</p><p>Then try going from 1000 to 40 as smoothly as you can.</p></article></div></section>
+
+<section class="panel" id="puzzles"><h2>Ear puzzles</h2><p class="lead">Listen first, then choose. You can play each sound as many times as you like.</p><div class="cards">
+<article class="puz"><h3>1. With the kick</h3><p>The hi-hat plays all 16 boxes, and the low kick drum plays box 1. In which sound does a <b>loud</b> hi-hat land with the kick?</p><div class="sounds"><figure><figcaption>Sound A</figcaption><audio controls preload="none" src="ipad/between.mp3"></audio></figure><figure><figcaption>Sound B</figcaption><audio controls preload="none" src="ipad/on-beat.mp3"></audio></figure></div><div class="choice-row" role="group" aria-label="Your answer"><button type="button" class="choice-btn">Sound A</button><button type="button" class="choice-btn" data-ok>Sound B</button></div><div class="after" aria-live="polite" hidden><p><b class="say"></b> Sound B is loud on boxes 1, 5, 9 and 13. Sound A is loud on 3, 7, 11 and 15, in between the beats.</p></div></article>
+<article class="puz"><h3>2. Count the loud ones</h3><p>This beat has 16 hi-hats in every bar. How many of them are loud?</p><div class="sounds"><figure><figcaption>The beat, played twice</figcaption><audio controls preload="none" src="ipad/two-loud.mp3"></audio></figure></div><div class="choice-row" role="group" aria-label="Your answer"><button type="button" class="choice-btn" data-ok>Two</button><button type="button" class="choice-btn">Four</button></div><div class="after" aria-live="polite" hidden><p><b class="say"></b> There are two, on boxes 1 and 9. Fewer loud hits make the beat feel slower, even at the same speed.</p></div></article>
+<article class="puz"><h3>3. The shortest piece</h3><p>Each sound is one piece of tape repeating. Which piece is the shortest?</p><div class="sounds"><figure><figcaption>Sound A</figcaption><audio controls preload="none" src="ipad/loop-83.mp3"></audio></figure><figure><figcaption>Sound B</figcaption><audio controls preload="none" src="ipad/loop-443.mp3"></audio></figure><figure><figcaption>Sound C</figcaption><audio controls preload="none" src="ipad/loop-40.mp3"></audio></figure></div><div class="choice-row" role="group" aria-label="Your answer"><button type="button" class="choice-btn">Sound A</button><button type="button" class="choice-btn">Sound B</button><button type="button" class="choice-btn" data-ok>Sound C</button></div><div class="after" aria-live="polite" hidden><p><b class="say"></b> C is 40 ms, A is 83 ms and B is 443 ms. The shorter the piece, the more times it repeats each second.</p></div></article></div></section>
+
+<section class="panel" id="card"><div class="head"><div><h2>All the moves</h2><p style="margin:0">Print this and keep it next to the iPad.</p></div><button type="button" class="btn no-print" id="printCard">Print this card</button></div>
+<div class="wrap"><table><thead><tr><th>To do this</th><th>With a Pencil</th><th>Without pressure or preview</th></tr></thead><tbody>
+<tr><td><b>Paint a rhythm</b></td><td data-h="Pencil">Slide lightly along one row, then lift</td><td data-h="Without">Tap boxes one at a time</td></tr>
+<tr><td><b>Make a hit loud</b></td><td data-h="Pencil">Press harder on that box</td><td data-h="Without">Press <b>Accent</b>, then tap. Or drag up with a finger</td></tr>
+<tr><td><b>Make hits soft again</b></td><td data-h="Pencil">Slide across them lightly</td><td data-h="Without">With <b>Accent</b> on, tap the loud box</td></tr>
+<tr><td><b>Take a hit out</b></td><td data-h="Pencil">Tap it lightly</td><td data-h="Without">Tap it</td></tr>
+<tr><td><b>Repeat a moment</b></td><td data-h="Pencil">Rest low on the tape</td><td data-h="Without">Hold low on the tape with a finger</td></tr>
+<tr><td><b>Shrink the repeat</b></td><td data-h="Pencil">Press harder</td><td data-h="Without">Slide up the tape</td></tr>
+<tr><td><b>Keep the repeat</b></td><td data-h="Pencil">Lift, then press <b>Catch</b> within 8 seconds</td><td data-h="Without">The same</td></tr>
+<tr><td><b>Preview the filter</b></td><td data-h="Pencil">Hold the tip just above the <b>Filter</b> screen</td><td data-h="Without">Hold <b>Shift</b> and move the trackpad pointer</td></tr>
+<tr><td><b>See where a cable can go</b></td><td data-h="Pencil">Hold the tip just above a socket</td><td data-h="Without">Tap the socket</td></tr>
+<tr><td><b>Play notes and pads</b></td><td data-h="Pencil">Keys <b>A S D F G H J K</b> and <b>1</b> to <b>8</b></td><td data-h="Without">Touch the keys and pads on the screen</td></tr>
+<tr><td><b>Take back a stroke</b></td><td data-h="Pencil"><b>Undo</b>, or <b>Command-Z</b> on a keyboard</td><td data-h="Without">The same</td></tr></tbody></table></div></section>
+
+<section class="panel" id="fix"><h2 style="margin-bottom:14px">If the Pencil acts up</h2><div class="fixes">
+<div><h3>I press hard but nothing gets loud</h3><p>Check which Pencil you have. The USB-C one can’t feel pressure, so use the <b>Accent</b> button.</p></div>
+<div><h3>Every hit is loud</h3><p>See if <b>Accent</b> is dark. If it is, press it to turn it off. If not, use a lighter touch.</p></div>
+<div><h3>I don’t see a preview</h3><p>Not every iPad has them. Turn off <b>Ear</b> at the top, which hides them on purpose. Hold the tip closer to the glass.</p></div>
+<div><h3>My other hand does nothing</h3><p>While the Pencil is down, the app ignores touches on the screens, grid and tape. Keys and pads should still work. If not, use a keyboard.</p></div>
+<div><h3>The sound stopped when I left the app</h3><p>Tap anywhere in the app. If it is still silent, press <b>Stop</b>, then <b>Play loop</b>.</p></div>
+<div><h3>Something else</h3><p>Try the <a href="troubleshooting.html">one-page fix sheet</a>.</p></div></div></section>
+<footer><span>iPad + Pencil Lab | Patch to Song</span><a href="ipad-lessons.html">Teachers: four lessons for iPad</a></footer>
+</main>
+<script>
+const KEY='patch-to-song-ipad-lab',boxes=[...document.querySelectorAll('[data-step]')];
+let done={};try{done=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const count=()=>{const n=boxes.filter(b=>b.checked).length;document.getElementById('count').textContent=n===boxes.length?'All 5 tutorials done. Now make a piece.':n+' of '+boxes.length+' tutorials checked off.'};
+boxes.forEach(b=>{b.checked=!!done[b.dataset.step];b.addEventListener('change',()=>{done[b.dataset.step]=b.checked;try{localStorage.setItem(KEY,JSON.stringify(done))}catch(e){}count()})});count();
+document.querySelectorAll('.puz').forEach(p=>{const bs=[...p.querySelectorAll('.choice-btn')];bs.forEach(b=>b.onclick=()=>{const ok='ok' in b.dataset;bs.forEach(x=>{x.disabled=true;if('ok' in x.dataset)x.classList.add('correct')});if(!ok)b.classList.add('wrong');p.querySelector('.say').textContent=ok?'Yes.':'Not this time. Listen again.';p.querySelector('.after').hidden=false})});
+document.getElementById('printCard').onclick=()=>{document.body.classList.add('one');print()};addEventListener('afterprint',()=>document.body.classList.remove('one'));
+document.querySelectorAll('.watch').forEach(b=>{const v=b.previousElementSibling;b.addEventListener('click',()=>{v.currentTime=0;v.play()});v.addEventListener('ended',()=>b.textContent='↻ Watch again')});
+document.querySelectorAll('video').forEach(v=>{v.addEventListener('play',()=>v.controls=true);v.addEventListener('ended',()=>v.controls=false)});const media=[...document.querySelectorAll('audio,video')];media.forEach(m=>m.addEventListener('play',()=>media.forEach(o=>o!==m&&o.pause())));
+</script>
+</body>
+</html>
