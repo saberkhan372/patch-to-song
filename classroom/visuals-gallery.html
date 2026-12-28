@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pictures and Clips | Patch to Song Classroom</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:10px;background:var(--chassis)}
+.panel p,.panel li{max-width:66ch}.watch{margin-top:10px;min-height:44px}.btns{display:flex;flex-wrap:wrap;gap:10px}
+.num{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--white);font-size:1rem}
+.snd{margin:0;max-width:300px}.snd figcaption{font-weight:700;font-size:.9rem;margin-bottom:4px}.snd audio{width:100%;height:36px;display:block}
+@media(max-width:760px){.topbar{position:static}.container{padding:14px 12px 48px}.panel{padding:18px 16px}}
+.head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}.head p{margin:0}.head h2{margin-bottom:4px}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 26px;list-style:none;margin:18px 0 0;padding:0}.legend li{display:flex;gap:12px}.legend .num{background:#7a2cff}
+.key{list-style:none;padding:0;margin:0;display:grid;gap:14px}.key li{display:flex;align-items:center;gap:16px;font-size:1.15rem}.key i{flex:none;width:90px;height:16px;border-radius:16px;border:3px solid var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;align-items:start}.two .panel{margin:0}.gap{margin-bottom:20px}
+.big{min-height:44px}dialog.show{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:12px;background:var(--oled)}dialog.show[open]{display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}dialog.show .btn{justify-self:end}dialog.show .shot{width:100%;height:100%;min-height:0;object-fit:contain;border:0;background:none}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html" class="active" aria-current="page">Visuals &amp; Loops</a><a class="launch-btn" href="https://saberkhan372.github.io/patch-to-song/" target="patch-app">Open Synth App</a></nav></div></header>
+<main class="container">
+<section class="panel"><h1>Pictures and clips to show in class</h1><p class="lead" style="margin:0">Each one shows a single idea, using the real app.</p></section>
+<section class="panel card"><div class="head"><div><h2>Find your way around</h2><p>Show this before students start.</p></div><button type="button" class="btn big" data-of="map">Make it big</button></div><img class="shot" id="map" src="lab/map.png" alt="The app with four numbered areas" width="1366" height="768" loading="lazy"><ol class="legend"><li><span class="num">1</span><span><b>Patch</b><br>Build your sound here.</span></li><li><span class="num">2</span><span><b>Pattern</b><br>Choose when each sound plays.</span></li><li><span class="num">3</span><span><b>Pads and Catch</b><br>Keep the sounds you like.</span></li><li><span class="num">4</span><span><b>Patch / Song</b><br>Switch to your song.</span></li></ol></section>
+<section class="panel"><h2>What the cable colors mean</h2><ul class="key"><li><i style="background:var(--yellow)"></i><span><b>Yellow</b> says when to play and which note.</span></li><li><i style="background:var(--coral)"></i><span><b>Coral</b> carries sound.</span></li><li><i style="background:var(--blue)"></i><span><b>Blue</b> moves a control for you.</span></li></ul></section>
+<div class="two gap">
+<section class="panel card"><div class="head"><div><h2>A cable makes it move</h2><p>For demo 2 and lab step 2.</p></div><button type="button" class="btn big" data-of="v1">Make it big</button></div><video id="v1" class="shot" src="lab/02-cable.mp4" poster="lab/02-cable.png" width="669" height="540" muted playsinline preload="metadata" aria-label="A blue cable being dragged from LFO Out to Filter Sweep"></video><button type="button" class="btn watch">▶ Watch it</button><div style="margin-top:14px"><figure class="snd"><figcaption>Before the cable</figcaption><audio controls preload="none" src="lab/plain.mp3"></audio></figure><div style="height:10px"></div><figure class="snd"><figcaption>After the cable</figcaption><audio controls preload="none" src="lab/sweep.mp3"></audio></figure></div></section>
+<section class="panel card"><div class="head"><div><h2>Draw a build-up</h2><p>For lab step 11.</p></div><button type="button" class="btn big" data-of="v2">Make it big</button></div><video id="v2" class="shot" src="lab/11-draw.mp4" poster="lab/11-draw.png" width="670" height="483" muted playsinline preload="metadata" aria-label="A rising line being drawn across the Build part"></video><button type="button" class="btn watch">▶ Watch it</button></section>
+</div>
+<section class="panel card"><div class="head"><div><h2>What a song looks like</h2><p>For lab step 8. Ask: “Which part will sound the biggest? How can you tell?”</p></div><button type="button" class="btn big" data-of="s1">Make it big</button></div><img class="shot" id="s1" src="lab/08-song.png" alt="The Song screen with Intro, Build, Main and Ending" width="862" height="520" loading="lazy"><div style="margin-top:14px"><figure class="snd"><figcaption>Hear a song made with the 12 steps</figcaption><audio controls preload="none" src="lab/song.mp3"></audio></figure></div></section>
+<footer><span>Pictures and Clips | Patch to Song</span><a href="teacher-guide.html">Back to the Teacher Guide</a></footer>
+</main>
+<script>
+document.querySelectorAll('.watch').forEach(b=>{const v=b.previousElementSibling;b.onclick=()=>{v.currentTime=0;v.play()};v.onended=()=>b.textContent='↻ Watch again'});
+const au=[...document.querySelectorAll('audio')];au.forEach(a=>a.onplay=()=>au.forEach(o=>o!==a&&o.pause()));
+const dlg=document.createElement('dialog');dlg.className='show';dlg.setAttribute('aria-label','Enlarged picture');document.body.append(dlg);
+document.querySelectorAll('.big').forEach(b=>b.onclick=()=>{const c=document.getElementById(b.dataset.of).cloneNode(true);c.removeAttribute('id');const x=document.createElement('button');x.type='button';x.className='btn';x.textContent='Close';x.onclick=()=>dlg.close();dlg.replaceChildren(x,c);dlg.showModal();if(c.play){c.muted=true;c.loop=true;c.play()}});
+dlg.onclose=()=>dlg.replaceChildren();
+</script>
+</body>
+</html>
