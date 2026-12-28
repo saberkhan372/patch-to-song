@@ -400,6 +400,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #peelGhost.lfo small{color:var(--mod)}
 
 /* Responsive Breakpoints */
+@media(max-width:1339px) and (pointer:fine){#patTools{gap:3px}#patTools button{padding:0 7px}}
+@media(min-width:1340px){main{grid-template-columns:minmax(0,1.92fr) minmax(472px,1fr)}body.wide-rack main{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1240px){
   main{grid-template-columns:minmax(0,1fr)}
   h1,#wideBtn{display:none}
@@ -416,7 +418,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #cue button{padding:0 6px;min-width:28px}
   #preset{max-width:96px}
 }
-@media(max-height:710px){
+@media(max-height:756px){
   header{min-height:46px;padding-block:3px}
   header button,header select,details.more summary{min-height:36px;height:36px;line-height:34px}
   main{padding-block:3px}
@@ -428,6 +430,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #tapeBar{min-height:44px;padding-block:3px}#liveTape{height:34px}#back{min-height:36px}
   #deck{padding-block:4px}.pad{height:50px}
   #handBar{padding-block:3px}#keys button,#handSteps button[data-hs]{min-height:36px}
+}
+@media(max-height:620px) and (pointer:fine){ /* a 720p laptop with the browser's own bars showing */
+  .pad{height:44px;min-height:44px}#tapeBar{min-height:38px;padding-block:1px}
+  #rowTop{flex-basis:164px}#rowBot{flex-basis:174px}#grid{grid-auto-rows:minmax(17px,1fr)}
 }
 @media(pointer:coarse){.num,#patTools .sw-num,#accBrush{min-height:44px}}
 @media(max-width:860px){

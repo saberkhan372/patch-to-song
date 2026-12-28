@@ -985,3 +985,14 @@ test('Harmony: a key change does not change how loud a resonant pad is', () => {
   const raw = Math.max(...[-5, -2, 3, 5, 7].map(t => Math.abs(20 * Math.log10(all(SongEngine.regrow(c.recipe, null, p, t).d) / all(c.d))))); assert.ok(raw > 4, `example needs levelling: ${raw}`);
   for (const t of [-5, -2, 3, 5, 7]) { const v = SongEngine.retune(living(p, c), { m: { d: c.d, sr } }, t).d; assert.ok(Math.abs(20 * Math.log10(all(v) / all(c.d))) < 1.5, `${t}`); assert.ok(v.every(x => Math.abs(x) <= 1.0001)); }
 });
+
+test('Ripple and the loop check reach the last pad of an 8-pad family, in either pad order', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8');
+  const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+  for (const reversed of [false, true]) {
+    const app = loadLinks(); family(app, 8, { reversed });
+    const f = new Function('S', `${cut('function aidOf', 'function padParentAids')}${cut('function padParentAids', '\nfunction ')}${cut('function padFamilySet', '\nfunction ')}${cut('function findDescendants', 'function rippleAncestor')} return { findDescendants, wouldCycle, padFamilySet };`)(app.S);
+    const at = n => app.S.pads.find(p => p.name === 'Gen ' + n).aid;
+    assert.equal(f.findDescendants(at(0)).length, 7); assert.equal(f.wouldCycle(at(0), at(7)), true); assert.equal(f.wouldCycle(at(7), at(0)), false);
+  }
+});

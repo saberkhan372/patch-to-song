@@ -377,7 +377,7 @@ function renderRippleBar() {
 function padFamilySet(idx) {
   const p = S.pads[idx]; if (!p) return new Set();
   const aids = new Set([aidOf(p)]);
-  for (let pass = 0; pass < 6; pass++) {
+  for (;;) { // each pass can reach one more generation
     let added = false;
     for (const q of S.pads) {
       if (!q) continue;
@@ -452,7 +452,7 @@ function drawFamilyCords(pulseChildren = null) {
 }
 function findDescendants(rootAid, includeFrozen = false) {
   const seen = new Set([rootAid]), out = [];
-  for (let pass = 0; pass < 6; pass++) {
+  for (;;) { // each pass can reach one more generation
     let added = false;
     S.pads.forEach((p, idx) => {
       if (!p || (!includeFrozen && p.frozen) || seen.has(aidOf(p))) return;
@@ -1163,7 +1163,7 @@ function setScale(v) {
   if (v) S.patch.p.scale = v; else delete S.patch.p.scale;
   sync('patch'); commit(); controls(); checkChallenge();
   if (!scaleTold && !ui.ch && !ui.editingAnc && S.pads.some(p => SongEngine.follows(p) && (p.patch.p.scale || 0) !== v)) {
-    scaleTold = true; note('Caught pads keep their old scale. Open one and Ripple to change it.');
+    scaleTold = true; note('Caught pads keep their old scale. To change one, open its patch, pick the scale, then press Update pad or Ripple.');
   } else say(`${SCALE_NAMES[v]} scale: ${[0, 1, 2, 3, 4].map(noteName).join(', ')}.`);
 }
 const FX_LABELS = [['Time', 'Repeat'], ['Size', 'Decay'], ['Tone', 'Drive']];
