@@ -118,7 +118,8 @@ body.dare-on .mod canvas{border-color:var(--warm,#5EB9F0)}
 #dareBar button.keep{background:var(--warm,#F5A623);color:#14101B;border-color:transparent}
 #dareBar button.xbtn{min-height:28px;min-width:28px;padding:0 6px;background:none;border:0;color:#ABA1B9;font-size:var(--t1);box-shadow:none;flex:none}
 @media(max-width:960px){
-  #dareBar{flex-wrap:wrap;padding:6px 10px;gap:5px}
+  #tapeSlot:has(#dareBar:not([hidden])) #tapeBar{display:none}
+  #dareBar{position:relative;left:auto;right:auto;bottom:auto;min-height:0;flex-wrap:wrap;padding:6px 10px;gap:5px}
   #dareBar .seg{display:none}
   #dareSel{display:inline-block;padding:0 18px 0 6px}
   #dareBar button.act{padding:0 7px}
@@ -497,10 +498,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 @media(pointer:coarse){.num{min-height:44px}}
 @media(max-width:860px){
   header{gap:3px!important;padding:4px 8px}
-  header button,header select{padding:0 7px;font-size:var(--t3)}
-  header select{padding:0 20px 0 7px}#preset{max-width:84px}
-  #play{min-width:88px}#live{min-width:68px}#dareBtn{display:none}
-  .tempo input{width:44px}#cue .patlbl{display:none}
+  header button,header select{padding:0 6px;font-size:var(--t3)}
+  header select{padding:0 18px 0 6px}#preset{max-width:72px}
+  #play{min-width:78px}#live{min-width:60px}#dareBtn{display:none}
+  .tempo input{width:34px}#cue .patlbl{display:none}
+  #cue button{min-width:24px;padding:0 5px}
+  #viewSeg button{padding:0 6px}
   #rowTop{flex:0 1 196px;min-height:172px;grid-template-columns:1.5fr 1.25fr .95fr}
   #rowBot{flex:0 1 224px;min-height:204px}
   #patchBay{flex:1 1 56px;min-height:40px}

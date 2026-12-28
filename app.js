@@ -2698,6 +2698,7 @@ $('wideBtn').onclick = () => {
   $('wideBtn').setAttribute('aria-pressed', ui.wideRack);
   $('wideBtn').textContent = ui.wideRack ? '⤡ Split' : '⤢ Wide';
   if (!ui.wideRack && ui.view === 'pads') view('patch');
+  ui.dirty = 1; wires();
   requestAnimationFrame(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); });
 };
 $('play').onclick = () => ui.playing ? stop() : play(ui.view === 'song' || (ui.view === 'perform' && ui.perfMode === 'song') ? 'song' : 'loop');
