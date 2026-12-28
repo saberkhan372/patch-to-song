@@ -102,23 +102,24 @@ body.alive .mod.sound canvas{box-shadow:inset 0 2px 6px #00000077,0 0 12px #FF6E
 body.alive .mod.modu canvas{box-shadow:inset 0 2px 6px #00000077,0 0 12px #5EB9F026}
 body.dare-on .mod canvas{border-color:var(--warm,#5EB9F0)}
 
-/* Living Ear-First Provocation Bar (#dareBar) */
-#dareBar{flex:none;background:linear-gradient(90deg,#181421 0%,#211B2E 100%);color:var(--screen-ink);border:1.5px solid var(--warm,#5EB9F0);border-radius:var(--r-panel);padding:6px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-shadow:0 4px 18px color-mix(in srgb,var(--warm,#5EB9F0) 24%,transparent);transition:border-color .35s ease,box-shadow .35s ease}
+/* Living Ear-First Provocation Bar (docked inside #tapeSlot — 0px stolen from rack!) */
+#dareBar{position:absolute;inset:0;z-index:6;background:linear-gradient(90deg,#181421 0%,#231C30 100%);color:var(--screen-ink);border-top:2px solid var(--warm,#5EB9F0);padding:4px max(12px,1.2vw);display:flex;align-items:center;gap:7px;flex-wrap:nowrap;overflow:hidden;box-shadow:inset 0 1px 16px color-mix(in srgb,var(--warm,#5EB9F0) 24%,transparent);transition:border-color .35s ease,box-shadow .35s ease}
 #dareBar[hidden]{display:none!important}
-#dareOrb{width:14px;height:14px;border-radius:50%;flex:none;background:var(--warm,#5EB9F0);box-shadow:0 0 12px var(--warm,#5EB9F0);transition:background .35s ease,box-shadow .35s ease}
-#dareCopy{flex:1 1 220px;min-width:0;display:grid;gap:1px}
-#dareTitle{font-size:var(--t2);font-weight:700;line-height:1.15;color:#fff}
-#dareCue{font-size:var(--t4);color:#CBC3D6;line-height:1.2}
-#dareBar .seg{background:#120F18;border-color:#3A3248}
-#dareBar .seg button{color:#CBC3D6;min-height:30px;padding:0 8px;font-size:var(--t4)}
+#dareOrb{width:13px;height:13px;border-radius:50%;flex:none;background:var(--warm,#5EB9F0);box-shadow:0 0 12px var(--warm,#5EB9F0);transition:background .35s ease,box-shadow .35s ease}
+#dareCopy{flex:1 1 180px;min-width:0;display:grid;gap:0}
+#dareTitle{font-size:var(--t3);font-weight:700;line-height:1.15;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareCue{font-size:var(--t4);color:#CBC3D6;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareBar .seg{background:#120F18;border-color:#3A3248;flex:none}
+#dareBar .seg button{color:#CBC3D6;min-height:28px;padding:0 7px;font-size:var(--t4)}
 #dareBar .seg button[aria-pressed=true]{background:var(--warm,#5EB9F0);color:#14101B}
-#dareBar button.act{min-height:32px;padding:0 10px;font-size:var(--t3);font-weight:700;background:#2E273B;color:#F7F2EB;border-color:#4B415E;box-shadow:none}
+#dareBar button.act{min-height:30px;padding:0 9px;font-size:var(--t4);font-weight:700;background:#2E273B;color:#F7F2EB;border-color:#4B415E;box-shadow:none;white-space:nowrap;flex:none}
 #dareBar button.keep{background:var(--warm,#F5A623);color:#14101B;border-color:transparent}
-#dareBar button.xbtn{min-height:28px;padding:0 7px;background:none;border:0;color:#ABA1B9;font-size:var(--t1);box-shadow:none}
-#dareNudge{display:inline-flex;align-items:center;gap:5px;background:#1E1A22;color:var(--screen-ink);padding:1px 6px 1px 8px;border-radius:var(--r-key);font-size:var(--t4);font-weight:600;height:26px;flex:0 1 auto;overflow:hidden}
+#dareBar button.xbtn{min-height:28px;min-width:28px;padding:0 6px;background:none;border:0;color:#ABA1B9;font-size:var(--t1);box-shadow:none;flex:none}
+#dareNudge{display:inline-flex;align-items:center;gap:5px;background:#1E1A22;color:var(--screen-ink);padding:1px 4px 1px 8px;border-radius:var(--r-key);font-size:var(--t4);font-weight:600;height:26px;flex:1 1 auto;min-width:0;overflow:hidden}
+#dareNudge span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dareNudge[hidden]{display:none!important}
-#dareNudge button{min-height:20px;height:20px;padding:0 6px;font-size:var(--t4);background:var(--time);color:var(--ink);border:0;box-shadow:none}
-#dareNudge .nx{background:none;color:#ABA1B9;padding:0 4px}
+#dareNudge button{flex:none;min-width:34px;min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);background:var(--time);color:var(--ink);border:0;box-shadow:none}
+#dareNudge .nx{min-width:24px;background:none;color:#ABA1B9;padding:0}
 
 /* Perform Stage: full-viewport sound-reactive graphical score + expressive controls */
 #perform{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:7px}
@@ -432,7 +433,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 /* In-place Hardware Status Strip inside #tapeSlot (0px overlap on synth sliders or Ripple!) */
 #note{position:absolute;inset:0;z-index:8;background:#1E1A22f8;color:var(--screen-ink);padding:4px max(12px,1.2vw);font-size:var(--t3);line-height:1.2;gap:8px;flex-wrap:nowrap;overflow:hidden}
-#tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244}
+#tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden]),#dareBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244}
 #note[hidden]{display:none!important}
 #note span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #note button{min-height:34px;padding:0 10px;font-size:var(--t3);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none;flex:0 0 auto;white-space:nowrap}
@@ -467,6 +468,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   .tempo input{width:56px}
   #cue button{padding:0 6px;min-width:28px}
   #preset{max-width:96px}
+  #dareBtn{display:none}
 }
 @media(max-height:710px){
   header{min-height:46px;padding-block:3px}
@@ -535,7 +537,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 <div id="guide" hidden><p id="gText" aria-live="polite"></p><div class="acts" id="gActs"></div></div>
 <main>
  <div id="stage">
-  <div id="dareBar" hidden role="region" aria-label="Living musical dare"></div>
   <section id="patch" aria-label="Patch">
    <div class="pan"><div id="mods"></div></div>
   </section>
@@ -562,7 +563,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
    <div id="perfBar">
     <div class="seg" id="perfMode" role="group" aria-label="Performance playback mode"><button id="pmLoop" aria-pressed="true">Loop</button><button id="pmSong" aria-pressed="false">Song</button></div>
     <div id="perfCue" role="group" aria-label="Launch pattern"></div>
-    <div id="perfXYWrap"><canvas id="perfXY" aria-label="Performance XY pad: drag sideways for Filter Cutoff, up and down for Space Mix and Peak"></canvas><button id="perfHold" aria-pressed="false" title="Hold XY position on release">Hold</button></div>
+    <div id="perfXYWrap"><canvas id="perfXY" aria-label="Live master filter XY pad: drag sideways for Cutoff, up and down for Peak resonance"></canvas><button id="perfHold" aria-pressed="false" title="Hold live filter position on release">Hold</button></div>
     <span class="grow"></span>
     <button id="perfRec" aria-pressed="false">Rec take</button>
     <button id="perfCover" title="Export 1080×1080 graphic-score album artwork">Cover PNG</button>
@@ -587,6 +588,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <div id="placeBar" hidden class="row" aria-live="polite"></div>
   <div id="rippleBar" hidden class="row" aria-live="polite"></div>
   <div id="sharedBar" hidden class="row" aria-live="polite"></div>
+  <div id="dareBar" hidden role="region" aria-label="Living musical dare"></div>
   <div id="note" hidden class="row" aria-live="polite"></div>
   <div id="tapeBar" role="region" aria-label="Live rolling tape">
    <button id="back" aria-expanded="false" aria-controls="rewind" title="Open the last 30 seconds of tape">30s</button>

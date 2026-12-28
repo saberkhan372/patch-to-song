@@ -958,20 +958,48 @@ test('Edit follows Play by default and Lock edit pins a pattern during playback'
   await expect(p.locator('#patWarn')).toBeHidden();
 });
 
-test('Living Instrument: Dare Keep both, Perform stage, and Cover PNG export', async ({ page: p }) => {
+test('Living Instrument: Dare Keep both consent, 1-Undo, Perform Song XY, and Cover PNG export', async ({ page: p }) => {
   await p.click('#dareBtn');
   await expect(p.locator('#dareBar')).toBeVisible();
+  await expect(p.locator('#mods')).toBeInViewport({ ratio: 0.99 });
   await expect(p.locator('#dareTitle')).toContainText('nervous');
+  await expect(p.locator('#dareCue')).not.toContainText('LFO Out');
   await wire(p, 'lfo.out', 'filter.mod');
+  // Pair 1 (Pads 4 & 5) — 1 Undo must reverse both pads!
   await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
   await expect(p.locator('#pad3')).toHaveClass(/living/);
   await expect(p.locator('#pad4')).toHaveClass(/living/);
   expect(await p.evaluate(() => [!!(app.S.pats[0][3] & 1), !!(app.S.pats[1][4] & 1)])).toEqual([true, true]);
+  await p.click('#undo');
+  expect(await p.evaluate(() => [app.S.pads[3], app.S.pads[4]])).toEqual([null, null]);
+  // Re-create Pair 1 (Pads 4 & 5) + Pair 2 (Pads 6 & 7) -> only Pad 8 empty (1 free slot)
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  const snapBefore = await p.evaluate(() => ({ pads: app.S.pads.map(q => q?.sid || null), pats: app.S.pats, undoDisabled: document.querySelector('#undo').disabled }));
+  await p.locator('#dareBar').getByRole('button', { name: 'Argue', exact: true }).click();
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await expect(p.locator('#note')).toContainText('Keep both needs 2 pad slots');
+  await p.locator('#note').getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await p.evaluate(() => ({ pads: app.S.pads.map(q => q?.sid || null), pats: app.S.pats, undoDisabled: document.querySelector('#undo').disabled }))).toEqual(snapBefore);
+  // Confirm replacement fills all 8 pads (0 free slots); next Keep both must also ask before overwriting
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await p.locator('#note').getByRole('button', { name: 'Replace & Keep both', exact: true }).click();
+  const fullSnap = await p.evaluate(() => app.S.pads.map(q => q?.sid || null));
+  expect(fullSnap.every(Boolean)).toBe(true);
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await expect(p.locator('#note')).toContainText('Keep both needs 2 pad slots');
+  await p.locator('#note').getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await p.evaluate(() => app.S.pads.map(q => q?.sid || null))).toEqual(fullSnap);
   await p.locator('#dareBar .xbtn').click();
   await expect(p.locator('#dareBar')).toBeHidden();
+  // Perform stage + Song mode XY pad leaves patch recipes untouched
   await p.click('#tPerform');
   await expect(p.locator('#stageCanvas')).toBeVisible();
-  await expect(p.locator('#perfXY')).toBeVisible();
+  await p.click('#pmSong');
+  const cutBefore = await p.evaluate(() => app.S.patch.p.filtCut);
+  const xy = await p.locator('#perfXY').boundingBox();
+  await drag(p, [xy.x + 20, xy.y + 12], [xy.x + xy.width - 20, xy.y + xy.height - 12]);
+  expect(await p.evaluate(() => app.S.patch.p.filtCut)).toBe(cutBefore);
   const [cover] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.click('#perfCover')]);
   expect(cover.suggestedFilename()).toBe('patch-to-song-cover.png');
 });

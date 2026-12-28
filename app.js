@@ -1757,11 +1757,12 @@ function patternChrome() {
       const b = btn(n, () => launchPat(i)); b.id = 'cue' + i; b.classList.toggle('queued', i === ui.queued); b.setAttribute('aria-pressed', i === ui.playPat); b.setAttribute('aria-label', `Play or queue pattern ${n}`); return b;
     }));
     const mismatch = ui.playing && ui.mode === 'loop' && ui.editPat !== ui.playPat;
+    const nudgeOn = $('dareNudge') && !$('dareNudge').hidden && !mismatch;
     const patL = 'ABCD'[ui.editPat], playL = 'ABCD'[ui.playPat];
     $('patWarn').hidden = !mismatch;
-    if ($('patHint')) $('patHint').hidden = mismatch;
+    if ($('patHint')) $('patHint').hidden = mismatch || nudgeOn;
     if ($('editLock')) {
-      $('editLock').hidden = mismatch;
+      $('editLock').hidden = mismatch || nudgeOn;
       $('editLock').textContent = ui.editLock ? 'Locked' : 'Lock edit';
       $('editLock').setAttribute('aria-pressed', !!ui.editLock);
       $('editLock').title = ui.editLock ? 'Unlock so the grid follows the playing pattern' : 'Keep editing this pattern while another pattern plays';
@@ -2304,6 +2305,16 @@ function drawFilterScreen(c, snap) {
       const t = x / 96, q = 40 * Math.pow(350, t) / p.filtCut, k = 2 - 1.93 * p.filtRes, m = Math.hypot(1 - q * q, k * q);
       pts.push([t * w, low(Math.min(1, [1, k * q, q * q][p.filtMode] / m * .62))]);
     }
+    // Brief ghost traces of the last 2 attempts during a Dare (feedback where the player acts!)
+    if (ui.dare?.traces?.length) {
+      ui.dare.traces.forEach((tr, ti) => {
+        const tx = 8 + Math.log(Math.max(40, tr.cut) / 40) / Math.log(14000 / 40) * (w - 16);
+        const ty = h - 8 - Math.max(0, Math.min(1, tr.res)) * (h - 16);
+        g.beginPath(); g.arc(tx, ty, 5, 0, 6.283);
+        g.strokeStyle = warmColor(tr.warmth); g.globalAlpha = ti ? 0.55 : 0.28; g.lineWidth = 1.6; g.stroke();
+      });
+      g.globalAlpha = 1;
+    }
     const grad = g.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, ui.dare ? 'rgba(245,166,35,0.28)' : 'rgba(255,110,80,0.26)');
     grad.addColorStop(1, 'rgba(30,26,34,0)');
@@ -2389,6 +2400,19 @@ function drawEnvScreen(c, snap) {
     for (let k = 1; k <= 20; k++) { const u = k / 20; pts.push([e.xA + u * (e.xD - e.xA), e.yS + (e.yTop - e.yS) * Math.exp(-4 * u)]); }
     pts.push([e.xH, e.yS]);
     for (let k = 1; k <= 20; k++) { const u = k / 20; pts.push([e.xH + u * (e.xR - e.xH), e.yBot + (e.yS - e.yBot) * Math.exp(-4 * u)]); }
+    // Brief ghost traces of previous ADSR attempts during a Dare
+    if (ui.dare?.traces?.length) {
+      ui.dare.traces.forEach((tr, ti) => {
+        const x0 = 6, us = Math.max(20, w - 32);
+        const xA = x0 + 4 + Math.pow(Math.max(0, (tr.envA - .001) / 1.999), .4) * us * .26;
+        const xD = xA + 6 + Math.pow(Math.max(0, (tr.envD - .02) / 2.98), .4) * us * .32;
+        const xH = xD + us * .14, xR = Math.min(w - 9, xH + 6 + Math.pow(Math.max(0, (tr.envR - .02) / 3.98), .4) * us * .26);
+        const yS = (h - 9) - Math.max(0, Math.min(1, tr.envS)) * (h - 18);
+        g.beginPath(); g.moveTo(x0, h - 9); g.lineTo(xA, 9); g.lineTo(xD, yS); g.lineTo(xH, yS); g.lineTo(xR, h - 9);
+        g.strokeStyle = warmColor(tr.warmth); g.globalAlpha = ti ? 0.5 : 0.24; g.setLineDash([3, 3]); g.lineWidth = 1.5; g.stroke(); g.setLineDash([]);
+      });
+      g.globalAlpha = 1;
+    }
     const grad = g.createLinearGradient(0, e.yTop, 0, e.yBot);
     grad.addColorStop(0, `rgba(94,185,240,${(0.22 + lv * 0.28).toFixed(2)})`);
     grad.addColorStop(1, 'rgba(30,26,34,0.02)');
@@ -3026,19 +3050,22 @@ let dareEvalT = 0;
 function showDareNudge() {
   const box = $('dareNudge'); if (!box || ui.dare || ui.ch || ui.nudgeDismissed) return;
   box.hidden = false;
+  const nx = el('button', { className: 'nx', textContent: '×', title: 'Dismiss dare', onclick: () => { ui.nudgeDismissed = true; box.hidden = true; patternChrome(); } });
+  nx.setAttribute('aria-label', 'Dismiss dare');
   box.replaceChildren(
     el('span', { textContent: 'Dare: Make this sound nervous?' }),
-    btn('Try', () => { box.hidden = true; startDare('nervous'); }),
-    el('button', { className: 'nx', textContent: '×', title: 'Dismiss dare', onclick: () => { ui.nudgeDismissed = true; box.hidden = true; } })
+    btn('Try', () => { box.hidden = true; patternChrome(); startDare('nervous'); }),
+    nx
   );
+  patternChrome();
 }
 function startDare(kind = 'nervous') {
   if (!DARES[kind]) kind = 'nervous';
-  if ($('dareNudge')) $('dareNudge').hidden = true;
+  if ($('dareNudge')) { $('dareNudge').hidden = true; patternChrome(); }
   if (ui.ch) exitChallenge(false);
   const keepOrig = ui.dare && ui.dare.origPatch ? ui.dare.origPatch : clone(S.patch);
   if (ui.dare && ui.dare.hearing === 'orig' && ui.dare.minePatch) { S.patch = clone(ui.dare.minePatch); sync('patch'); controls(); wires(); }
-  ui.dare = { kind, origPatch: keepOrig, minePatch: clone(S.patch), hearing: 'mine', warmth: 0.2, solved: false, cue: '' };
+  ui.dare = { kind, origPatch: keepOrig, minePatch: clone(S.patch), hearing: 'mine', warmth: 0.12, solved: false, cue: '', hint: '', showHint: false, traces: [] };
   document.body.classList.add('dare-on');
   $('dareBtn').setAttribute('aria-pressed', 'true');
   renderDareBar();
@@ -3054,6 +3081,7 @@ function stopDare() {
   document.documentElement.style.removeProperty('--warm');
   $('dareBar').hidden = true;
   $('dareBtn').setAttribute('aria-pressed', 'false');
+  ui.dirty = 1;
 }
 function scheduleDareEval() {
   if (!ui.dare) return;
@@ -3066,9 +3094,17 @@ function evalDare() {
   const activePatch = d.hearing === 'orig' ? d.minePatch : S.patch;
   const res = SongEngine.analyzeDare(d.kind, activePatch, d.origPatch, S.bpm, smp, { pads: S.pads, pats: S.pats });
   const justSolved = res.solved && !d.solved;
-  d.warmth = res.warmth; d.solved = res.solved; d.cue = res.cue; d.measurable = res.measurable;
+  // Record brief trace of previous attempt on OLEDs when warmth or cutoff/envelope moved
+  const p = activePatch.p;
+  const lastTr = d.traces[d.traces.length - 1];
+  if (!lastTr || Math.abs(lastTr.cut - p.filtCut) > 25 || Math.abs(lastTr.envD - p.envD) > 0.04 || Math.abs(lastTr.envS - p.envS) > 0.05) {
+    d.traces.push({ cut: p.filtCut, res: p.filtRes, envA: p.envA, envD: p.envD, envS: p.envS, envR: p.envR, warmth: res.warmth });
+    if (d.traces.length > 2) d.traces.shift();
+  }
+  d.warmth = res.warmth; d.solved = res.solved; d.cue = res.cue; d.hint = res.hint || ''; d.measurable = res.measurable;
   const col = warmColor(d.warmth);
   document.documentElement.style.setProperty('--warm', col);
+  ui.dirty = 1;
   renderDareBar();
   if (justSolved) say(res.cue);
 }
@@ -3102,14 +3138,25 @@ function makeLivingPadFromPatch(name, pObj) {
   const sid = newId(); smp[sid] = res;
   return pad(name, sid, pObj, false, rec);
 }
-function keepBothFromDare() {
+function keepBothFromDare(confirmedSlots = null) {
   const d = ui.dare; if (!d) return;
-  if (d.hearing === 'orig' && d.minePatch) { S.patch = clone(d.minePatch); d.hearing = 'mine'; }
-  const pA = makeLivingPadFromPatch('Original', d.origPatch);
-  const pB = makeLivingPadFromPatch(DARES[d.kind].label, S.patch);
-  if (!pA || !pB) { note('One of the two sounds is silent — reconnect its cables, then press Keep both.'); return; }
   const free = S.pads.map((q, i) => q ? -1 : i).filter(i => i >= 0);
-  const slotA = free[0] ?? 6, slotB = free[1] ?? (slotA === 7 ? 6 : 7);
+  if (!confirmedSlots && free.length < 2) {
+    const slotA = free.length === 1 ? free[0] : 6;
+    const slotB = free.length === 1 ? (slotA === 7 ? 6 : 7) : 7;
+    const victims = [slotA, slotB].filter(i => S.pads[i]).map(i => `"${S.pads[i].name}" (Pad ${i + 1})`).join(' and ');
+    note(`Keep both needs 2 pad slots — replace ${victims}?`,
+      btn('Replace & Keep both', () => { note(); keepBothFromDare([slotA, slotB]); }),
+      btn('Cancel', () => { note(); say('Kept your existing pads untouched.'); })
+    );
+    return;
+  }
+  const [slotA, slotB] = confirmedSlots || [free[0], free[1]];
+  const minePatch = d.hearing === 'orig' && d.minePatch ? d.minePatch : S.patch;
+  const pA = makeLivingPadFromPatch('Original', d.origPatch);
+  const pB = makeLivingPadFromPatch(DARES[d.kind].label, minePatch);
+  if (!pA || !pB) { note('One of the two sounds is silent — reconnect its cables, then press Keep both.'); return; }
+  if (d.hearing === 'orig' && d.minePatch) { S.patch = clone(d.minePatch); d.hearing = 'mine'; }
   S.pads[slotA] = pA; S.pads[slotB] = pB;
   S.pats[0][slotA] = 1; S.pats[0][slotB] = 0;
   S.pats[1][slotA] = 0; S.pats[1][slotB] = 1;
@@ -3128,18 +3175,20 @@ function renderDareBar() {
     const b = btn(DARES[k].label, () => startDare(k)); b.setAttribute('aria-pressed', d.kind === k); return b;
   }));
   switcher.setAttribute('aria-label', 'Choose a musical dare');
+  const hintBtn = d.hint ? [el('button', { className: 'act', textContent: d.showHint ? 'Hide hint' : 'Hint', onclick: () => { d.showHint = !d.showHint; renderDareBar(); } })] : [];
   const ab = el('button', { className: 'act', textContent: d.hearing === 'orig' ? 'Hear yours' : 'Hear original', onclick: toggleDareHear });
-  const kb = el('button', { className: 'act keep', textContent: 'Keep both', title: 'Turn your Original and current discovery into Patterns A and B', onclick: keepBothFromDare });
+  const kb = el('button', { className: 'act keep', textContent: 'Keep both', title: 'Turn your Original and current discovery into Patterns A and B', onclick: () => keepBothFromDare() });
   const x = el('button', { className: 'xbtn', textContent: '×', onclick: stopDare }); x.setAttribute('aria-label', 'Close living dare');
   box.replaceChildren(
     el('span', { id: 'dareOrb', title: d.measurable ? (d.solved ? 'Solved' : 'Warmer as you get closer') : 'Your ears decide' }),
-    el('div', { id: 'dareCopy' }, el('div', { id: 'dareTitle', textContent: info.title }), el('div', { id: 'dareCue', textContent: d.cue || '' })),
-    switcher, ab, kb, x
+    el('div', { id: 'dareCopy' }, el('div', { id: 'dareTitle', textContent: info.title }), el('div', { id: 'dareCue', textContent: d.showHint && d.hint ? d.hint : (d.cue || '') })),
+    switcher, ...hintBtn, ab, kb, x
   );
 }
 
-/* ---------- Perform Stage & Expressive XY Pad ---------- */
-let perfTrail = [], perfBase = null, perfXYDown = false;
+/* ---------- Perform Stage & Reversible Live Master XY Filter ---------- */
+let perfTrail = [], perfXYDown = false, perfX = 0.72, perfY = 0.25, perfFilterOn = false;
+const perfHist = []; // 120-column scrolling temporal acoustic terrain
 function syncPerfUI() {
   if ($('pmLoop')) $('pmLoop').setAttribute('aria-pressed', ui.perfMode === 'loop');
   if ($('pmSong')) $('pmSong').setAttribute('aria-pressed', ui.perfMode === 'song');
@@ -3159,68 +3208,84 @@ function syncPerfUI() {
 }
 function drawPerfXY() {
   const c = $('perfXY'); if (!c || !c.clientWidth) return;
-  const [g, w, h] = fit(c), p = S.patch.p;
-  const fx = Math.max(0, Math.min(1, Math.log(Math.max(40, p.filtCut) / 40) / Math.log(14000 / 40)));
-  const fy = Math.max(0, Math.min(1, S.patch.cables.some(cb => cb.endsWith('>fx.in')) ? (p.fxMix ?? 0.45) : (p.filtRes ?? 0.25)));
-  const x = 8 + fx * (w - 16), y = h - 8 - fy * (h - 16);
-  g.strokeStyle = '#352F3C'; g.lineWidth = 1;
+  const [g, w, h] = fit(c);
+  const x = 8 + perfX * (w - 16), y = h - 8 - perfY * (h - 16);
+  g.strokeStyle = perfFilterOn ? '#F5A62344' : '#352F3C'; g.lineWidth = 1;
   g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
   for (let i = 0; i < perfTrail.length; i++) {
     const pt = perfTrail[i], a = (i + 1) / perfTrail.length * 0.45;
     g.beginPath(); g.arc(pt[0] * w, pt[1] * h, 3 + i * 0.3, 0, 6.283); g.fillStyle = `rgba(245,166,35,${a.toFixed(2)})`; g.fill();
   }
-  g.beginPath(); g.arc(x, y, 7, 0, 6.283); g.fillStyle = perfXYDown ? '#F5A623' : COL.sound; g.fill();
+  g.beginPath(); g.arc(x, y, 7, 0, 6.283); g.fillStyle = perfFilterOn ? '#F5A623' : COL.sound; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
-  g.fillStyle = '#B5ACBF'; g.font = '600 10px system-ui,sans-serif'; g.fillText('CUTOFF × SPACE', 6, 12);
+  g.fillStyle = perfFilterOn ? '#F4C83B' : '#B5ACBF'; g.font = '700 10px system-ui,sans-serif';
+  const hz = Math.round(60 * Math.pow(200, perfX));
+  g.fillText(perfFilterOn ? `MIX FILTER · ${hz >= 1000 ? (hz / 1000).toFixed(1) + 'k' : hz + 'Hz'}` : 'MIX FILTER × PEAK', 6, 12);
 }
-{ // Attach expressive Performance XY pad
+{ // Attach live master performance XY pad (audible in BOTH Loop AND Song modes; never alters pad recipes!)
   const c = $('perfXY');
   if (c) {
     const apply = e => {
       const r = c.getBoundingClientRect();
-      const nx = Math.max(0, Math.min(1, (e.clientX - r.x - 8) / Math.max(1, r.width - 16)));
-      const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - 8) / Math.max(1, r.height - 16)));
-      S.patch.p.filtCut = 40 * Math.pow(350, nx);
-      if (S.patch.cables.some(cb => cb.endsWith('>fx.in'))) S.patch.p.fxMix = ny;
-      S.patch.p.filtRes = 0.08 + ny * 0.72;
+      perfX = Math.max(0, Math.min(1, (e.clientX - r.x - 8) / Math.max(1, r.width - 16)));
+      perfY = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - 8) / Math.max(1, r.height - 16)));
+      perfFilterOn = true;
+      const cut = 60 * Math.pow(200, perfX), res = 0.08 + perfY * 0.82;
+      send({ t: 'perf', on: true, cut, res });
       perfTrail.push([(e.clientX - r.x) / Math.max(1, r.width), (e.clientY - r.y) / Math.max(1, r.height)]);
       if (perfTrail.length > 14) perfTrail.shift();
-      sync('patch'); controls(); drawPerfXY();
+      drawPerfXY();
     };
-    c.onpointerdown = e => { e.preventDefault(); c.setPointerCapture(e.pointerId); perfXYDown = true; perfBase = { cut: S.patch.p.filtCut, res: S.patch.p.filtRes, mix: S.patch.p.fxMix }; audio(); apply(e); };
+    c.onpointerdown = e => { e.preventDefault(); c.setPointerCapture(e.pointerId); perfXYDown = true; audio(); apply(e); };
     c.onpointermove = e => { if (perfXYDown) apply(e); };
     const end = () => {
       if (!perfXYDown) return;
       perfXYDown = false; perfTrail = [];
-      if (!ui.perfHold && perfBase) { S.patch.p.filtCut = perfBase.cut; S.patch.p.filtRes = perfBase.res; S.patch.p.fxMix = perfBase.mix; sync('patch'); controls(); }
-      else commit();
-      perfBase = null; drawPerfXY();
+      if (!ui.perfHold) { perfFilterOn = false; send({ t: 'perf', on: false }); }
+      drawPerfXY();
     };
     c.onpointerup = c.onpointercancel = end;
   }
-  if ($('perfHold')) $('perfHold').onclick = () => { ui.perfHold = !ui.perfHold; syncPerfUI(); };
+  if ($('perfHold')) $('perfHold').onclick = () => {
+    ui.perfHold = !ui.perfHold;
+    if (!ui.perfHold && !perfXYDown && perfFilterOn) { perfFilterOn = false; send({ t: 'perf', on: false }); }
+    syncPerfUI();
+  };
 }
 let perfTime = 0;
 function drawPerformStage(snap) {
   const c = $('stageCanvas'); if (!c || !c.clientWidth) return;
   const [g, w, h] = fit(c);
   perfTime += 0.016;
-  const lv = snap && (snap.playing || !snap.quiet) ? Math.min(1, (snap.mixMeter || 0) * 1.65) : 0;
-  const accent = ui.dare ? warmColor(ui.dare.warmth) : '#FF6E50';
-  // Deep nocturnal ambient glow
-  const bg = g.createRadialGradient(w * 0.5, h * 0.45, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
-  bg.addColorStop(0, ui.dare ? 'rgba(167,139,250,0.18)' : `rgba(255,110,80,${(0.06 + lv * 0.22).toFixed(2)})`);
-  bg.addColorStop(0.55, '#191423');
-  bg.addColorStop(1, '#110D17');
+  const playing = !!(snap && (snap.playing || !snap.quiet));
+  const lv = playing ? Math.min(1, (snap.mixMeter || 0) * 1.7) : 0;
+  // Compute real spectral/energy features from live mix scope for the scrolling terrain
+  let bass = 0, bright = 0;
+  const dMix = snap?.scopes?.[OUTS.length];
+  if (playing && dMix && dMix.length) {
+    let eSum = 0, dfSum = 0, lowS = 0;
+    for (let i = 1; i < 512; i += 2) {
+      const v = dMix[i], df = v - dMix[i - 1];
+      eSum += v * v; dfSum += df * df; lowS += (v + dMix[i - 1]) * (v + dMix[i - 1]) * 0.25;
+    }
+    bass = Math.min(1, Math.sqrt(lowS / 256) * 2.4);
+    bright = Math.min(1, Math.sqrt(dfSum / Math.max(1e-6, eSum)) * 2.1);
+  }
+  const hitGlow = snap?.hits?.length ? Math.min(1, snap.hits.length * 0.45) : 0;
+  if (playing || perfHist.length < 120) {
+    perfHist.push({ lv, bass, bright, env: playing ? Math.max(0, Math.min(1, snap.v[3] || 0)) : 0, lfo: playing ? (snap.v[2] || 0) : 0, hit: hitGlow, beat: playing && (snap.step % 4 === 0) });
+    if (perfHist.length > 120) perfHist.shift();
+  }
+
+  const accent = ui.dare ? warmColor(ui.dare.warmth) : (perfFilterOn ? '#F5A623' : '#FF6E50');
+  // Deep atmospheric backdrop with living energy bloom
+  const bg = g.createRadialGradient(w * (perfFilterOn ? perfX : 0.5), h * (perfFilterOn ? 1 - perfY : 0.45), 14, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+  bg.addColorStop(0, perfFilterOn ? `rgba(245,166,35,${(0.14 + lv * 0.22).toFixed(2)})` : ui.dare ? 'rgba(167,139,250,0.22)' : `rgba(255,110,80,${(0.05 + lv * 0.24).toFixed(2)})`);
+  bg.addColorStop(0.55, '#171222');
+  bg.addColorStop(1, '#0E0A15');
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
 
-  // Subtle vertical beat grid
-  for (let b = 1; b < 16; b++) {
-    const x = b / 16 * w, major = b % 4 === 0;
-    g.strokeStyle = major ? '#ffffff14' : '#ffffff07'; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
-  }
-  // Song panorama bar along top when in Song mode
+  // Song panorama progress bar along top
   const inSong = snap && snap.playing && snap.mode === 'song' && S.song[snap.block];
   if ($('stagePart')) {
     if (inSong) {
@@ -3246,39 +3311,48 @@ function drawPerformStage(snap) {
     });
   }
 
-  // Sweeping multi-ribbon live synth landscape across the stage center
-  const dOsc = snap?.scopes?.[4], dFilt = snap?.scopes?.[5], dMix = snap?.scopes?.[OUTS.length];
-  const lfoV = snap ? (snap.v[2] || 0) : Math.sin(perfTime * 2);
-  const midY = h * 0.48, ampH = h * (0.16 + lv * 0.16);
-  const ribbons = [
-    { src: dOsc, col: '#5EB9F0', off: -16, alpha: 0.34, lw: 1.5 },
-    { src: dFilt, col: '#A78BFA', off: -6, alpha: 0.48, lw: 1.8 },
-    { src: dMix, col: accent, off: 0, alpha: 0.92, lw: 2.8 },
-    { src: dFilt, col: '#F4C83B', off: 10, alpha: 0.4, lw: 1.4 },
-    { src: dOsc, col: '#FF6E50', off: 20, alpha: 0.24, lw: 1.2 }
+  // Perspective-layered scrolling acoustic terrain (magnifies hits AND negative space!)
+  const layers = [
+    { key: 'bright', yBase: h * 0.36, scale: h * 0.22, col: '#5EB9F0', fill: 'rgba(94,185,240,0.09)', lw: 1.4 },
+    { key: 'env', yBase: h * 0.45, scale: h * 0.24, col: '#A78BFA', fill: 'rgba(167,139,250,0.12)', lw: 1.8 },
+    { key: 'bass', yBase: h * 0.55, scale: h * 0.28, col: accent, fill: 'rgba(255,110,80,0.16)', lw: 2.6 },
+    { key: 'lv', yBase: h * 0.65, scale: h * 0.22, col: '#F4C83B', fill: 'rgba(244,200,59,0.10)', lw: 2.0 }
   ];
-  for (const rb of ribbons) {
-    g.beginPath();
-    const N = 160;
-    for (let k = 0; k <= N; k++) {
-      const u = k / N, x = u * w;
-      let val = 0;
-      if (rb.src && rb.src.length && lv > 0.005) {
-        const idx = Math.floor(u * Math.min(512, rb.src.length - 1));
-        val = Math.max(-1, Math.min(1, rb.src[idx]));
-      } else {
-        val = Math.sin(u * 12.56 + perfTime * 1.5 + rb.off * 0.1) * 0.14 * Math.sin(u * Math.PI);
-      }
-      const env = Math.sin(u * Math.PI);
-      const y = midY + rb.off + val * ampH * env + lfoV * 8 * Math.sin(u * 6.283);
-      k ? g.lineTo(x, y) : g.moveTo(x, y);
+  const nH = perfHist.length;
+  for (const ly of layers) {
+    g.beginPath(); g.moveTo(0, ly.yBase);
+    for (let i = 0; i < nH; i++) {
+      const pt = perfHist[i], x = (i / Math.max(1, nH - 1)) * w;
+      const val = pt[ly.key] || 0;
+      const ripple = Math.sin(i * 0.28 + perfTime * 2) * (pt.lfo || 0) * 6;
+      const y = ly.yBase - val * ly.scale + ripple;
+      g.lineTo(x, y);
     }
-    g.strokeStyle = rb.col; g.globalAlpha = rb.alpha; g.lineWidth = rb.lw; g.stroke();
+    g.lineTo(w, ly.yBase); g.closePath();
+    g.fillStyle = ly.fill; g.fill();
+    g.beginPath();
+    for (let i = 0; i < nH; i++) {
+      const pt = perfHist[i], x = (i / Math.max(1, nH - 1)) * w;
+      const val = pt[ly.key] || 0;
+      const ripple = Math.sin(i * 0.28 + perfTime * 2) * (pt.lfo || 0) * 6;
+      const y = ly.yBase - val * ly.scale + ripple;
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.strokeStyle = ly.col; g.lineWidth = ly.lw; g.stroke();
   }
-  g.globalAlpha = 1;
+  // Vertical light streaks on beat hits in the scrolling terrain (leaving clear valleys in silence)
+  for (let i = 1; i < nH; i++) {
+    const pt = perfHist[i];
+    if (pt.hit > 0.1 && perfHist[i - 1].hit <= 0.1) {
+      const x = (i / Math.max(1, nH - 1)) * w;
+      const gr = g.createLinearGradient(0, h * 0.22, 0, h * 0.72);
+      gr.addColorStop(0, 'transparent'); gr.addColorStop(0.5, `rgba(244,200,59,${(pt.hit * 0.35).toFixed(2)})`); gr.addColorStop(1, 'transparent');
+      g.strokeStyle = gr; g.lineWidth = 2; g.beginPath(); g.moveTo(x, h * 0.22); g.lineTo(x, h * 0.72); g.stroke();
+    }
+  }
 
   // 8 Living Pad Horizon Silhouettes + Glowing Family Lineage Arcs
-  const baseH = h * 0.84, padW = (w - 40) / 8;
+  const baseH = h * 0.85, padW = (w - 40) / 8;
   const centers = [];
   for (let i = 0; i < 8; i++) {
     const p = S.pads[i], cx = 20 + i * padW + padW / 2;
@@ -3286,9 +3360,14 @@ function drawPerformStage(snap) {
     if (!p) continue;
     const sil = silhouette(p); if (!sil) continue;
     const pal = padFamilyColor(p), active = snap?.hits?.includes(i) || (snap?.padPos?.[i] != null);
-    const sw = padW * 0.78, sh = h * (active ? 0.22 : 0.12);
+    const sw = padW * 0.78, sh = h * (active ? 0.24 : 0.12);
+    if (active) {
+      const gr = g.createRadialGradient(cx, baseH, 4, cx, baseH, padW * 0.6);
+      gr.addColorStop(0, pal.glow); gr.addColorStop(1, 'transparent');
+      g.fillStyle = gr; g.fillRect(cx - padW * 0.6, baseH - h * 0.2, padW * 1.2, h * 0.32);
+    }
     g.fillStyle = active ? '#fff' : pal.hi;
-    g.globalAlpha = active ? 0.92 : 0.55;
+    g.globalAlpha = active ? 0.94 : 0.56;
     traceSilhouette(g, sil, p.rev, cx - sw / 2, baseH, sw, sh);
     g.globalAlpha = 1;
     g.fillStyle = active ? '#F4C83B' : '#CBC3D699';
@@ -3296,7 +3375,6 @@ function drawPerformStage(snap) {
     g.fillText(p.name, cx, h - 10);
   }
   g.textAlign = 'left';
-  // Family arcs pulsing between related pads
   for (let i = 0; i < 8; i++) {
     const p = S.pads[i]; if (!p) continue;
     for (const pa of padParentAids(p)) {
@@ -3305,14 +3383,9 @@ function drawPerformStage(snap) {
       const [x1, y1] = centers[pi], [x2, y2] = centers[i], active = snap?.hits?.includes(i) || snap?.hits?.includes(pi);
       g.beginPath(); g.moveTo(x1, y1 - 12); g.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - 55 - Math.abs(x2 - x1) * 0.14, x2, y2 - 12);
       g.strokeStyle = active ? '#F4C83B' : padFamilyColor(p).hi;
-      g.globalAlpha = active ? 0.95 : 0.35; g.lineWidth = active ? 2.6 : 1.5; g.stroke();
+      g.globalAlpha = active ? 0.95 : 0.38; g.lineWidth = active ? 2.6 : 1.5; g.stroke();
       g.globalAlpha = 1;
     }
-  }
-  // Sweeping step playhead
-  if (snap && snap.playing) {
-    const px = ((snap.step % 16) + 0.5) / 16 * w;
-    g.strokeStyle = '#F4C83B66'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, 56); g.lineTo(px, h - 24); g.stroke();
   }
   drawPerfXY();
 }
@@ -3381,7 +3454,8 @@ function exportCoverArt() {
   }
   // Editorial typographic footer
   const secs = Math.round(tot * 240 / S.bpm), dur = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  const title = S.song.map(b => b.name).filter(Boolean).slice(0, 2).join(' — ') || 'Untitled Patch';
+  const customNames = S.song.map(b => b.name).filter(n => n && !['Intro', 'Build', 'Main', 'Ending'].includes(n));
+  const title = customNames.length ? customNames.slice(0, 2).join(' — ') : `Patch to Song · ${SCALE_NAMES[S.patch.p.scale || 0]}`;
   g.fillStyle = '#F7F2EB'; g.font = '700 54px "Familjen Grotesk",system-ui,sans-serif';
   g.fillText(title, padX, 924);
   g.fillStyle = '#B8AFC4'; g.font = '600 24px "Familjen Grotesk",system-ui,sans-serif';

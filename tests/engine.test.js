@@ -957,18 +957,27 @@ test('Shared-link regrow at 84 BPM matches live 1-beat Square + Echo + LFO-mod w
 
 test('Living Dares: Nervous, Breathe, Disguise, and judgment-only Argue evaluate honestly', () => {
   const calm = gated({ oscWave: 2, filtCut: 900, filtRes: 0.25, envD: 0.35, envS: 0.3, lfoRate: 1.5 });
-  // 1. Nervous: calm patch is not solved; changing notes is flagged; fast LFO modulation solves it
+  // 1. Nervous: calm patch is not solved; changing notes, scale, or tuning is flagged; fast LFO modulation solves it
   const n0 = SongEngine.analyzeDare('nervous', calm, calm, 100);
   assert.equal(n0.solved, false);
+  assert.ok(!/LFO|Sweep|Wobble/.test(n0.cue), 'first cue should not spoil cable names');
+  assert.ok(/LFO/.test(n0.hint), 'explicit hint offers wiring direction');
   const changedNotes = structuredClone(calm); changedNotes.p.notes[0] = 7;
-  const nNotes = SongEngine.analyzeDare('nervous', changedNotes, calm, 100);
-  assert.equal(nNotes.notesChanged, true); assert.equal(nNotes.solved, false);
+  assert.equal(SongEngine.analyzeDare('nervous', changedNotes, calm, 100).notesChanged, true);
+  const changedScale = structuredClone(calm); changedScale.p.scale = 1;
+  assert.equal(SongEngine.analyzeDare('nervous', changedScale, calm, 100).notesChanged, true);
+  const changedTune = structuredClone(calm); changedTune.p.oscTune = 12;
+  assert.equal(SongEngine.analyzeDare('nervous', changedTune, calm, 100).notesChanged, true);
   const nervous = structuredClone(calm);
   nervous.p.lfoRate = 7.5; nervous.p.filtMod = 0.85; nervous.p.oscMod = 0.28;
   nervous.cables.push('lfo.out>filter.mod', 'lfo.out>osc.mod');
   const n1 = SongEngine.analyzeDare('nervous', nervous, calm, 100);
   assert.equal(n1.solved, true, `expected nervous to solve: ${JSON.stringify(n1)}`);
   assert.ok(n1.warmth > n0.warmth + 0.3);
+  // Unchanged already-nervous patch must NOT self-solve against itself!
+  const nSelf = SongEngine.analyzeDare('nervous', nervous, nervous, 100);
+  assert.equal(nSelf.solved, false);
+  assert.ok(nSelf.warmth <= 0.2, `unchanged patch should stay cool, got ${nSelf.warmth}`);
 
   // 2. Breathe: veiled long sustain is cool; bright pluck with silence gap solves
   const veiled = gated({ oscWave: 0, filtCut: 240, envD: 1.4, envS: 0.85, envR: 0.6 });
@@ -990,4 +999,26 @@ test('Living Dares: Nervous, Breathe, Disguise, and judgment-only Argue evaluate
   // 4. Argue: never fakes a warmth score
   const a0 = SongEngine.analyzeDare('argue', calm, calm, 100);
   assert.equal(a0.measurable, false); assert.equal(a0.warmth, null);
+});
+
+test('Perform live master filter is audible in Song mode and exact-zero when bypassed', () => {
+  const renderSongBar = perf => {
+    const e = new SongEngine(sr);
+    e.msg({ t: 'patch', patch: patch() });
+    e.msg({ t: 'sample', id: 'r', d: ring, sr });
+    const row = Array(8).fill(0); row[0] = 0x1111;
+    e.msg({ t: 'set', v: { bpm: 120, swing: 0, patchOn: false, pads: [{ sid: 'r', start: 0, end: 1, semi: 0, gain: 0.8, rev: false }], pats: [row], acc: [Array(8).fill(0)], song: [{ id: 's0', pat: 0, bars: 1, mute: 0 }] } });
+    if (perf) e.msg({ t: 'perf', ...perf });
+    e.msg({ t: 'play', mode: 'song' });
+    const out = new Float32Array(bar);
+    for (let i = 0; i < bar; i += 128) e.render(out.subarray(i, i + 128), Math.min(128, bar - i));
+    return out;
+  };
+  const dry = renderSongBar(null);
+  const off = renderSongBar({ on: false, cut: 280, res: 0.6 });
+  const wet = renderSongBar({ on: true, cut: 280, res: 0.6 });
+  assert.ok(equal(dry, off), 'bypassed perf filter must be sample-identical to dry Song');
+  assert.ok(wet.every(Number.isFinite));
+  const diff = relRms(dry, wet);
+  assert.ok(diff > 0.15, `expected audible Song perf filter difference >15%, got ${(diff * 100).toFixed(2)}%`);
 });
