@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home | Patch to Song Classroom</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:10px;background:var(--chassis)}
+.panel p,.panel li{max-width:66ch}.watch{margin-top:10px;min-height:44px}.btns{display:flex;flex-wrap:wrap;gap:10px}
+.num{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--white);font-size:1rem}
+.snd{margin:0;max-width:300px}.snd figcaption{font-weight:700;font-size:.9rem;margin-bottom:4px}.snd audio{width:100%;height:36px;display:block}
+@media(max-width:760px){.topbar{position:static}.container{padding:14px 12px 48px}.panel{padding:18px 16px}}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px 36px;align-items:center}.hero h1{font-size:clamp(1.9rem,4vw,2.8rem)}.hero .snd{margin-top:20px}
+.rows{list-style:none;margin:0;padding:0}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px 36px;align-items:center;padding:24px 0;border-top:1.5px solid var(--border)}.row:last-child{padding-bottom:0}.panel .row{max-width:none}
+.row h3{font-size:1.25rem;display:flex;align-items:center;gap:12px}.pair{display:flex;flex-wrap:wrap;gap:12px}.pair .snd{flex:1 1 180px}
+.who{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}.who .panel{margin:0}
+@media(max-width:760px){.hero,.row{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html" class="active" aria-current="page">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html">Visuals &amp; Loops</a><a class="launch-btn" href="https://saberkhan372.github.io/patch-to-song/" target="patch-app">Open Synth App</a></nav></div></header>
+<main class="container">
+<section class="panel hero"><div><h1>Make a sound. Turn it into a song.</h1><p class="lead">Patch to Song is a synth that runs in your browser. There is nothing to install and no account to make.</p><div class="btns"><a class="btn btn-primary" href="student-lab.html">Make your first song</a></div><figure class="snd"><figcaption>Hear a song made with the 12 steps</figcaption><audio controls preload="none" src="lab/song.mp3"></audio></figure></div><div><video class="shot" src="lab/02-cable.mp4" poster="lab/02-cable.png" width="669" height="540" muted playsinline preload="metadata" aria-label="A blue cable being dragged from LFO Out to Filter Sweep"></video><button type="button" class="btn watch">▶ Watch it</button></div></section>
+<section class="panel"><h2>How it works</h2><ol class="rows">
+<li class="row"><div><h3><span class="num" aria-hidden="true">1</span>Patch</h3><p>Plug in cables and drag the dots to change the sound. One cable can make a plain bass line move.</p><div class="pair"><figure class="snd"><figcaption>Before the cable</figcaption><audio controls preload="none" src="lab/plain.mp3"></audio></figure><figure class="snd"><figcaption>After the cable</figcaption><audio controls preload="none" src="lab/sweep.mp3"></audio></figure></div></div><div><img class="shot" src="lab/06-filter.png" alt="The Filter box, with its dot moved to the right" width="224" height="238" loading="lazy"></div></li>
+<li class="row"><div><h3><span class="num" aria-hidden="true">2</span>Catch</h3><p>The app is always listening. When you hear something you like, press <b>Catch</b> to keep it.</p></div><div><img class="shot" src="lab/catch-close.png" alt="The Catch button, circled, next to the empty pads" width="450" height="82" loading="lazy"></div></li>
+<li class="row"><div><h3><span class="num" aria-hidden="true">3</span>Song</h3><p>Put your sounds in patterns, then line the patterns up into a one-minute song.</p></div><div><img class="shot" src="lab/08-song.png" alt="The Song screen with Intro, Build, Main and Ending" width="862" height="520" loading="lazy"></div></li>
+</ol></section>
+<div class="who"><section class="panel"><h2>Students</h2><p>Twelve short steps, from your first sound to a finished song.</p><a class="btn btn-dark" href="student-lab.html">Open the Student Lab</a></section><section class="panel"><h2>Teachers</h2><p>A 45-minute plan, three demos, and fixes for common mix-ups.</p><a class="btn btn-dark" href="teacher-guide.html">Open the Teacher Guide</a></section></div>
+<footer><span>Patch to Song Classroom</span><a href="troubleshooting.html">Something not working? Try the fix sheet</a></footer>
+</main>
+<script>
+document.querySelectorAll('.watch').forEach(b=>{const v=b.previousElementSibling;b.onclick=()=>{v.currentTime=0;v.play()};v.onended=()=>b.textContent='↻ Watch again'});
+const au=[...document.querySelectorAll('audio')];au.forEach(a=>a.onplay=()=>au.forEach(o=>o!==a&&o.pause()));
+
+</script>
+</body>
+</html>

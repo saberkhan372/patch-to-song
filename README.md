@@ -4,6 +4,8 @@ A zero-build static browser instrument for learning modular synthesis, sampling 
 
 **Play it live:** https://saberkhan372.github.io/patch-to-song/
 
+**Teach or learn with it:** https://saberkhan372.github.io/patch-to-song/classroom/ has a 12-step Student Lab, a 45-minute Teacher Guide, and a one-page fix sheet. The pages are in [`classroom/`](classroom/).
+
 ## What it does
 - **Patch:** Eight flat, color-coded modules (Sequencer, Envelope, LFO, Oscillator, Filter, Space FX, Amp, Output) with any-to-any cable routing, five clash-free scales, playable OLED screens, cable listening + mini signal trace, and 5 built-in predict-and-repair challenges.
 - **Capture:** A rolling 30-second audio buffer that saves the exact patch behind every captured pad (**Open its patch**) and opens as one ribbon of tape (**30s**): tap a bar to pick it, or drag to loop any moment. One **Catch** button takes whatever you are holding.
