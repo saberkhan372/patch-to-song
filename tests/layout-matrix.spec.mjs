@@ -334,3 +334,59 @@ test.describe('phone cable swipe', () => {
     expect(result.patched).toBe(true);
   });
 });
+
+for (const [width, height] of [
+  [390, 844],
+  [820, 768],
+]) {
+  test.describe('living dares ' + width + '×' + height, () => {
+    test.use({ viewport: { width, height } });
+    test('Dares cue, Hint, Keep both, and Close remain visible and usable', async ({ page: p }) => {
+      await p.tap('#appMenu summary');
+      await p.tap('#tryDare');
+      await expect(p.locator('#dareBar')).toBeVisible();
+      await expect(p.locator('#dareSel')).toBeVisible();
+      const titleBox = await p.locator('#dareTitle').boundingBox();
+      const cueBox = await p.locator('#dareCue').boundingBox();
+      expect(titleBox.width).toBeGreaterThan(160);
+      expect(cueBox.width).toBeGreaterThan(160);
+      await p.locator('#dareBar').getByRole('button', { name: 'Hint', exact: true }).tap();
+      const hintBox = await p.locator('#dareCue').boundingBox();
+      expect(hintBox.width).toBeGreaterThan(160);
+      expect(hintBox.x + hintBox.width).toBeLessThanOrEqual(width + 1);
+      if (width === 390) {
+        // At max vertical scroll with Hint expanded, Filter Sweep must stay unobstructed and interactive
+        await p.evaluate(() => {
+          const st = document.querySelector('#stage');
+          st.scrollTop = st.scrollHeight;
+          const pan = document.querySelector('#patch .pan');
+          const sw = document.querySelector('#p-filtMod');
+          if (sw && pan) pan.scrollLeft = Math.max(0, sw.getBoundingClientRect().left - pan.getBoundingClientRect().left - 40);
+        });
+        const swBox = await p.locator('#p-filtMod').boundingBox();
+        const dareBox = await p.locator('#dareBar').boundingBox();
+        expect(swBox.y + swBox.height / 2).toBeLessThan(dareBox.y);
+        const beforeMod = await p.evaluate(() => app.S.patch.p.filtMod);
+        await p.touchscreen.tap(swBox.x + swBox.width * 0.8, swBox.y + swBox.height / 2);
+        expect(await p.evaluate(() => app.S.patch.p.filtMod)).not.toBe(beforeMod);
+      }
+      const keep = p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true });
+      const close = p.locator('#dareBar .xbtn');
+      await expect(keep).toBeInViewport({ ratio: 0.99 });
+      await expect(close).toBeInViewport({ ratio: 0.99 });
+      await keep.tap();
+      await expect(p.locator('#pad3')).toHaveClass(/living/);
+      await expect(p.locator('#note')).toBeVisible();
+      // Close center must be immediately unobstructed right after Keep both confirmation appears
+      const closeHit = await close.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return hit === el || el.contains(hit);
+      });
+      expect(closeHit).toBe(true);
+      await close.tap({ timeout: 1500 });
+      await expect(p.locator('#dareBar')).toBeHidden();
+      expect(await p.pageErrors()).toEqual([]);
+    });
+  });
+}
