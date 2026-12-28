@@ -1277,9 +1277,11 @@ test('Pencil hover is silent, a palm cannot move the filter, and keys still work
   const pen = await stylus(p);
   const before = await p.evaluate(()=>JSON.stringify(app.S));
   await pen('mouseMoved',await point(p.locator(jack('lfo.out'))));
+  await p.locator('#play').dispatchEvent('pointerout',{pointerType:'mouse',pointerId:1});
   await expect(p.locator(jack('filter.mod'))).toHaveClass(/aim/);
   const c = p.locator('#m-filter canvas'), pt = await point(c);
   await pen('mouseMoved',pt);
+  await p.locator(jack('lfo.out')).dispatchEvent('pointerout',{pointerType:'mouse',pointerId:1});
   await expect(p.locator('#penTip')).toContainText('Hz');
   expect(await p.evaluate(()=>JSON.stringify(app.S))).toBe(before);
   await pen('mousePressed',pt,.3);

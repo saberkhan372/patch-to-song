@@ -1980,6 +1980,7 @@ function setStepState(r, s, on, acc) {
 }
 /* ---------- Pencil and trackpad ---------- */
 const penTip = $('penTip'), penAim = $('penAim');
+let aimOwner = null;
 function showTip(x, y, text, firm = false, aim = false) {
   penTip.hidden = false;
   penTip.textContent = text;
@@ -1990,18 +1991,23 @@ function showTip(x, y, text, firm = false, aim = false) {
   penAim.style.left = x + 'px'; penAim.style.top = y + 'px';
 }
 function clearAim() {
+  aimOwner = null;
   penAim.hidden = penTip.hidden = true;
   for (const j of document.querySelectorAll('.jack.aim')) j.classList.remove('aim');
 }
 function hoverAim(e) {
   if (e.buttons || (e.pointerType !== 'pen' && !(e.pointerType === 'mouse' && e.shiftKey))) return;
+  const owner = e.pointerType + ':' + e.pointerId;
+  if (aimOwner && aimOwner !== owner) clearAim();
   const jack = e.target.closest('.jack');
   if (jack && !ui.armed && !ui.ear) {
+    aimOwner = owner;
     for (const [id, j] of Object.entries(jacks)) j.classList.toggle('aim', fits(jack.dataset.j, id));
     return;
   }
   const c = e.target;
   if (!c.matches('#m-filter canvas,#perfXY') || ui.ear || document.body.classList.contains('hidevals')) return;
+  aimOwner = owner;
   const r = c.getBoundingClientRect(), mix = c.id === 'perfXY';
   const x = Math.max(0, Math.min(1, (e.clientX - r.left - 8) / (r.width - 16)));
   const y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - 8) / (r.height - 16)));
@@ -2036,8 +2042,9 @@ function penGuard(e) {
   } else if (e.type === 'pointermove' && penContact == null) hoverAim(e);
 }
 for (const type of ['pointerdown','pointermove','pointerup','pointercancel']) addEventListener(type, penGuard, { capture:true, passive:false });
-addEventListener('pointerout', e => { if (!e.buttons && (e.pointerType === 'pen' || e.pointerType === 'mouse')) clearAim(); });
-addEventListener('keyup', e => { if (e.key === 'Shift') clearAim(); });
+// A compatibility mouse pointer can leave the previous control after the pen has moved.
+addEventListener('pointerout', e => { if (aimOwner === e.pointerType + ':' + e.pointerId) clearAim(); });
+addEventListener('keyup', e => { if (e.key === 'Shift' && aimOwner?.startsWith('mouse:')) clearAim(); });
 addEventListener('blur', () => { penContact = null; ignoredTouches.clear(); clearAim(); });
 addEventListener('scroll', clearAim, true);
 
