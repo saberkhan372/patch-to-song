@@ -1035,3 +1035,52 @@ test('Ripple bar updates on pad rename and shared preview Return stays clickable
     await q.close();
   }
 });
+
+test('Dares never lose a change made while hearing the original', async ({ page: p }) => {
+  const bar = p.locator('#dareBar');
+  const button = (name) => bar.getByRole('button', { name, exact: true });
+  const wave = (name) => p.locator(`#m-osc .waves button[aria-label="${name}"]`).click();
+  const now = () => p.evaluate(() => app.S.patch.p.oscWave);
+  const [, TRIANGLE, SAW, SQUARE] = [0, 1, 2, 3];
+  await p.click('#dareBtn');
+  await wave('Square');
+  await button('Hear original').click();
+  expect(await now()).toBe(SAW);
+  // Changing the patch starts a new version from the original, and Undo brings the earlier version back
+  await wave('Triangle');
+  await expect(button('Hear original')).toBeVisible();
+  await button('Hear original').click();
+  await button('Hear yours').click();
+  expect(await now()).toBe(TRIANGLE);
+  await p.click('#undo');
+  expect(await now()).toBe(SQUARE);
+  // Undo and Redo while hearing the original land on your version, and Hear yours cannot discard them
+  await button('Hear original').click();
+  await p.click('#undo');
+  expect(await now()).toBe(SAW);
+  await expect(button('Hear original')).toBeVisible();
+  await p.click('#appMenu summary');
+  await p.click('#redo');
+  expect(await now()).toBe(SQUARE);
+  // A challenge opened while hearing the original closes the Dare and gives your version back afterwards
+  await button('Hear original').click();
+  await p.click('#appMenu summary');
+  await p.click('#tryCh');
+  await expect(bar).toBeHidden();
+  expect(await p.evaluate(() => app.ui.chSnap.patch.p.oscWave)).toBe(SQUARE);
+});
+
+test('A pattern change while hearing the original saves your version, not the original', async ({ page: p }) => {
+  const wave = () => p.evaluate(() => app.S.patch.p.oscWave);
+  await p.click('#dareBtn');
+  await p.locator('#m-osc .waves button[aria-label="Square"]').click();
+  await p.locator('#dareBar').getByRole('button', { name: 'Hear original', exact: true }).click();
+  await p.locator('#grid button[data-s]').nth(1).click();
+  await expect(p.locator('#dareBar').getByRole('button', { name: 'Hear yours', exact: true })).toBeVisible();
+  expect(await wave()).toBe(2);
+  await p.waitForTimeout(900); // the autosave waits half a second
+  await p.reload();
+  await p.waitForFunction(() => window.app?.ui.ready);
+  expect(await wave()).toBe(3);
+  expect(await p.evaluate(() => !!(app.S.pats[0][0] & 2))).toBe(true);
+});
