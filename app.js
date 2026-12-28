@@ -1480,12 +1480,20 @@ function lanes() {
 }
 function centre(id) { const r = jacks[id].firstChild.getBoundingClientRect(), o = $('mods').getBoundingClientRect(); return { x: r.x + r.width / 2 - o.x, y: r.y + r.height / 2 - o.y }; }
 function wires(ghost) {
-  const svg = $('wires'); svg.textContent = ''; flows = []; cableMainMap.clear();
-  svg.classList.toggle('has-sel', !!ui.cable);
+  const svg = $('wires');
   syncSpaceState();
+  const ls = lanes();
+  const sig = ghost ? '' : `${ui.cable || ''}|${ls.map(x => x.c + ':' + x.d).join(';')}`;
+  if (!ghost && sig && sig === wires.lastSig && svg.childNodes.length) {
+    if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
+    return;
+  }
+  wires.lastSig = sig;
+  svg.textContent = ''; flows = []; cableMainMap.clear();
+  svg.classList.toggle('has-sel', !!ui.cable);
   const pal = voicePalette(), alive = vis.wasAlive;
   const add = (d, c, s, key) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); if (key) p.dataset.c = key; svg.append(p); return p; };
-  for (const { c, d, hd } of lanes()) {
+  for (const { c, d, hd } of ls) {
     const [a, b] = c.split('>'), isSel = ui.cable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
     const role = modOf(a).role, cordCol = role === 'sound' && alive ? pal.main : COL[role];
     add(d, 'shd' + dimCls, null, c);
@@ -1496,7 +1504,7 @@ function wires(ghost) {
     if (!alive) fl.style.opacity = '0';
     flows.push([fl, OUTS.indexOf(a), 0, 0, main]);
     const selectCable = () => {
-      ui.cable = c;
+      ui.cable = c; wires.lastSig = '';
       svg.classList.add('has-sel');
       svg.querySelectorAll('path[data-c]').forEach(q => { const on = q.dataset.c === c; q.classList.toggle('dim', !on && !q.classList.contains('hit')); if (q.classList.contains('back')) q.classList.toggle('sel', on); });
       cableNote();
@@ -3671,22 +3679,36 @@ function renderDareBar() {
   if (!d) { box.hidden = true; return; }
   const info = DARES[d.kind];
   box.hidden = false;
-  const switcher = el('div', { className: 'seg', role: 'group' }, ...Object.keys(DARES).map(k => {
-    const b = btn(DARES[k].label, () => startDare(k)); b.setAttribute('aria-pressed', d.kind === k); return b;
-  }));
-  switcher.setAttribute('aria-label', 'Choose a musical dare');
-  const sel = el('select', { id: 'dareSel', onchange: e => startDare(e.target.value) }, ...Object.keys(DARES).map(k => el('option', { value: k, textContent: DARES[k].label })));
-  sel.value = d.kind; sel.setAttribute('aria-label', 'Choose a musical dare');
-  const hintBtn = d.hint ? [el('button', { className: 'act', textContent: d.showHint ? 'Hide hint' : 'Hint', onclick: () => { d.showHint = !d.showHint; renderDareBar(); } })] : [];
-  const ab = el('button', { className: 'act', textContent: d.hearing === 'orig' ? 'Hear yours' : 'Hear original', onclick: toggleDareHear });
-  const kb = el('button', { className: 'act keep' + (d.solved || d.changed ? ' ready' : ''), textContent: '◈ Keep both', title: 'Turn your Original and current discovery into Patterns A and B', onclick: () => keepBothFromDare() });
-  kb.setAttribute('aria-label', 'Keep both');
-  const x = el('button', { className: 'xbtn', textContent: '×', onclick: stopDare }); x.setAttribute('aria-label', 'Close living dare');
-  box.replaceChildren(
-    el('span', { id: 'dareOrb', className: d.solved ? 'solved' : '', title: d.measurable ? (d.solved ? 'Solved' : 'Warmer as you get closer') : 'Your ears decide' }),
-    el('div', { id: 'dareCopy' }, el('div', { id: 'dareTitle', textContent: d.title || info.title }), el('div', { id: 'dareCue', textContent: d.showHint && d.hint ? d.hint : (d.cue || '') })),
-    switcher, sel, el('div', { id: 'dareActs' }, ...hintBtn, ab, kb, x)
-  );
+  if (!$('dareTitle')) {
+    const switcher = el('div', { className: 'seg', id: 'dareSeg', role: 'group' }, ...Object.keys(DARES).map(k => {
+      const b = btn(DARES[k].label, () => startDare(k)); b.dataset.dk = k; return b;
+    }));
+    switcher.setAttribute('aria-label', 'Choose a musical dare');
+    const sel = el('select', { id: 'dareSel', onchange: e => startDare(e.target.value) }, ...Object.keys(DARES).map(k => el('option', { value: k, textContent: DARES[k].label })));
+    sel.setAttribute('aria-label', 'Choose a musical dare');
+    const hintBtn = el('button', { className: 'act', id: 'dareHintBtn', textContent: 'Hint', onclick: () => { if (!ui.dare) return; ui.dare.showHint = !ui.dare.showHint; renderDareBar(); } });
+    const ab = el('button', { className: 'act', id: 'dareABBtn', textContent: 'Hear original', onclick: toggleDareHear });
+    const kb = el('button', { className: 'act keep', id: 'dareKeepBtn', textContent: '◈ Keep both', title: 'Turn your Original and current discovery into Patterns A and B', onclick: () => keepBothFromDare() });
+    kb.setAttribute('aria-label', 'Keep both');
+    const x = el('button', { className: 'xbtn', textContent: '×', onclick: stopDare }); x.setAttribute('aria-label', 'Close living dare');
+    box.replaceChildren(
+      el('span', { id: 'dareOrb' }),
+      el('div', { id: 'dareCopy' }, el('div', { id: 'dareTitle' }), el('div', { id: 'dareCue' })),
+      switcher, sel, el('div', { id: 'dareActs' }, hintBtn, ab, kb, x)
+    );
+  }
+  const orb = $('dareOrb');
+  orb.className = d.solved ? 'solved' : '';
+  orb.title = d.measurable ? (d.solved ? 'Solved' : 'Warmer as you get closer') : 'Your ears decide';
+  $('dareTitle').textContent = d.title || info.title;
+  $('dareCue').textContent = d.showHint && d.hint ? d.hint : (d.cue || '');
+  $('dareSeg').querySelectorAll('button[data-dk]').forEach(b => b.setAttribute('aria-pressed', d.kind === b.dataset.dk));
+  $('dareSel').value = d.kind;
+  const hb = $('dareHintBtn');
+  hb.hidden = !d.hint;
+  hb.textContent = d.showHint ? 'Hide hint' : 'Hint';
+  $('dareABBtn').textContent = d.hearing === 'orig' ? 'Hear yours' : 'Hear original';
+  $('dareKeepBtn').className = 'act keep' + (d.solved || d.changed ? ' ready' : '');
 }
 
 /* ---------- Perform Stage & Reversible Live Master XY Filter ---------- */
