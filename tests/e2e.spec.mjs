@@ -1149,30 +1149,85 @@ test('Perform visual identity and Cover metadata ignore muted rack edits and res
   expect(await p.evaluate(() => app.coverMeta().title)).toBe('Ratchet Teeth');
 });
 
-test('Automatic Dare nudge waits for Catch, clears on Start over, and waits for a new Catch', async ({ page: p }) => {
-  await p.evaluate(() => {
-    const r = document.querySelector('#bpm'); r.value = 160; r.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+test('Perform follows the playing transport when entering from Song or Patch', async ({ page: p }) => {
+  const check = async (mode) => {
+    await p.click('#tPerform');
+    await expect(p.locator('#pmSong')).toHaveAttribute('aria-pressed', String(mode === 'song'));
+    await expect(p.locator('#pmLoop')).toHaveAttribute('aria-pressed', String(mode === 'loop'));
+    await p.waitForFunction(m => app.ui.snap?.playing && app.ui.snap.mode === m, mode);
+  };
+  await p.click('#tSong');
   await p.click('#play');
-  await p.waitForTimeout(3400); // > 2 full bars at 160 BPM (1.5s/bar) with no Catch yet
-  await expect(p.locator('#dareNudge')).toBeHidden();
-  // Catch a sound; after 2 bars the automatic Dare invitation appears
-  await p.click('#capture');
-  await expect(p.locator('#pad3')).not.toHaveClass(/\bempty\b/);
-  await expect(p.locator('#dareNudge')).toBeVisible({ timeout: 6000 });
-  // Confirmed Start over clears the invitation and counter so it waits for a fresh Catch
-  await p.click('#appMenu summary');
-  await p.click('#reset');
-  await p.click('#reset');
-  await expect(p.locator('#dareNudge')).toBeHidden();
-  expect(await p.evaluate(() => app.ui.nudgeBars)).toBe(0);
-  await p.evaluate(() => {
-    const r = document.querySelector('#bpm'); r.value = 160; r.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  await check('song');
+  await p.click('#tPatch');
+  await check('song');
+  await p.click('#play');
+  await p.click('#tPatch');
+  await p.click('#play');
+  await check('loop');
+  await p.click('#tSong');
+  await check('loop');
+});
+
+test('Sound cables and audio sockets stay coral on a metallic patch', async ({ page: p }) => {
+  const coral = 'rgb(255, 110, 80)';
+  const checkSound = async () => {
+    for (const port of ['osc.out', 'filter.out', 'amp.out', 'fx.out']) {
+      await expect(p.locator(jack(port) + ' i')).toHaveCSS('border-top-color', coral);
+      await expect(p.locator(`#wires .cord-main[data-c^="${port}>"]`)).toHaveCSS('stroke', coral);
+    }
+    for (const port of ['filter.in', 'amp.in', 'fx.in', 'out.in']) {
+      await expect(p.locator(jack(port) + ' i')).toHaveCSS('border-top-color', coral);
+    }
+  };
+  await p.click('#play');
+  await p.click('#m-osc [aria-label="Noise"]');
+  await p.click('#m-filter [aria-label="High"]');
+  await p.locator('#p-filtCut').press('End');
+  await p.click('#fxInsert');
+  await p.click('#m-fx [aria-label="Grit"]');
+  await wire(p, 'lfo.out', 'fx.mod');
+  await expect.poll(() => p.evaluate(() => app.vis.edge)).toBeGreaterThan(0.55);
+  await checkSound();
+  await expect(p.locator('#wires .cord-main[data-c="lfo.out>fx.mod"]')).toHaveCSS('stroke', 'rgb(94, 185, 240)');
+  await p.click('#play');
+  await expect(p.locator('body')).not.toHaveClass(/alive/);
+  await checkSound();
+});
+
+test('Automatic Dare nudge waits for a complete song and clears on Start over', async ({ page: p }) => {
+  const nudge = p.locator('#dareNudge');
+  await p.locator('#bpm').press('End');
   await p.click('#play');
   await p.waitForTimeout(3400);
-  await expect(p.locator('#dareNudge')).toBeHidden();
-  // Manual Dares remain available anytime
+  await expect(nudge).toBeHidden();
+  await p.click('#capture');
+  await expect(p.locator('#pad3')).toHaveClass(/living/);
+  await p.waitForTimeout(3400); // Catch and two more loop bars are not enough.
+  await expect(nudge).toBeHidden();
+  await p.click('#play');
+  await p.click('#tSong');
+  for (let i = 3; i > 0; i--) await p.click(`#blk${i} [aria-label^="Remove "]`);
+  for (let i = 0; i < 3; i++) await p.click('#blk0 [aria-label="Shorter"]');
+  await p.click('#play');
+  await p.waitForFunction(() => app.ui.snap?.playing && app.ui.snap.mode === 'song');
+  await p.click('#play');
+  await p.click('#tPatch');
+  await p.click('#play');
+  await p.waitForTimeout(3400);
+  await expect(nudge).toBeHidden();
+  await p.click('#play');
+  await p.click('#tSong');
+  await p.click('#play');
+  await expect(p.locator('#play')).toHaveText('Play song');
+  await p.click('#tPatch');
+  await p.click('#play');
+  await expect(nudge).toBeVisible({ timeout: 6000 });
+  await menu(p, 'reset');
+  await p.click('#reset');
+  await expect(nudge).toBeHidden();
+  expect(await p.evaluate(() => app.ui.nudgeBars)).toBe(0);
+  expect(await p.evaluate(() => !!app.S.done.song)).toBe(false);
   await p.click('#dareBtn');
   await expect(p.locator('#dareBar')).toBeVisible();
 });

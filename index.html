@@ -108,15 +108,14 @@ body:not(.alive) .mod.sound{border-top-color:#CFA69B}
 body:not(.alive) .mod.down.sound{border-bottom-color:#CFA69B}
 body:not(.alive) .mod.time .jack[data-d=out] i{border-color:#D8CCA0}
 body:not(.alive) .mod.modu .jack[data-d=out] i{border-color:#A8C0CF}
-body:not(.alive) .mod.sound .jack[data-d=out] i{border-color:#CFA69B}
 body:not(.alive) .mod h3::before{opacity:.38;box-shadow:none}
 body:not(.alive) #wires .flow{opacity:0!important}
-body:not(.alive) #wires .cord-main{filter:saturate(.38) brightness(.94)}
+body:not(.alive) #wires .cord-main:not(.sound){filter:saturate(.38) brightness(.94)}
 body:not(.alive) #patchBay{background:radial-gradient(#C8C0AE 1px,transparent 1px) 8px 8px/16px 16px,#E5E0D288}
 body:not(.alive) #patchBay span{opacity:.42}
 body.alive .mod.sound{border-top-color:var(--voice)}
 body.alive .mod.down.sound{border-bottom-color:var(--voice)}
-body.alive .mod.sound .jack[data-d=out] i{border-color:var(--voice);box-shadow:0 2px 4px #1E1A2238,0 0 8px var(--voice-glow)}
+body.alive .mod.sound .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 8px #FF6E5033}
 body.alive .mod.modu .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 7px #5EB9F040}
 body.alive .mod.time .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 7px #F4C83B40}
 body.alive .mod.sound h3::before{background:var(--voice);box-shadow:0 0 0 2px color-mix(in srgb,var(--voice) 28%,transparent),0 0 8px var(--voice-glow)}
@@ -274,6 +273,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .mod.time .jack[data-d=out] i{border-color:var(--time)}.mod.modu .jack[data-d=out] i{border-color:var(--mod)}.mod.sound .jack[data-d=out] i{border-color:var(--sound)}
 .up .jack i{order:2}
 .jack[data-d=in] i{border-color:var(--ink);background:#E3DEC9}
+.jack[data-j$=".in"] i{border-color:var(--sound)}
 .jack.armed i{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 5px var(--plate)}
 .jack.can i{outline:3px dashed var(--ink);outline-offset:2px}
 .point{animation:pt 1s 4}@keyframes pt{50%{box-shadow:0 0 0 6px var(--plate);outline:3px solid var(--ink)}}
