@@ -936,8 +936,11 @@ test('queued pattern switch never drops an active step press or shifts the grid'
 
 test('Edit follows Play by default and Lock edit pins a pattern during playback', async ({ page: p }) => {
   await p.press('#bpm', 'End');
-  await p.click('#play');
-  await p.click('#cue1');
+  // Queue B before the first audio worklet has finished loading.
+  await p.evaluate(() => {
+    document.querySelector('#play').click();
+    document.querySelector('#cue1').click();
+  });
   await p.waitForFunction(() => app.ui.playPat === 1, { timeout: 6000 });
   expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([1, 1, false]);
   await expect(p.locator('#patWarn')).toBeHidden();

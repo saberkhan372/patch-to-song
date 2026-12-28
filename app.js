@@ -320,7 +320,10 @@ async function play(mode) {
   const run = ++ui.run; lastPat = -1;
   ui.playing = true; transport(); pattern(); await audio(); if (ui.mode === 'song') await tune(); if (!ui.playing || ui.run !== run) return;
   sync(); if (ui.mode === 'loop') send({ t: 'queue', pat: ui.playPat }), send({ t: 'set', v: { cur: ui.playPat } });
-  send({ t: 'play', mode: ui.mode, run }); did('play');
+  send({ t: 'play', mode: ui.mode, run });
+  // Play clears the engine queue. Restore a pattern picked while audio was loading.
+  if (ui.mode === 'loop' && ui.queued != null) send({ t: 'queue', pat: ui.queued });
+  did('play');
 }
 function stop(capped) {
   const isCap = capped === true;
