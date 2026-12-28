@@ -14,6 +14,8 @@
   --lip:#B3AC98;
   --time-edge:#C79E1E;--sound-edge:#C94930;--sound-lip:#B53E26;--danger-edge:#A52230;
   --screen-line:#352F3C;--screen-lip:#141018;
+  /* Acoustic visual identity tokens (continuously driven by live sound + patch physics) */
+  --voice:#FF6E50;--voice-hi:#F4C83B;--voice-tint:rgba(255,110,80,.06);--voice-glow:rgba(255,110,80,.20);--screen-live:#1E1A22;
   /* Four text sizes: name, control, label, mark */
   --t1:18px;--t2:15px;--t3:13px;--t4:11px;
   /* Three corners: screens are square-ish, things you press are soft, panels are softest. Round = things you turn or plug. */
@@ -37,7 +39,7 @@ button:disabled{opacity:.38;cursor:default;filter:none;box-shadow:none}
 .dim{color:var(--soft)}
 
 /* Top single-row hardware transport bar */
-header{background:var(--panel);padding:5px max(12px,1.2vw);border-bottom:1.5px solid var(--line);flex:none;flex-wrap:nowrap!important;gap:6px!important;min-height:52px}
+header{position:relative;background:var(--panel);padding:5px max(12px,1.2vw);border-bottom:1.5px solid var(--line);flex:none;flex-wrap:nowrap!important;gap:6px!important;min-height:52px}
 header h1{margin-right:2px;white-space:nowrap}
 header button,header select{min-height:40px;padding:0 10px;white-space:nowrap;font-weight:600}
 header select{height:40px;line-height:38px;padding:0 24px 0 10px}
@@ -56,7 +58,7 @@ header select{height:40px;line-height:38px;padding:0 24px 0 10px}
 .tempo input{width:70px}.tempo output{min-width:26px;color:var(--ink);font-variant-numeric:tabular-nums}
 #preset{max-width:118px;font-size:var(--t2)}
 #cue{display:flex}#cue button{padding:0 8px;min-width:32px}
-[data-view=song] #cue,[data-view=song] #preset{display:none}
+[data-view=song] #cue,[data-view=song] #preset,[data-view=perform] #cue,[data-view=perform] #preset{display:none}
 #tPads{display:none}
 .seg button.queued{box-shadow:inset 0 0 0 2px var(--time-edge);animation:queued .6s steps(2,jump-none) infinite alternate}@keyframes queued{to{background:var(--time)}}
 
@@ -65,8 +67,8 @@ details.more{position:relative}
 details.more summary{list-style:none;min-height:40px;display:inline-flex;align-items:center;justify-content:center;padding:0 11px;border-radius:var(--r-key);background:var(--plate);border:1px solid var(--line);box-shadow:0 2px 0 var(--lip);cursor:pointer;font-weight:700}
 details.more summary::-webkit-details-marker{display:none}
 details.more[open] summary{background:var(--ink);color:var(--plate);border-color:var(--ink)}
-details.more .menu{position:absolute;top:calc(100% + 6px);right:0;z-index:45;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px;display:grid;gap:5px;min-width:224px;box-shadow:0 10px 28px #1E1A2238}
-details.more .menu button{background:var(--bg);text-align:left;width:100%;min-height:38px;font-size:var(--t2);box-shadow:none}
+details.more .menu{position:absolute;top:calc(100% + 6px);right:0;z-index:45;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px;display:grid;gap:5px;width:232px;max-width:calc(100vw - 16px);box-shadow:0 10px 28px #1E1A2238}
+details.more .menu button{background:var(--bg);text-align:left;width:100%;min-height:38px;font-size:var(--t2);box-shadow:none;white-space:normal;line-height:1.2;padding:6px 10px}
 details.more .menu button:hover:not(:disabled){background:var(--panel)}
 details.more .menu hr{border:0;border-top:1px solid var(--line);margin:2px 0}
 #rec.on,#take.on{background:var(--danger)!important;color:#fff!important;border-color:var(--danger-edge)!important}
@@ -91,7 +93,96 @@ body.wide-rack:not([data-view=pads]) #right{display:none}
 body.wide-rack[data-view=pads] #stage{display:none}
 main>div{overflow:auto;padding:2px 2px 3px;display:flex;flex-direction:column;gap:7px;min-height:0}
 section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
-[data-view=song] #patch,body:not([data-view=song]) #song{display:none}
+[data-view=song] #patch,[data-view=perform] #patch,body:not([data-view=song]) #song,body:not([data-view=perform]) #perform{display:none}
+[data-view=perform] main{grid-template-columns:minmax(0,1fr)}
+[data-view=perform] #right{display:none}
+[data-view=perform] #wideBtn{display:none}
+
+/* Living Instrument vitality: quiet architectural stillness in silence, acoustic electricity as you play */
+.mod{transition:outline-color .14s,box-shadow .35s ease,background .35s ease,border-color .45s ease}
+.mod h3::before{transition:background .45s ease,opacity .45s ease,box-shadow .45s ease}
+.mod canvas{transition:box-shadow .4s ease,border-color .4s ease,background .5s ease}
+body:not(.alive) .mod.time{border-top-color:#D8CCA0}
+body:not(.alive) .mod.modu{border-top-color:#A8C0CF}
+body:not(.alive) .mod.sound{border-top-color:#CFA69B}
+body:not(.alive) .mod.down.sound{border-bottom-color:#CFA69B}
+body:not(.alive) .mod.time .jack[data-d=out] i{border-color:#D8CCA0}
+body:not(.alive) .mod.modu .jack[data-d=out] i{border-color:#A8C0CF}
+body:not(.alive) .mod h3::before{opacity:.38;box-shadow:none}
+body:not(.alive) #wires .flow{opacity:0!important}
+body:not(.alive) #wires .cord-main:not(.sound){filter:saturate(.38) brightness(.94)}
+body:not(.alive) #patchBay{background:radial-gradient(#C8C0AE 1px,transparent 1px) 8px 8px/16px 16px,#E5E0D288}
+body:not(.alive) #patchBay span{opacity:.42}
+body.alive .mod.sound{border-top-color:var(--voice)}
+body.alive .mod.down.sound{border-bottom-color:var(--voice)}
+body.alive .mod.sound .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 8px #FF6E5033}
+body.alive .mod.modu .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 7px #5EB9F040}
+body.alive .mod.time .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 7px #F4C83B40}
+body.alive .mod.sound h3::before{background:var(--voice);box-shadow:0 0 0 2px color-mix(in srgb,var(--voice) 28%,transparent),0 0 8px var(--voice-glow)}
+body.alive .mod.modu h3::before{box-shadow:0 0 0 2px #5EB9F040,0 0 7px #5EB9F055}
+body.alive .mod.time h3::before{box-shadow:0 0 0 2px #F4C83B44,0 0 7px #F4C83B55}
+body.alive .mod canvas{background:var(--screen-live)}
+body.alive .mod.sound canvas{border-color:color-mix(in srgb,var(--voice) 38%,var(--screen-line));box-shadow:inset 0 2px 7px #00000088,0 0 14px var(--voice-glow)}
+body.alive .mod.modu canvas{border-color:color-mix(in srgb,var(--mod) 34%,var(--screen-line));box-shadow:inset 0 2px 7px #00000088,0 0 12px #5EB9F024}
+body.alive #patchBay{background:radial-gradient(color-mix(in srgb,var(--voice) 36%,#B8B09A) 1px,transparent 1px) 8px 8px/16px 16px,linear-gradient(180deg,#E2DCCB66 0%,var(--voice-tint) 100%);border-color:color-mix(in srgb,var(--voice) 28%,#C4BDA8)}
+body.alive #patchBay span{color:color-mix(in srgb,var(--voice) 32%,#7F7664);opacity:.72}
+body.alive .mod.sound input[type=range]::-webkit-slider-thumb{background:var(--voice)}
+body.alive .mod.sound .waves [aria-pressed=true]{color:var(--voice)}
+/* Causality wake-wave when a cable connects or an upstream control moves */
+.mod.woke{box-shadow:0 2px 0 var(--lip),0 0 0 2px var(--wake-col,var(--voice)),0 0 16px color-mix(in srgb,var(--wake-col,var(--voice)) 30%,transparent)!important}
+/* Dare alignment resonance directly on relevant modules */
+body.dare-on .mod.dare-focus{box-shadow:0 2px 0 var(--lip),0 0 0 1.5px color-mix(in srgb,var(--warm,#5EB9F0) 65%,transparent),inset 0 1px 0 #ffffffdd}
+body.dare-on .mod.dare-focus canvas{border-color:var(--warm,#5EB9F0);box-shadow:inset 0 2px 6px #00000088,0 0 14px color-mix(in srgb,var(--warm,#5EB9F0) 32%,transparent)}
+body.dare-solved .mod.dare-focus{box-shadow:0 2px 0 var(--lip),0 0 0 2px #F4C83B,0 0 18px #F4C83B40}
+body.dare-solved #dareBar{border-top-color:#F4C83B;box-shadow:0 -8px 26px #14101B66,inset 0 1px 22px #F4C83B38}
+
+/* Living Ear-First Provocation Bar (docked to #tapeSlot bottom — 0px stolen from rack, wraps cleanly on narrow screens!) */
+#dareBar{position:absolute;left:0;right:0;bottom:0;min-height:100%;z-index:7;background:linear-gradient(90deg,#16131E 0%,#221B2D 100%);color:var(--screen-ink);border-top:2px solid var(--warm,#5EB9F0);padding:5px max(12px,1.2vw);display:flex;align-items:center;gap:6px 7px;flex-wrap:nowrap;box-shadow:0 -6px 22px #14101B55,inset 0 1px 16px color-mix(in srgb,var(--warm,#5EB9F0) 24%,transparent);transition:border-color .4s ease,box-shadow .4s ease}
+#dareBar[hidden]{display:none!important}
+#dareOrb{width:13px;height:13px;border-radius:50%;flex:none;background:var(--warm,#5EB9F0);box-shadow:0 0 12px var(--warm,#5EB9F0);transition:background .35s ease,box-shadow .35s ease}
+#dareOrb.solved{background:#F4C83B;box-shadow:0 0 0 3px #16131E,0 0 0 4.5px #F4C83B,0 0 16px #F4C83Baa}
+#dareCopy{flex:1 1 200px;min-width:0;display:grid;gap:1px}
+#dareTitle{font-size:var(--t3);font-weight:700;line-height:1.15;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareCue{font-size:var(--t4);color:#CBC3D6;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareBar .seg{background:#120F18;border-color:#3A3248;flex:none}
+#dareBar .seg button{color:#CBC3D6;min-height:28px;padding:0 7px;font-size:var(--t4)}
+#dareBar .seg button[aria-pressed=true]{background:var(--warm,#5EB9F0);color:#14101B}
+#dareSel{display:none;height:30px;min-height:30px;padding:0 22px 0 8px;background-color:#2E273B;color:#F7F2EB;border-color:#4B415E;font-size:var(--t4);font-weight:700;box-shadow:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23F7F2EB' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-position:right 7px center;flex:none}
+#dareActs{display:flex;align-items:center;gap:5px;flex:none;flex-wrap:wrap}
+#dareBar button.act{min-height:30px;padding:0 9px;font-size:var(--t4);font-weight:700;background:#2E273B;color:#F7F2EB;border-color:#4B415E;box-shadow:none;white-space:nowrap;flex:none}
+#dareBar button.keep{background:linear-gradient(180deg,#F7D15C 0%,#E8A22B 100%);color:#19141E;border:1px solid #FFE494;box-shadow:0 1px 0 #8F5E0E,inset 0 1px 0 #FFF4CC;letter-spacing:.01em}
+#dareBar button.keep.ready{box-shadow:0 0 0 2px #16131E,0 0 0 3.5px #F4C83B,0 0 16px #F4C83B77}
+#dareBar button.xbtn{min-height:28px;min-width:28px;padding:0 6px;background:none;border:0;color:#ABA1B9;font-size:var(--t1);box-shadow:none;flex:none}
+@media(max-width:960px){
+  #tapeSlot:has(#dareBar:not([hidden])) #tapeBar{display:none}
+  #dareBar{position:relative;left:auto;right:auto;bottom:auto;min-height:0;flex-wrap:wrap;padding:6px 10px;gap:5px}
+  #dareBar .seg{display:none}
+  #dareSel{display:inline-block;padding:0 18px 0 6px}
+  #dareBar button.act{padding:0 7px}
+  #dareCopy{flex:1 0 100%;order:2}
+  #dareTitle,#dareCue{white-space:normal;overflow:visible;text-overflow:clip}
+  #dareActs{flex:1 1 auto;justify-content:flex-end}
+}
+#dareNudge{display:inline-flex;align-items:center;gap:5px;background:#1E1A22;color:var(--screen-ink);padding:1px 4px 1px 8px;border-radius:var(--r-key);font-size:var(--t4);font-weight:600;height:26px;flex:1 1 auto;min-width:0;overflow:hidden}
+#dareNudge span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareNudge[hidden]{display:none!important}
+#dareNudge button{flex:none;min-width:34px;min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);background:var(--time);color:var(--ink);border:0;box-shadow:none}
+#dareNudge .nx{min-width:24px;background:none;color:#ABA1B9;padding:0}
+
+/* Perform Stage: full-viewport sound-reactive graphical score + expressive controls */
+#perform{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:7px}
+#stageWrap{position:relative;flex:1 1 0;min-height:180px;border-radius:var(--r-panel);background:#0E0B14;border:1.5px solid #352F3C;overflow:hidden;box-shadow:inset 0 2px 24px #00000099,0 4px 16px #1E1A2226}
+#stageCanvas{width:100%;height:100%;display:block}
+#stageHud{position:absolute;top:10px;left:14px;right:14px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:var(--t4);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#DDD6E8b8}
+#stagePart{font-size:var(--t2);letter-spacing:-.01em;text-transform:none;color:#F7F2EB;text-shadow:0 1px 10px #000000aa}
+#perfBar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px 10px;box-shadow:0 2px 0 var(--lip)}
+#perfCue{display:flex;gap:5px}
+#perfCue button{min-width:48px;min-height:46px;font-size:var(--t2);font-weight:700}
+#perfCue button.queued{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#perfXYWrap{position:relative;display:flex;align-items:center;gap:6px;flex:1 1 180px;max-width:300px}
+#perfXY{width:100%;height:48px;background:#1A1523;border:1.5px solid #352F3C;border-radius:var(--r-key);touch-action:none;cursor:crosshair;display:block}
+#perfHold{min-height:36px;padding:0 9px;font-size:var(--t4);font-weight:700}
+#perfRec.on{background:var(--danger);color:#fff;border-color:var(--danger-edge)}
 .pan{overflow-x:auto;overflow-y:hidden;flex:1 0 auto;display:flex}
 
 /* Hardware Modular Rack: compact modules + wide open central Patch Bay */
@@ -178,10 +269,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .jacks{display:flex;justify-content:space-around;flex:none;margin:0 -9px}.up .jacks{margin-bottom:-15px}.down .jacks{margin-top:-15px}.wide .jacks{padding-left:50%}
 .jack{display:grid;justify-items:center;gap:1px;background:none;border:0;box-shadow:none;padding:0;min-width:44px;min-height:46px;font-size:var(--t4);font-weight:700;line-height:1.1;color:var(--ink);position:relative;z-index:3;touch-action:none;user-select:none;-webkit-user-select:none}
 .jack:hover,.jack:active{filter:none;transform:none;box-shadow:none}
-.jack i{width:30px;height:30px;border-radius:50%;background:var(--screen);border:5px solid var(--sound);box-shadow:0 2px 4px #1E1A2238;pointer-events:none}
+.jack i{width:30px;height:30px;border-radius:50%;background:var(--screen);border:5px solid var(--sound);box-shadow:0 2px 4px #1E1A2238;pointer-events:none;transition:border-color .45s ease,box-shadow .45s ease}
 .mod.time .jack[data-d=out] i{border-color:var(--time)}.mod.modu .jack[data-d=out] i{border-color:var(--mod)}.mod.sound .jack[data-d=out] i{border-color:var(--sound)}
 .up .jack i{order:2}
 .jack[data-d=in] i{border-color:var(--ink);background:#E3DEC9}
+.jack[data-j$=".in"] i{border-color:var(--sound)}
 .jack.armed i{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 5px var(--plate)}
 .jack.can i{outline:3px dashed var(--ink);outline-offset:2px}
 .point{animation:pt 1s 4}@keyframes pt{50%{box-shadow:0 0 0 6px var(--plate);outline:3px solid var(--ink)}}
@@ -193,7 +285,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #wires .hit:focus-visible{stroke:#201F1D38;outline:none}
 #wires .shd{stroke:#1E1A2228;stroke-width:11;transform:translateY(3px)}
 #wires .back{stroke:#1E1A22;stroke-width:9.5}#wires .sel{stroke:var(--ink);stroke-width:15}
-#wires .flow{stroke:#fff;stroke-width:2.6;stroke-dasharray:3 15}
+#wires .cord-main{transition:filter .45s ease,stroke .45s ease}
+#wires .flow{stroke:#fff;stroke-width:2.2;stroke-dasharray:2 22;transition:opacity .35s ease}
+#wires .pulses{pointer-events:none}
 #wires.has-sel path.dim{opacity:.28}
 /* Compact floating cable pill inside Patch Bay — never covers the Live Tape! */
 #cablePop{position:absolute;z-index:9;transform:translate(-50%,-50%);background:#1E1A22f5;color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:4px 7px;display:flex;align-items:center;gap:6px;box-shadow:0 8px 22px #1E1A2255;font-size:var(--t4);font-weight:600;white-space:nowrap;pointer-events:auto}
@@ -338,9 +432,14 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .pad.hit{background:var(--sound);color:var(--ink);border-color:var(--sound-edge);transform:scale(.97) translateY(1px)}
 .pad.confirm{outline:3px solid var(--danger);outline-offset:1px;background:var(--danger);color:#fff}
 .pad.caught{animation:catchPop .42s cubic-bezier(.2,1.4,.4,1)}
+.pad.preserved{animation:keepSeal .78s cubic-bezier(.22,1.25,.36,1)}
 .pad.shiver{animation:padShiver .22s ease-in-out}
 .pad.rippled{animation:rippleWave .34s cubic-bezier(.2,1.5,.4,1)}
 @keyframes catchPop{0%{transform:scale(.8) translateY(-16px);box-shadow:0 0 0 6px var(--sound)}60%{transform:scale(1.03) translateY(1px);box-shadow:0 0 0 4px var(--sound)}100%{transform:none}}
+@keyframes keepSeal{0%{transform:scale(.92) translateY(-4px);box-shadow:0 0 0 2px #16131E,0 0 0 5px #F4C83B,0 0 24px #F4C83Baa}45%{transform:scale(1.03);box-shadow:0 0 0 2px #16131E,0 0 0 4px #F4C83B,0 0 18px #F4C83B66}100%{transform:none;box-shadow:0 3px 0 var(--screen-lip),inset 0 1px 0 #ffffff1c}}
+#keepArcOverlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:55;overflow:visible}
+#keepArcOverlay path{fill:none;stroke-linecap:round;animation:arcSweep .86s cubic-bezier(.22,.9,.28,1) forwards}
+@keyframes arcSweep{0%{stroke-dashoffset:var(--arc-len);opacity:.15}28%{opacity:1}78%{stroke-dashoffset:0;opacity:.95}100%{stroke-dashoffset:0;opacity:0}}
 @keyframes padShiver{0%,100%{transform:none}30%{transform:translateX(-1.5px) rotate(-.6deg);filter:brightness(1.22)}70%{transform:translateX(1.5px) rotate(.6deg);filter:brightness(1.18)}}
 @keyframes rippleWave{0%{transform:scale(.92);box-shadow:0 0 0 5px var(--screen-ink);filter:brightness(1.4)}55%{transform:scale(1.04) translateY(-2px);box-shadow:0 0 0 3px var(--screen-ink)}100%{transform:none}}
 .pad.child-osc{border-top:4px solid var(--sound)}.pad.child-lfo{border-top:4px solid var(--mod)}.pad.child-both{border-top:4px solid var(--screen-ink)}
@@ -390,7 +489,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 /* In-place Hardware Status Strip inside #tapeSlot (0px overlap on synth sliders or Ripple!) */
 #note{position:absolute;inset:0;z-index:8;background:#1E1A22f8;color:var(--screen-ink);padding:4px max(12px,1.2vw);font-size:var(--t3);line-height:1.2;gap:8px;flex-wrap:nowrap;overflow:hidden}
-#tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244}
+#tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden]),#dareBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244}
 #note[hidden]{display:none!important}
 #note span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #note button{min-height:34px;padding:0 10px;font-size:var(--t3);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none;flex:0 0 auto;white-space:nowrap}
@@ -410,6 +509,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #peelGhost.lfo small{color:var(--mod)}
 
 /* Responsive Breakpoints */
+@media(max-width:1339px) and (pointer:fine){#patTools{gap:3px}#patTools button{padding:0 7px}}
+@media(min-width:1340px){main{grid-template-columns:minmax(0,1.92fr) minmax(472px,1fr)}body.wide-rack main{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1240px){
   main{grid-template-columns:minmax(0,1fr)}
   h1,#wideBtn{display:none}
@@ -425,8 +526,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   .tempo input{width:56px}
   #cue button{padding:0 6px;min-width:28px}
   #preset{max-width:96px}
+  #dareBtn{display:none}
 }
-@media(max-height:710px){
+@media(max-height:756px){
   header{min-height:46px;padding-block:3px}
   header button,header select,details.more summary{min-height:36px;height:36px;line-height:34px}
   main{padding-block:3px}
@@ -439,13 +541,19 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #deck{padding-block:4px}.pad{height:50px}
   #handBar{padding-block:3px}#keys button,#handSteps button[data-hs]{min-height:36px}
 }
-@media(pointer:coarse){.num{min-height:44px}}
+@media(max-height:620px) and (pointer:fine){ /* a 720p laptop with the browser's own bars showing */
+  .pad{height:44px;min-height:44px}#tapeBar{min-height:38px;padding-block:1px}
+  #rowTop{flex-basis:164px}#rowBot{flex-basis:174px}#grid{grid-auto-rows:minmax(17px,1fr)}
+}
+@media(pointer:coarse){.num,#patTools .sw-num,#accBrush{min-height:44px}}
 @media(max-width:860px){
   header{gap:3px!important;padding:4px 8px}
-  header button,header select{padding:0 7px;font-size:var(--t3)}
-  header select{padding:0 20px 0 7px}#preset{max-width:84px}
-  #play{min-width:88px}#live{min-width:68px}
-  .tempo input{width:44px}#cue .patlbl{display:none}
+  header button,header select{padding:0 6px;font-size:var(--t3)}
+  header select{padding:0 18px 0 6px}#preset{max-width:72px}
+  #play{min-width:78px}#live{min-width:60px}#dareBtn{display:none}
+  .tempo input{width:34px}#cue .patlbl{display:none}
+  #cue button{min-width:24px;padding:0 5px}
+  #viewSeg button{padding:0 6px}
   #rowTop{flex:0 1 196px;min-height:172px;grid-template-columns:1.5fr 1.25fr .95fr}
   #rowBot{flex:0 1 224px;min-height:204px}
   #patchBay{flex:1 1 56px;min-height:40px}
@@ -455,10 +563,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 }
 @media(max-width:760px){
   header{flex-wrap:wrap!important}
+  #appMenu{position:static}#appMenu .menu{right:8px;left:auto;top:calc(100% + 4px)}
   #deck{flex-wrap:wrap}#padsWrap{flex:1 0 100%}#pads{flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
   #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
 }
-@media(prefers-reduced-motion:reduce){.mod.landed{animation:none}.seg button.queued{animation:none;background:var(--time)}#capture.fading::after{animation-timing-function:steps(4)}.point,.pad.caught,.pad.shiver,.pad.rippled{animation:none!important}.pad.shiver,.pad.rippled{filter:brightness(1.25)}.point{outline:3px solid var(--ink)}}
+@media(prefers-reduced-motion:reduce){.mod,.mod canvas,.mod h3::before,#wires .cord-main,#wires .flow,#dareBar,#dareOrb{transition:none!important}.mod.landed{animation:none}.seg button.queued{animation:none;background:var(--time)}#capture.fading::after{animation-timing-function:steps(4)}.point,.pad.caught,.pad.preserved,.pad.shiver,.pad.rippled,#keepArcOverlay path{animation:none!important}.pad.shiver,.pad.rippled,.pad.preserved{filter:brightness(1.22)}.point{outline:3px solid var(--ink)}}
 </style></head><body>
 <header class="row">
  <h1>Patch to song</h1>
@@ -466,10 +575,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  <button id="live" title="Hear the patch along with the pads">Patch on</button>
  <label class="tempo">BPM <input type="range" id="bpm" min="60" max="160"><output id="bpmO"></output></label>
  <div class="seg" id="cue" role="group" aria-label="Play or queue pattern"></div>
- <div class="seg" id="viewSeg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button></div>
+ <div class="seg" id="viewSeg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button><button id="tPerform">Perform</button></div>
  <select id="preset" aria-label="Load a patch"></select>
  <span class="grow"></span>
  <button id="takePill" hidden aria-label="Stop recording live take">● Stop 0:00</button>
+ <button id="dareBtn" aria-pressed="false" title="Living musical dares: Make it nervous, Make it breathe, Bring it back in disguise, and Keep both">Dares</button>
  <button id="wideBtn" aria-pressed="false" title="Expand Patch rack to full width">⤢ Wide</button>
  <button id="undo">Undo</button>
  <button id="earBtn" aria-pressed="false" title="Hide scopes and animations to focus by ear">Ear</button>
@@ -478,6 +588,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <button id="take" aria-pressed="false" aria-label="Record live audio to WAV">Rec take (WAV)</button>
   <button id="nudge" title="Make small random changes to this patch">Surprise patch</button>
   <hr>
+  <button id="tryDare" title="Living ear-first musical dares with Keep both">Living dares</button>
   <button id="tryCh" title="Short predict-and-repair synth challenges">Challenges</button>
   <button id="replayG">Show guide</button>
   <hr>
@@ -501,6 +612,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     <button id="drawMv" aria-pressed="false" title="Draw a filter sweep or a volume build across a part">Draw move</button>
     <button id="wav" hidden>Save as WAV</button>
     <button id="shareSong" title="Copy a zero-server link for this song">Share song</button>
+    <button id="coverBtn" title="Download a 1080×1080 graphic-score album cover PNG from your song">Cover PNG</button>
     <div class="seg" id="launch" role="group" aria-label="Launch a pattern"></div>
     <span class="grow"></span>
     <span id="len" class="dim" style="font-weight:700;font-variant-numeric:tabular-nums"></span>
@@ -508,11 +620,25 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
    <p id="rule"></p>
    <div class="scroll tall"><div id="lanes"></div></div>
   </section>
+  <section id="perform" aria-label="Perform stage">
+   <div id="stageWrap">
+    <canvas id="stageCanvas" aria-label="Sound-reactive graphical score of your music"></canvas>
+    <div id="stageHud"><span id="stagePart">Perform · Live Score</span><span id="stageMeta">100 BPM · Minor</span></div>
+   </div>
+   <div id="perfBar">
+    <div class="seg" id="perfMode" role="group" aria-label="Performance playback mode"><button id="pmLoop" aria-pressed="true">Loop</button><button id="pmSong" aria-pressed="false">Song</button></div>
+    <div id="perfCue" role="group" aria-label="Launch pattern"></div>
+    <div id="perfXYWrap"><canvas id="perfXY" aria-label="Live master filter XY pad: drag sideways for Cutoff, up and down for Peak resonance"></canvas><button id="perfHold" aria-pressed="false" title="Hold live filter position on release">Hold</button></div>
+    <span class="grow"></span>
+    <button id="perfRec" aria-pressed="false">Rec take</button>
+    <button id="perfCover" title="Export 1080×1080 graphic-score album artwork">Cover PNG</button>
+   </div>
+  </section>
  </div>
  <div id="right">
   <div id="edit"></div>
   <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
-  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
+  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
   <div class="scroll fill"><div id="grid"></div></div>
  </div>
 </main>
@@ -527,6 +653,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <div id="placeBar" hidden class="row" aria-live="polite"></div>
   <div id="rippleBar" hidden class="row" aria-live="polite"></div>
   <div id="sharedBar" hidden class="row" aria-live="polite"></div>
+  <div id="dareBar" hidden role="region" aria-label="Living musical dare"></div>
   <div id="note" hidden class="row" aria-live="polite"></div>
   <div id="tapeBar" role="region" aria-label="Live rolling tape">
    <button id="back" aria-expanded="false" aria-controls="rewind" title="Open the last 30 seconds of tape">30s</button>

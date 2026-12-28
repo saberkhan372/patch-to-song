@@ -723,10 +723,10 @@ test.describe('keyboard only and accessibility', () => {
       await expect(p.locator(':focus')).toHaveAccessibleName('Play or queue pattern ' + 'ABCD'[i]);
       await expect(p.locator(':focus')).toHaveAttribute('aria-pressed', String(i === 0));
     }
-    await tabSequence(p, ['#tPatch', '#tSong', '#preset', '#wideBtn', '#earBtn', '#appMenu summary']);
+    await tabSequence(p, ['#tPatch', '#tSong', '#tPerform', '#preset', '#dareBtn', '#wideBtn', '#earBtn', '#appMenu summary']);
     await expect(p.locator(':focus')).toHaveAccessibleName('More tools and menu');
     await p.keyboard.press('Enter');
-    await tabSequence(p, ['#take', '#nudge', '#tryCh']);
+    await tabSequence(p, ['#take', '#nudge', '#tryDare', '#tryCh']);
     await p.keyboard.press('Escape');
     await expect(p.locator('#tryCh')).toBeHidden();
     await tabSequence(p, ['#scaleSel', '#n0']);
@@ -936,8 +936,11 @@ test('queued pattern switch never drops an active step press or shifts the grid'
 
 test('Edit follows Play by default and Lock edit pins a pattern during playback', async ({ page: p }) => {
   await p.press('#bpm', 'End');
-  await p.click('#play');
-  await p.click('#cue1');
+  // Queue B before the first audio worklet has finished loading.
+  await p.evaluate(() => {
+    document.querySelector('#play').click();
+    document.querySelector('#cue1').click();
+  });
   await p.waitForFunction(() => app.ui.playPat === 1, { timeout: 6000 });
   expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([1, 1, false]);
   await expect(p.locator('#patWarn')).toBeHidden();
@@ -956,6 +959,59 @@ test('Edit follows Play by default and Lock edit pins a pattern during playback'
   await p.waitForFunction(() => app.ui.playPat === 2, { timeout: 6000 });
   expect(await p.evaluate(() => [app.ui.playPat, app.ui.editPat, app.ui.editLock])).toEqual([2, 2, false]);
   await expect(p.locator('#patWarn')).toBeHidden();
+});
+
+test('Living Instrument: Dare Keep both consent, 1-Undo, Perform Song XY, and Cover PNG export', async ({ page: p }) => {
+  await p.click('#dareBtn');
+  await expect(p.locator('#dareBar')).toBeVisible();
+  await expect(p.locator('#mods')).toBeInViewport({ ratio: 0.99 });
+  await expect(p.locator('#dareTitle')).toContainText('nervous');
+  await expect(p.locator('#dareCue')).not.toContainText('LFO Out');
+  await wire(p, 'lfo.out', 'filter.mod');
+  // A/B comparison + Keep both must restore the active wave button and monitor patch cleanly
+  await p.locator('#m-osc .waves button[aria-label="Square"]').click();
+  await expect(p.locator('#m-osc .waves button[aria-label="Square"]')).toHaveAttribute('aria-pressed', 'true');
+  await p.locator('#dareBar').getByRole('button', { name: 'Hear original', exact: true }).click();
+  await expect(p.locator('#m-osc .waves button[aria-label="Saw"]')).toHaveAttribute('aria-pressed', 'true');
+  // Pair 1 (Pads 4 & 5) — 1 Undo must reverse both pads, and rack must restore Square!
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await expect(p.locator('#m-osc .waves button[aria-label="Square"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await p.evaluate(() => app.S.patch.p.oscWave)).toBe(3);
+  await expect(p.locator('#pad3')).toHaveClass(/living/);
+  await expect(p.locator('#pad4')).toHaveClass(/living/);
+  expect(await p.evaluate(() => [!!(app.S.pats[0][3] & 1), !!(app.S.pats[1][4] & 1)])).toEqual([true, true]);
+  await p.click('#undo');
+  expect(await p.evaluate(() => [app.S.pads[3], app.S.pads[4]])).toEqual([null, null]);
+  // Re-create Pair 1 (Pads 4 & 5) + Pair 2 (Pads 6 & 7) -> only Pad 8 empty (1 free slot)
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  const snapBefore = await p.evaluate(() => ({ pads: app.S.pads.map(q => q?.sid || null), pats: app.S.pats, undoDisabled: document.querySelector('#undo').disabled }));
+  await p.locator('#dareBar').getByRole('button', { name: 'Argue', exact: true }).click();
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await expect(p.locator('#note')).toContainText('Keep both needs 2 pad slots');
+  await p.locator('#note').getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await p.evaluate(() => ({ pads: app.S.pads.map(q => q?.sid || null), pats: app.S.pats, undoDisabled: document.querySelector('#undo').disabled }))).toEqual(snapBefore);
+  // Confirm replacement fills all 8 pads (0 free slots); next Keep both must also ask before overwriting
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await p.locator('#note').getByRole('button', { name: 'Replace & Keep both', exact: true }).click();
+  const fullSnap = await p.evaluate(() => app.S.pads.map(q => q?.sid || null));
+  expect(fullSnap.every(Boolean)).toBe(true);
+  await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await expect(p.locator('#note')).toContainText('Keep both needs 2 pad slots');
+  await p.locator('#note').getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await p.evaluate(() => app.S.pads.map(q => q?.sid || null))).toEqual(fullSnap);
+  await p.locator('#dareBar .xbtn').click();
+  await expect(p.locator('#dareBar')).toBeHidden();
+  // Perform stage + Song mode XY pad leaves patch recipes untouched
+  await p.click('#tPerform');
+  await expect(p.locator('#stageCanvas')).toBeVisible();
+  await p.click('#pmSong');
+  const cutBefore = await p.evaluate(() => app.S.patch.p.filtCut);
+  const xy = await p.locator('#perfXY').boundingBox();
+  await drag(p, [xy.x + 20, xy.y + 12], [xy.x + xy.width - 20, xy.y + xy.height - 12]);
+  expect(await p.evaluate(() => app.S.patch.p.filtCut)).toBe(cutBefore);
+  const [cover] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.click('#perfCover')]);
+  expect(cover.suggestedFilename()).toBe('patch-to-song-cover.png');
 });
 
 test('Ripple bar updates on pad rename and shared preview Return stays clickable after WAV export', async ({
@@ -981,4 +1037,200 @@ test('Ripple bar updates on pad rename and shared preview Return stays clickable
   } finally {
     await q.close();
   }
+});
+
+test('Dares never lose a change made while hearing the original', async ({ page: p }) => {
+  const bar = p.locator('#dareBar');
+  const button = (name) => bar.getByRole('button', { name, exact: true });
+  const wave = (name) => p.locator(`#m-osc .waves button[aria-label="${name}"]`).click();
+  const now = () => p.evaluate(() => app.S.patch.p.oscWave);
+  const [, TRIANGLE, SAW, SQUARE] = [0, 1, 2, 3];
+  await p.click('#dareBtn');
+  await wave('Square');
+  await button('Hear original').click();
+  expect(await now()).toBe(SAW);
+  // Changing the patch starts a new version from the original, and Undo brings the earlier version back
+  await wave('Triangle');
+  await expect(button('Hear original')).toBeVisible();
+  await button('Hear original').click();
+  await button('Hear yours').click();
+  expect(await now()).toBe(TRIANGLE);
+  await p.click('#undo');
+  expect(await now()).toBe(SQUARE);
+  // Undo and Redo while hearing the original land on your version, and Hear yours cannot discard them
+  await button('Hear original').click();
+  await p.click('#undo');
+  expect(await now()).toBe(SAW);
+  await expect(button('Hear original')).toBeVisible();
+  await p.click('#appMenu summary');
+  await p.click('#redo');
+  expect(await now()).toBe(SQUARE);
+  // A challenge opened while hearing the original closes the Dare and gives your version back afterwards
+  await button('Hear original').click();
+  await p.click('#appMenu summary');
+  await p.click('#tryCh');
+  await expect(bar).toBeHidden();
+  expect(await p.evaluate(() => app.ui.chSnap.patch.p.oscWave)).toBe(SQUARE);
+});
+
+test('A pattern change while hearing the original saves your version, not the original', async ({ page: p }) => {
+  const wave = () => p.evaluate(() => app.S.patch.p.oscWave);
+  await p.click('#dareBtn');
+  await p.locator('#m-osc .waves button[aria-label="Square"]').click();
+  await p.locator('#dareBar').getByRole('button', { name: 'Hear original', exact: true }).click();
+  await p.locator('#grid button[data-s]').nth(1).click();
+  await expect(p.locator('#dareBar').getByRole('button', { name: 'Hear yours', exact: true })).toBeVisible();
+  expect(await wave()).toBe(2);
+  await p.waitForTimeout(900); // the autosave waits half a second
+  await p.reload();
+  await p.waitForFunction(() => window.app?.ui.ready);
+  expect(await wave()).toBe(3);
+  expect(await p.evaluate(() => !!(app.S.pats[0][0] & 2))).toBe(true);
+});
+
+test('Start over during Dare Hear original clears work cleanly across reload', async ({ page: p }) => {
+  const wave = () => p.evaluate(() => app.S.patch.p.oscWave);
+  await p.click('#dareBtn');
+  await p.locator('#m-osc .waves button[aria-label="Square"]').click();
+  await p.locator('#dareBar').getByRole('button', { name: 'Hear original', exact: true }).click();
+  await p.click('#appMenu summary');
+  // First click asks for confirmation without closing the Dare or discarding edits
+  await p.click('#reset');
+  await expect(p.locator('#reset')).toHaveText('Clear everything?');
+  await expect(p.locator('#dareBar')).toBeVisible();
+  expect(await p.evaluate(() => app.ui.dare.minePatch.p.oscWave)).toBe(3);
+  // Second click confirms reset, closes the Dare, and survives reload with fresh Saw
+  await p.click('#reset');
+  await expect(p.locator('#dareBar')).toBeHidden();
+  expect(await wave()).toBe(2);
+  await p.waitForTimeout(900);
+  await p.reload();
+  await p.waitForFunction(() => window.app?.ui.ready);
+  await expect(p.locator('#dareBar')).toBeHidden();
+  expect(await wave()).toBe(2);
+});
+
+test('Perform visual identity and Cover metadata ignore muted rack edits and respond to audible pads', async ({ page: p }) => {
+  // Turn Patch off, enter Perform Song mode, and start real playback
+  await p.click('#live');
+  await expect(p.locator('#live')).toHaveAttribute('aria-pressed', 'false');
+  await p.click('#tPerform');
+  await p.click('#pmSong');
+  await p.click('#play');
+  await expect(p.locator('#play')).toHaveAttribute('aria-pressed', 'true');
+  await p.waitForTimeout(700);
+  const before = await p.evaluate(() => ({ w: app.vis.warmth, e: app.vis.edge, meta: app.coverMeta() }));
+
+  // Switch to Patch (still Patch off!) and radically change unused synth + scale to Major + Noise + High + Grit
+  await p.click('#tPatch');
+  await p.selectOption('#scaleSel', '1'); // Major on unused rack
+  await p.locator('#m-osc .waves button[aria-label="Noise"]').click();
+  await p.locator('#m-filter .waves button[aria-label="High"]').click();
+  await p.click('#fxInsert');
+  await p.locator('#m-fx .waves button[aria-label="Grit"]').click();
+  await p.evaluate(() => {
+    const setR = (id, v) => { const el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    setR('#p-filtCut', 980); setR('#p-filtRes', 920); setR('#p-fxFeed', 920); setR('#p-fxMix', 920);
+  });
+  await p.click('#tPerform');
+  await expect.poll(() => p.evaluate(b => Math.max(Math.abs(app.vis.warmth - b.w), Math.abs(app.vis.edge - b.e)), before), { timeout: 5000 }).toBeLessThan(0.06);
+  // Cover metadata must remain identical (no leaked muted-rack Major scale!)
+  const metaAfter = await p.evaluate(() => app.coverMeta());
+  expect(metaAfter.title).toBe(before.meta.title);
+  expect(metaAfter.footer).toBe(before.meta.footer);
+  expect(metaAfter.scale).toBe('');
+
+  // Now change what is ACTUALLY audible: mute warm Kick & Snare in Song so only crisp Hi-hat plays
+  await p.evaluate(() => {
+    for (const b of app.S.song) b.mute = 0b011; // mute Kick (0) and Snare (1), leave Hi-hat (2) audible
+  });
+  await expect.poll(() => p.evaluate(b => Math.abs(app.vis.warmth - b.w) + Math.abs(app.vis.edge - b.e), before), { timeout: 5000 }).toBeGreaterThan(0.15);
+
+  // Ratchet Teeth demo must use its real title rather than two section names
+  await p.click('#appMenu summary');
+  await p.click('#demoSong');
+  expect(await p.evaluate(() => app.coverMeta().title)).toBe('Ratchet Teeth');
+});
+
+test('Perform follows the playing transport when entering from Song or Patch', async ({ page: p }) => {
+  const check = async (mode) => {
+    await p.click('#tPerform');
+    await expect(p.locator('#pmSong')).toHaveAttribute('aria-pressed', String(mode === 'song'));
+    await expect(p.locator('#pmLoop')).toHaveAttribute('aria-pressed', String(mode === 'loop'));
+    await p.waitForFunction(m => app.ui.snap?.playing && app.ui.snap.mode === m, mode);
+  };
+  await p.click('#tSong');
+  await p.click('#play');
+  await check('song');
+  await p.click('#tPatch');
+  await check('song');
+  await p.click('#play');
+  await p.click('#tPatch');
+  await p.click('#play');
+  await check('loop');
+  await p.click('#tSong');
+  await check('loop');
+});
+
+test('Sound cables and audio sockets stay coral on a metallic patch', async ({ page: p }) => {
+  const coral = 'rgb(255, 110, 80)';
+  const checkSound = async () => {
+    for (const port of ['osc.out', 'filter.out', 'amp.out', 'fx.out']) {
+      await expect(p.locator(jack(port) + ' i')).toHaveCSS('border-top-color', coral);
+      await expect(p.locator(`#wires .cord-main[data-c^="${port}>"]`)).toHaveCSS('stroke', coral);
+    }
+    for (const port of ['filter.in', 'amp.in', 'fx.in', 'out.in']) {
+      await expect(p.locator(jack(port) + ' i')).toHaveCSS('border-top-color', coral);
+    }
+  };
+  await p.click('#play');
+  await p.click('#m-osc [aria-label="Noise"]');
+  await p.click('#m-filter [aria-label="High"]');
+  await p.locator('#p-filtCut').press('End');
+  await p.click('#fxInsert');
+  await p.click('#m-fx [aria-label="Grit"]');
+  await wire(p, 'lfo.out', 'fx.mod');
+  await expect.poll(() => p.evaluate(() => app.vis.edge)).toBeGreaterThan(0.55);
+  await checkSound();
+  await expect(p.locator('#wires .cord-main[data-c="lfo.out>fx.mod"]')).toHaveCSS('stroke', 'rgb(94, 185, 240)');
+  await p.click('#play');
+  await expect(p.locator('body')).not.toHaveClass(/alive/);
+  await checkSound();
+});
+
+test('Automatic Dare nudge waits for a complete song and clears on Start over', async ({ page: p }) => {
+  const nudge = p.locator('#dareNudge');
+  await p.locator('#bpm').press('End');
+  await p.click('#play');
+  await p.waitForTimeout(3400);
+  await expect(nudge).toBeHidden();
+  await p.click('#capture');
+  await expect(p.locator('#pad3')).toHaveClass(/living/);
+  await p.waitForTimeout(3400); // Catch and two more loop bars are not enough.
+  await expect(nudge).toBeHidden();
+  await p.click('#play');
+  await p.click('#tSong');
+  for (let i = 3; i > 0; i--) await p.click(`#blk${i} [aria-label^="Remove "]`);
+  for (let i = 0; i < 3; i++) await p.click('#blk0 [aria-label="Shorter"]');
+  await p.click('#play');
+  await p.waitForFunction(() => app.ui.snap?.playing && app.ui.snap.mode === 'song');
+  await p.click('#play');
+  await p.click('#tPatch');
+  await p.click('#play');
+  await p.waitForTimeout(3400);
+  await expect(nudge).toBeHidden();
+  await p.click('#play');
+  await p.click('#tSong');
+  await p.click('#play');
+  await expect(p.locator('#play')).toHaveText('Play song');
+  await p.click('#tPatch');
+  await p.click('#play');
+  await expect(nudge).toBeVisible({ timeout: 6000 });
+  await menu(p, 'reset');
+  await p.click('#reset');
+  await expect(nudge).toBeHidden();
+  expect(await p.evaluate(() => app.ui.nudgeBars)).toBe(0);
+  expect(await p.evaluate(() => !!app.S.done.song)).toBe(false);
+  await p.click('#dareBtn');
+  await expect(p.locator('#dareBar')).toBeVisible();
 });
