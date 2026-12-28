@@ -129,6 +129,7 @@ function ratchetTeeth() {
   return { v: 1, bpm: 144, swing: 0, patch: clone(p0), pads, pats, acc: [0, 1, 2, 3].map(() => Array(8).fill(0)), song, done: S.done };
 }
 function loadDemo() {
+  stopDare(); // first, so your own version is what comes back
   if (ui.playing) stop(); stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null;
   if (ui.sharedSnap) {
     const prev = ui.sharedSnap; ui.sharedSnap = null;
@@ -182,9 +183,9 @@ async function load() {
   try { const db = await idb(), g = db.transaction('kv').objectStore('kv').get('work'); const r = await new Promise((a, j) => { g.onsuccess = () => a(g.result); g.onerror = j; }); db.close();
     if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = ensureGroove(r.s); for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; last = JSON.stringify(S); } } catch (e) {}
 }
-function commit(skipSongDraw) { if (ui.sharedSnap || ui.ch) return; const now = JSON.stringify(S); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); if (!skipSongDraw) drawSong(); }
+function commit(skipSongDraw) { if (ui.sharedSnap || ui.ch) return; const now = JSON.stringify(dareWork()); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); if (!skipSongDraw) drawSong(); }
 function hist() { $('undo').disabled = !!ui.sharedSnap || !!ui.ch || !past.length; $('redo').disabled = !!ui.sharedSnap || !!ui.ch || !future.length; }
-function travel(a, b) { if (ui.sharedSnap || ui.ch || !a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = ensureGroove(JSON.parse(last)); S.done = done; for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
+function travel(a, b) { if (ui.sharedSnap || ui.ch || !a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = ensureGroove(JSON.parse(last)); S.done = done; if (ui.dare) dareHearMine(); for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
 
 /* ---------- audio ---------- */
 let ctx, node, speaker, send = () => {}, starting;
@@ -2078,6 +2079,7 @@ function puzzleMatches(cur, ok) {
   return true;
 }
 function startMakePuzzle() {
+  stopDare(); // first, so your own version is what comes back
   flushSave();
   if (!ui.ch) ui.chSnap = { patch: clone(S.patch), live: ui.live };
   stopProbe(); view('patch'); ui.live = true; sync('all'); transport();
@@ -2085,6 +2087,7 @@ function startMakePuzzle() {
   hist(); guide();
 }
 function openFriendPuzzle(pz) {
+  stopDare(); // first, so your own version is what comes back
   flushSave();
   if (!ui.ch) ui.chSnap = { patch: clone(S.patch), live: ui.live };
   stopProbe(); view('patch');
@@ -2103,6 +2106,7 @@ function applyEar() {
   $('earBtn').setAttribute('aria-pressed', ui.ear);
 }
 function loadChallenge(i, trialIdx) {
+  stopDare(); // first, so your own version is what comes back
   flushSave();
   const ch = CHALLENGES[i];
   if (!ui.ch) ui.chSnap = { patch: clone(S.patch), live: ui.live };
@@ -3017,6 +3021,7 @@ function renderSharedBar() {
   guide();
 }
 function loadSharedSong(res) {
+  stopDare(); // first, so your own version is what comes back
   flushSave();
   if (location.hash.startsWith('#song=')) history.replaceState(null, '', location.pathname + location.search);
   if (ui.playing) stop(); stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null;
@@ -3083,6 +3088,21 @@ function stopDare() {
   $('dareBar').hidden = true;
   $('dareBtn').setAttribute('aria-pressed', 'false');
   ui.dirty = 1;
+}
+// Your work while a Dare plays the original: S.patch is only on loan, so your version is what gets saved.
+// Changing the patch itself starts a new version from the original, and Undo brings the earlier one back.
+function dareWork() {
+  const d = ui.dare;
+  if (!d || d.hearing !== 'orig') return S;
+  if (JSON.stringify(S.patch) === JSON.stringify(d.origPatch)) return { ...S, patch: d.minePatch };
+  dareHearMine();
+  say('Started a new version from the original. Undo brings back your earlier one.');
+  return S;
+}
+function dareHearMine() { // what is in the rack now is yours
+  ui.dare.hearing = 'mine';
+  scheduleDareEval();
+  renderDareBar();
 }
 function scheduleDareEval() {
   if (!ui.dare) return;
