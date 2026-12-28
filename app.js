@@ -286,7 +286,7 @@ function heard(m) {
       if (ui.playPat === ui.editPat && ui.editLock) ui.editLock = false;
       if (patChanged && !ui.editLock && !ui.stepPress && ui.editPat !== ui.playPat) { ui.editPat = ui.playPat; pattern(); }
       else if (patChanged || qCleared) patternChrome();
-      if (!ui.dare && !ui.ch && !ui.nudgeDismissed && ui.view === 'patch' && S.done.capture && ++ui.nudgeBars === 2) showDareNudge();
+      if (!ui.dare && !ui.ch && !ui.nudgeDismissed && ui.view === 'patch' && S.done.song && ++ui.nudgeBars === 2) showDareNudge();
     } else if (m.pat !== lastPat) {
       ui.playPat = ui.editPat = m.pat; ui.editLock = false; pattern();
     }
@@ -316,6 +316,7 @@ function heard(m) {
 }
 async function play(mode) {
   if (mode) ui.mode = mode;
+  ui.perfMode = ui.mode; // Perform follows playback even when started in another view.
   const run = ++ui.run; lastPat = -1;
   ui.playing = true; transport(); pattern(); await audio(); if (ui.mode === 'song') await tune(); if (!ui.playing || ui.run !== run) return;
   sync(); if (ui.mode === 'loop') send({ t: 'queue', pat: ui.playPat }), send({ t: 'set', v: { cur: ui.playPat } });
@@ -1268,7 +1269,7 @@ function controls() {
   $('scaleSel').value = p.scale || 0; labelKeys();
   for (let i = 0; i < 8; i++) { const r = $('n' + i), b = $('g' + i); r.value = p.notes[i]; b.textContent = noteName(p.notes[i]); r.setAttribute('aria-valuetext', b.textContent); const on = !!(p.on >> i & 1); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Step ${i + 1}, ${on ? 'on' : 'off'}`); }
 }
-let flows = [], laneMap = new Map(), cableMainMap = new Map(), pulseGroup = null;
+let flows = [], laneMap = new Map(), cableMainMap = new Map(), pulseGroup = null, pulsePool = [];
 const cablePulses = [], causeStamp = {};
 const vis = { vitality: 0, warmth: 0.52, edge: 0.22, space: 0.12, motion: 0.2, bass: 0, bright: 0, wasAlive: false, lastKey: '', envPeak: 0, envPhase: 0 };
 
@@ -1326,7 +1327,7 @@ function wakeMod(modId, col) {
 }
 function pushCablePulse(cable, col, delay = 0, dur = 420) {
   if (calm || ui.ear || !cableMainMap.has(cable)) return;
-  cablePulses.push({ cable, t0: performance.now() + delay, dur, col: col || voicePalette().main });
+  cablePulses.push({ cable, t0: performance.now() + delay, dur, col: col || COL.sound });
   if (cablePulses.length > 36) cablePulses.shift();
 }
 function triggerCause(modId, force = false) {
@@ -1334,18 +1335,16 @@ function triggerCause(modId, force = false) {
   const now = performance.now();
   if (!force && now - (causeStamp[modId] || 0) < 115) return;
   causeStamp[modId] = now;
-  const pal = voicePalette();
-  const outRoleCol = role => role === 'time' ? COL.time : role === 'modu' ? COL.modu : pal.main;
   const hop1 = S.patch.cables.filter(c => c.startsWith(modId + '.'));
   const seenMod = new Set([modId]);
   for (const c of hop1) {
-    const [a, b] = c.split('>'), dest = b.split('.')[0], col = outRoleCol(modOf(a).role);
+    const [a, b] = c.split('>'), dest = b.split('.')[0], col = COL[modOf(a).role];
     pushCablePulse(c, col, 0, 390);
     setTimeout(() => wakeMod(dest, col), 180);
     if (!seenMod.has(dest)) {
       seenMod.add(dest);
       for (const c2 of S.patch.cables.filter(x => x.startsWith(dest + '.'))) {
-        const [a2, b2] = c2.split('>'), d2 = b2.split('.')[0], col2 = outRoleCol(modOf(a2).role);
+        const [a2, b2] = c2.split('>'), d2 = b2.split('.')[0], col2 = COL[modOf(a2).role];
         pushCablePulse(c2, col2, 120, 380);
         setTimeout(() => wakeMod(d2, col2), 290);
       }
@@ -1354,10 +1353,8 @@ function triggerCause(modId, force = false) {
 }
 function fireElectricWake() {
   if (calm || ui.ear) return;
-  const pal = voicePalette();
   S.patch.cables.forEach((c, idx) => {
-    const [a, b] = c.split('>'), r = modOf(a).role;
-    const col = r === 'time' ? COL.time : r === 'modu' ? COL.modu : pal.main;
+    const [a, b] = c.split('>'), col = COL[modOf(a).role];
     pushCablePulse(c, col, idx * 42, 460);
     setTimeout(() => wakeMod(b.split('.')[0], col), idx * 42 + 180);
   });
@@ -1443,11 +1440,6 @@ function updateAcousticIdentity(snap) {
     st.setProperty('--voice-tint', pal.tint);
     st.setProperty('--voice-glow', pal.glow);
     st.setProperty('--screen-live', pal.screen);
-    // Tint active sound cables to echo the instrument's current acoustic identity
-    for (const [c, mainEl] of cableMainMap.entries()) {
-      const role = modOf(c.split('>')[0]).role;
-      if (role === 'sound') mainEl.setAttribute('stroke', alive ? pal.main : COL.sound);
-    }
   }
   document.body.classList.toggle('alive', alive);
 }
@@ -1491,14 +1483,14 @@ function wires(ghost) {
   wires.lastSig = sig;
   svg.textContent = ''; flows = []; cableMainMap.clear();
   svg.classList.toggle('has-sel', !!ui.cable);
-  const pal = voicePalette(), alive = vis.wasAlive;
+  const alive = vis.wasAlive;
   const add = (d, c, s, key) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); if (key) p.dataset.c = key; svg.append(p); return p; };
   for (const { c, d, hd } of ls) {
     const [a, b] = c.split('>'), isSel = ui.cable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
-    const role = modOf(a).role, cordCol = role === 'sound' && alive ? pal.main : COL[role];
+    const role = modOf(a).role;
     add(d, 'shd' + dimCls, null, c);
     add(d, 'back' + (isSel ? ' sel' : '') + dimCls, null, c);
-    const main = add(d, ('cord-main' + dimCls).trim(), cordCol, c);
+    const main = add(d, 'cord-main ' + role + dimCls, COL[role], c);
     cableMainMap.set(c, main);
     const fl = add(d, 'flow' + dimCls, null, c);
     if (!alive) fl.style.opacity = '0';
@@ -1539,6 +1531,15 @@ function wires(ghost) {
   pulseGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   pulseGroup.setAttribute('class', 'pulses');
   pulseGroup.setAttribute('pointer-events', 'none');
+  pulsePool = [];
+  for (let k = 0; k < 12; k++) {
+    const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    halo.setAttribute('opacity', '0'); halo.setAttribute('r', '7');
+    const core = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    core.setAttribute('opacity', '0'); core.setAttribute('r', '3.4'); core.setAttribute('fill', '#FFFBF2');
+    pulseGroup.append(halo, core);
+    pulsePool.push([halo, core]);
+  }
   svg.append(pulseGroup);
   if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
 }
@@ -1548,7 +1549,7 @@ function connect(a, b) {
   if (isNew) { S.patch.cables.push(c); did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
   arm(null); ui.cable = null; note(); wires(); say(`Connected ${portName(o)} to ${portName(i)}.`);
   if (isNew) {
-    const r = modOf(o).role, col = r === 'time' ? COL.time : r === 'modu' ? COL.modu : voicePalette().main;
+    const col = COL[modOf(o).role];
     pushCablePulse(c, col, 0, 440);
     setTimeout(() => wakeMod(i.split('.')[0], col), 190);
     triggerCause(i.split('.')[0], true);
@@ -2962,31 +2963,32 @@ function line(c, i, pts, dim) {
   g.globalAlpha = dim ? .42 : 1; g.strokeStyle = i < 4 ? '#8CA4B5' : '#9B92A4'; g.lineWidth = dim ? 1.5 : 2.4; g.stroke(); g.globalAlpha = 1;
 }
 function renderCablePulses(now) {
-  if (!pulseGroup) return;
-  if (calm || ui.ear || !cablePulses.length) { if (pulseGroup.childNodes.length) pulseGroup.textContent = ''; return; }
+  if (!pulsePool.length) return;
   const active = [];
-  for (let i = cablePulses.length - 1; i >= 0; i--) {
-    const p = cablePulses[i];
-    if (now > p.t0 + p.dur) { cablePulses.splice(i, 1); continue; }
-    if (now >= p.t0) active.push(p);
-  }
-  pulseGroup.textContent = '';
-  for (const p of active) {
-    const pathEl = cableMainMap.get(p.cable); if (!pathEl) continue;
+  if (!calm && !ui.ear) {
+    for (let i = cablePulses.length - 1; i >= 0; i--) {
+      const p = cablePulses[i];
+      if (now > p.t0 + p.dur) { cablePulses.splice(i, 1); continue; }
+      if (now >= p.t0 && active.length < pulsePool.length) active.push(p);
+    }
+  } else cablePulses.length = 0;
+  for (let i = 0; i < pulsePool.length; i++) {
+    const [halo, core] = pulsePool[i], p = active[i];
+    const pathEl = p && cableMainMap.get(p.cable);
+    if (!p || !pathEl) {
+      if (halo.getAttribute('opacity') !== '0') { halo.setAttribute('opacity', '0'); core.setAttribute('opacity', '0'); }
+      continue;
+    }
     const u = Math.max(0, Math.min(1, (now - p.t0) / p.dur));
     const ease = 1 - Math.pow(1 - u, 2.2);
-    const len = pathEl.getTotalLength();
-    const pt = pathEl.getPointAtLength(ease * len);
+    const pt = pathEl.getPointAtLength(ease * pathEl.getTotalLength());
     const alpha = Math.sin(u * Math.PI);
-    const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    halo.setAttribute('cx', pt.x.toFixed(1)); halo.setAttribute('cy', pt.y.toFixed(1));
+    const sx = pt.x.toFixed(1), sy = pt.y.toFixed(1);
+    halo.setAttribute('cx', sx); halo.setAttribute('cy', sy);
     halo.setAttribute('r', (6 + alpha * 4).toFixed(1));
     halo.setAttribute('fill', p.col); halo.setAttribute('opacity', (alpha * 0.42).toFixed(2));
-    const core = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    core.setAttribute('cx', pt.x.toFixed(1)); core.setAttribute('cy', pt.y.toFixed(1));
-    core.setAttribute('r', '3.4');
-    core.setAttribute('fill', '#FFFBF2'); core.setAttribute('opacity', (alpha * 0.96).toFixed(2));
-    pulseGroup.append(halo, core);
+    core.setAttribute('cx', sx); core.setAttribute('cy', sy);
+    core.setAttribute('opacity', (alpha * 0.96).toFixed(2));
   }
 }
 let lastStep = -2, lastBlk = -2, lastHits = '';
