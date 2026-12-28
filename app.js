@@ -253,6 +253,9 @@ function audio() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return starting; }
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} // iPad: play even with the mute switch on
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  ctx.addEventListener('statechange', () => {
+    if (ctx.state === 'interrupted' && !document.hidden && ui.playing) ctx.resume().catch(() => {});
+  });
   ctx.resume().catch(() => {});
   return starting = (async () => {
     const tryAdd = async url => { try { await Promise.race([ctx.audioWorklet.addModule(url), new Promise((_, j) => setTimeout(j, 3000))]); return true; } catch (e) { return false; } };
@@ -270,7 +273,12 @@ function audio() {
   })();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); }); addEventListener('pagehide', flushSave); // save at once when the app is hidden; on a closing tab the browser may still cut this short
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
+function resumeAudio() {
+  if (!document.hidden && ctx && ['interrupted', 'suspended'].includes(ctx.state)) ctx.resume().catch(() => {});
+}
+document.addEventListener('visibilitychange', resumeAudio);
+addEventListener('pageshow', resumeAudio);
+addEventListener('pointerdown', resumeAudio, true);
 
 let probeTok = 0, lastPat = -1;
 function stopProbe() {
@@ -337,7 +345,7 @@ function stop(capped) {
   transport(); pattern();
 }
 function view(v) {
-  stopProbe(); stopRipplePreview();
+  clearAim(); stopProbe(); stopRipplePreview();
   ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song'], ['tPerform', 'perform']]) $(id).setAttribute('aria-pressed', n === v);
   $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); syncPerfUI(); note();
 }
@@ -921,8 +929,11 @@ function updateLoomFromPtrs(map, fresh, replaceBuf = false) {
     loomA = xs[0]; loomB = Math.min(1, Math.max(loomA + minFrac, xs[xs.length - 1]));
   } else {
     if (pinchLocked) { if (replaceBuf) sendLoomUpdate(fresh, replaceBuf); return; } // keep pinched width until all fingers lift!
-    const [x, y] = [...map.values()][0];
-    const spanFrac = minFrac + Math.pow(y, 1.4) * Math.max(0, maxFrac - minFrac);
+    const [x, y, pen] = [...map.values()][0];
+    // Pressure above neutral closes the window. Light contact keeps normal Y control.
+    const squeeze = pen ? Math.max(0, Math.min(1, (pen.pressure - .5) / .4)) : 0;
+    const spanFrac = minFrac + Math.pow(y, 1.4) * Math.max(0, maxFrac - minFrac) * (1 - squeeze) ** 2;
+    if (pen) showTip(pen.x, pen.y, 'Loop · ' + Math.round(1000 * spanFrac * totalSec) + ' ms', squeeze > .5);
     const half = spanFrac / 2;
     loomA = Math.max(0, Math.min(1 - spanFrac, x - half));
     loomB = Math.min(1, loomA + spanFrac);
@@ -937,12 +948,14 @@ function letGo() {
   easeTape(); drawTape(); drawLiveTape(ui.snap);
 }
 function initLoomEvents() {
-  const norm = (c, e) => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.y) / r.height))]; };
+  const norm = (c, e) => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.y) / r.height)),
+    e.pointerType === 'pen' ? { x: e.clientX, y: e.clientY, pressure: e.pressure } : null]; };
   // The rolling strip: press and it loops the last 8 seconds under your finger
   const strip = $('liveTape');
   strip.onpointerdown = async e => {
     e.preventDefault(); strip.setPointerCapture(e.pointerId);
     await audio();
+    if (!strip.hasPointerCapture(e.pointerId)) return; // lifted while the audio worklet loaded
     const first = tapePtrs.size === 0; if (first) pinchLocked = false;
     tapePtrs.set(e.pointerId, norm(strip, e));
     if (first && (!loomHold || loomBuf?.big)) { loomBuf = null; ui.loomActive = false; send({ t: 'loomSnap', src: 'all' }); return; } // always wait for fresh audio on a new grab
@@ -1603,19 +1616,19 @@ function cableNote() {
   pop.style.top = by + 'px';
 }
 function dragJacks() {
-  let from = null, start, moved, bgDown = null;
+  let from = null, start, moved, bgDown = null, cablePointer = null;
   $('mods').addEventListener('pointerdown', e => {
-    if (e.target.closest('#cablePop')) return;
+    if (cablePointer != null || e.target.closest('#cablePop')) return;
     const j = e.target.closest('.jack');
     if (!j) {
       if (!e.target.closest('.hit')) bgDown = [e.clientX, e.clientY];
       return;
     }
-    bgDown = null; from = j.dataset.j; start = [e.clientX, e.clientY]; moved = false; audio();
+    cablePointer = e.pointerId; bgDown = null; from = j.dataset.j; start = [e.clientX, e.clientY]; moved = false; audio();
   });
   addEventListener('pointermove', e => {
     if (bgDown && Math.hypot(e.clientX - bgDown[0], e.clientY - bgDown[1]) > 10) bgDown = null;
-    if (!from) return; if (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8) return;
+    if (!from || e.pointerId !== cablePointer) return; if (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8) return;
     if (!moved) { moved = true; arm(from); } const o = $('mods').getBoundingClientRect(); wires([centre(from), { x: e.clientX - o.x, y: e.clientY - o.y }]); });
   addEventListener('pointerup', e => {
     if (bgDown) {
@@ -1625,11 +1638,11 @@ function dragJacks() {
         if (ui.cable) { ui.cable = null; stopProbe(); wires(); }
       }
     }
-    if (!from) return; const f = from; from = null; if (!moved) return;
+    if (!from || e.pointerId !== cablePointer) return; cablePointer = null; const f = from; from = null; if (!moved) return;
     let t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.jack')?.dataset.j;
     if (!t || !fits(f, t)) { const o = $('mods').getBoundingClientRect(); t = Object.keys(jacks).filter(k => fits(f, k)).map(k => { const c = centre(k); return [Math.hypot(c.x + o.x - e.clientX, c.y + o.y - e.clientY), k]; }).sort((a, b) => a[0] - b[0]).filter(x => x[0] < 34).map(x => x[1])[0]; }
     if (t) connect(f, t); else { arm(null); wires(); note(); } });
-  addEventListener('pointercancel', () => { if (from) { from = null; arm(null); wires(); note(); } });
+  addEventListener('pointercancel', e => { if (from && e.pointerId === cablePointer) { cablePointer = null; from = null; arm(null); wires(); note(); } });
   $('mods').addEventListener('click', e => { const j = e.target.closest('.jack'); if (!j || moved) { moved = false; return; } const id = j.dataset.j;
     if (ui.armed && fits(ui.armed, id)) connect(ui.armed, id); else if (ui.armed === id) { arm(null); note(); } else { arm(id); wires(); } });
 }
@@ -1965,10 +1978,133 @@ function setStepState(r, s, on, acc) {
   if (on && acc) S.acc[p][r] |= 1 << s; else S.acc[p][r] &= ~(1 << s);
   sync('all'); if (r > 2 && on && S.pads[r]) did('step'); commit(); pattern(); song();
 }
+/* ---------- Pencil and trackpad ---------- */
+const penTip = $('penTip'), penAim = $('penAim');
+function showTip(x, y, text, firm = false, aim = false) {
+  penTip.hidden = false;
+  penTip.textContent = text;
+  penTip.classList.toggle('firm', firm);
+  penTip.style.left = Math.max(85, Math.min(innerWidth - 85, x)) + 'px';
+  penTip.style.top = (y < 58 ? y + 58 : y - 20) + 'px';
+  penAim.hidden = !aim;
+  penAim.style.left = x + 'px'; penAim.style.top = y + 'px';
+}
+function clearAim() {
+  penAim.hidden = penTip.hidden = true;
+  for (const j of document.querySelectorAll('.jack.aim')) j.classList.remove('aim');
+}
+function hoverAim(e) {
+  if (e.buttons || (e.pointerType !== 'pen' && !(e.pointerType === 'mouse' && e.shiftKey))) return;
+  const jack = e.target.closest('.jack');
+  if (jack && !ui.armed && !ui.ear) {
+    for (const [id, j] of Object.entries(jacks)) j.classList.toggle('aim', fits(jack.dataset.j, id));
+    return;
+  }
+  const c = e.target;
+  if (!c.matches('#m-filter canvas,#perfXY') || ui.ear || document.body.classList.contains('hidevals')) return;
+  const r = c.getBoundingClientRect(), mix = c.id === 'perfXY';
+  const x = Math.max(0, Math.min(1, (e.clientX - r.left - 8) / (r.width - 16)));
+  const y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - 8) / (r.height - 16)));
+  const cut = mix ? 60 * 200 ** x : 40 * 350 ** x;
+  showTip(e.clientX, e.clientY, Math.round(cut) + ' Hz · Peak ' + pct(mix ? .08 + .82 * y : y), false, true);
+}
+function samples(e) {
+  const points = e.getCoalescedEvents?.();
+  return points?.length ? points : [e];
+}
+
+// Only guard editing surfaces. The other hand can still play keys, pads and cues.
+const drawingSurface = '#mods canvas,.num,.mvpad,#edit canvas,#perfXY,#liveTape,#bigTape,#grid [data-s],#handSteps [data-hs]';
+let penContact = null;
+const ignoredTouches = new Set();
+function penGuard(e) {
+  const down = e.type === 'pointerdown', end = e.type === 'pointerup' || e.type === 'pointercancel';
+  if (down) clearAim();
+  if (e.pointerType === 'pen') {
+    if (down && e.target.closest(drawingSurface)) penContact = e.pointerId;
+    if (end && e.pointerId === penContact) { penContact = null; clearAim(); }
+    if (e.type === 'pointermove' && penContact == null) hoverAim(e);
+  } else if (e.pointerType === 'touch') {
+    if (down) {
+      ignoredTouches.delete(e.pointerId);
+      if (penContact != null && e.target.closest(drawingSurface)) ignoredTouches.add(e.pointerId);
+    }
+    if (ignoredTouches.has(e.pointerId)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (end) ignoredTouches.delete(e.pointerId);
+    }
+  } else if (e.type === 'pointermove' && penContact == null) hoverAim(e);
+}
+for (const type of ['pointerdown','pointermove','pointerup','pointercancel']) addEventListener(type, penGuard, { capture:true, passive:false });
+addEventListener('pointerout', e => { if (!e.buttons && (e.pointerType === 'pen' || e.pointerType === 'mouse')) clearAim(); });
+addEventListener('keyup', e => { if (e.key === 'Shift') clearAim(); });
+addEventListener('blur', () => { penContact = null; ignoredTouches.clear(); clearAim(); });
+addEventListener('scroll', clearAim, true);
+
+// Preview one row in the DOM. Only commit once on lift, so cancel and Undo are safe.
+function paintSteps(e, b, row, first) {
+  e.preventDefault();
+  const box = b.parentElement, pat = ui.editPat;
+  const buttons = [...box.querySelectorAll('[data-s],[data-hs]')];
+  const cells = buttons.slice(box.id === 'grid' ? row * 16 : 0).slice(0, 16);
+  const centre = c => { const r = c.getBoundingClientRect(); return r.x + r.width / 2; };
+  // On a phone the hand strip wraps. Stay on the physical line where the stroke began.
+  const wrap = cells[0].offsetTop !== cells[15].offsetTop;
+  const lo = wrap && first >= 8 ? 8 : 0, hi = wrap ? lo + 7 : 15;
+  const start = centre(cells[lo]), pitch = (centre(cells[hi]) - start) / (hi - lo);
+  const orig = S.pats[pat][row], origAcc = S.acc[pat][row];
+  let hits = orig, accents = origAcc, lastStep = first, swept = false;
+  const force = e.shiftKey || ui.accBrush;
+  const mark = (s, on, accent) => {
+    const mask = 1 << s;
+    hits = on ? hits | mask : hits & ~mask;
+    accents = on && accent ? accents | mask : accents & ~mask;
+    cells[s].setAttribute('aria-pressed', on);
+    cells[s].classList.toggle('acc', on && accent);
+  };
+  let peak = false;
+  const sample = p => {
+    const s = Math.max(lo, Math.min(hi, lo + Math.round((p.clientX - start) / pitch)));
+    if (s !== lastStep) peak = false;
+    peak ||= p.pressure > .55; // a natural lift relaxes pressure before pointerup
+    const firm = force || peak;
+    if (s !== first) swept = true;
+    if (swept) {
+      for (let i = Math.min(lastStep, s); i <= Math.max(lastStep, s); i++) {
+        mark(i, true, i === lastStep && s !== lastStep ? !!(accents & 1 << i) : firm);
+      }
+    } else {
+      const accented = !!(origAcc & 1 << s);
+      mark(s, firm || !(orig & 1 << s), firm && !(force && accented));
+    }
+    lastStep = s;
+    const strong = !!(accents & 1 << s);
+    showTip(p.clientX, p.clientY, 'Step ' + (s + 1) + ' · ' + (strong ? 'Accent' : hits & 1 << s ? 'Hit' : 'Off'), strong);
+  };
+  const move = p => { if (p.pointerId === e.pointerId) for (const point of samples(p)) sample(point); };
+  const end = p => {
+    if (p.pointerId != null && p.pointerId !== e.pointerId) return;
+    events.abort(); ui.stepPress--; clearAim();
+    if (p.type === 'pointerup' && pat === ui.editPat && b.isConnected && (orig !== hits || origAcc !== accents)) {
+      S.pats[pat][row] = hits; S.acc[pat][row] = accents;
+      sync('all'); if (row > 2 && hits && S.pads[row]) did('step'); commit(); song();
+    }
+    pattern();
+  };
+  const events = new AbortController(), opts = { signal: events.signal };
+  box.setPointerCapture(e.pointerId); ui.stepPress++;
+  box.addEventListener('pointermove', move, opts);
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) box.addEventListener(type, end, opts);
+  addEventListener('blur', end, opts);
+  sample(e);
+}
+
 function bindStepGestures(b, r, s) {
   let downY = null, dragged = false, pressing = false;
   const endPress = () => { downY = null; if (pressing) { pressing = false; ui.stepPress = Math.max(0, ui.stepPress - 1); } };
-  b.onpointerdown = e => { if (e.button > 0) return; downY = e.clientY; dragged = false; if (!pressing) { pressing = true; ui.stepPress++; } };
+  b.onpointerdown = e => { if (e.button > 0) return;
+    if (e.pointerType === 'pen') return paintSteps(e, b, r, s);
+    downY = e.clientY; dragged = false; if (!pressing) { pressing = true; ui.stepPress++; } };
   b.onpointermove = e => {
     if (downY == null) return;
     const dy = e.clientY - downY;
@@ -2050,7 +2186,7 @@ function drawPattern() {
     k.push(rn);
     for (let s = 0; s < 16; s++) {
       const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1);
-      const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : ''), title: 'Tap on/off · Drag up or Shift-click for Accent' });
+      const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : ''), title: 'Tap on/off · Drag up or Shift-click for Accent · Pen: sweep to paint, press to accent' });
       b.dataset.s = s; b.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)}, step ${s + 1}${isAcc ? ', accented' : ''}`); b.setAttribute('aria-pressed', isOn);
       bindStepGestures(b, r, s);
       k.push(b);
@@ -2068,7 +2204,7 @@ function renderHandSteps() {
   const btns = [];
   for (let s = 0; s < 16; s++) {
     const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1);
-    const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : ''), textContent: s + 1, title: 'Tap on/off · Drag up or Shift-click for Accent' });
+    const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : ''), textContent: s + 1, title: 'Tap on/off · Drag up or Shift-click for Accent · Pen: sweep to paint, press to accent' });
     b.dataset.hs = s; b.setAttribute('aria-pressed', isOn);
     b.setAttribute('aria-label', `Pattern ${patL}, ${p ? p.name : 'Pad ' + (r + 1)}, step ${s + 1}${isAcc ? ', accented' : ''}`);
     bindStepGestures(b, r, s);
@@ -2163,8 +2299,8 @@ function movePad(b, i) {
     from = to; put(hs);
   };
   c.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); before = b.mv; d.i = i; c.setPointerCapture(e.pointerId); from = null; stroke(e); };
-  c.onpointermove = e => { if (from) for (const p of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) stroke(p); };
-  c.onpointerup = c.onpointercancel = () => { if (from) { from = null; done(); } };
+  c.onpointermove = e => { if (from) for (const p of samples(e)) stroke(p); };
+  c.onpointerup = c.onpointercancel = c.onlostpointercapture = () => { if (from) { from = null; done(); } };
   c.onfocus = pick;
   c.onkeydown = e => {
     const mv = { ArrowUp: 1, ArrowDown: -1, PageUp: 7, PageDown: -7 }[e.key], go = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -2570,11 +2706,11 @@ function attachFilterXY(c) {
     const r = c.getBoundingClientRect();
     const [ax, ay] = filterXYPos(r.width, r.height);
     filterAnchor = { nx: (ax - 8) / Math.max(1, r.width - 16), ny: 1 - (ay - 8) / Math.max(1, r.height - 16), t: performance.now(), hold: true };
-    grip = gripOffset(e.clientX - r.x, e.clientY - r.y, ax, ay);
+    grip = e.pointerType === 'pen' ? [0, 0] : gripOffset(e.clientX - r.x, e.clientY - r.y, ax, ay);
     audio(); apply(e);
   };
   c.onpointermove = e => { if (down) apply(e); };
-  c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (filterAnchor) { filterAnchor.hold = false; filterAnchor.t = performance.now(); } if (!ui.ch) commit(); };
+  c.onpointerup = c.onpointercancel = c.onlostpointercapture = () => { if (!down) return; down = false; if (filterAnchor) { filterAnchor.hold = false; filterAnchor.t = performance.now(); } if (!ui.ch) commit(); };
 }
 function drawFilterScreen(c, snap) {
   const [g, w, h] = fit(c), p = S.patch.p, hide = document.body.classList.contains('hidevals');
@@ -2716,7 +2852,7 @@ function attachEnvADSR(c) {
     audio(); apply(ev);
   };
   c.onpointermove = ev => { if (drag) apply(ev); };
-  c.onpointerup = c.onpointercancel = () => { if (!drag) return; drag = null; if (envDragGhost) { envDragGhost.hold = false; envDragGhost.t = performance.now(); } if (!ui.ch) commit(); };
+  c.onpointerup = c.onpointercancel = c.onlostpointercapture = () => { if (!drag) return; drag = null; if (envDragGhost) { envDragGhost.hold = false; envDragGhost.t = performance.now(); } if (!ui.ch) commit(); };
 }
 function drawEnvScreen(c, snap) {
   const [g, w, h] = fit(c), hide = document.body.classList.contains('hidevals');
@@ -2818,11 +2954,11 @@ function attachFxXY(c) {
     const r = c.getBoundingClientRect();
     const [ax, ay] = fxXYPos(r.width, r.height);
     fxAnchor = { nx: (ax - 8) / Math.max(1, r.width - 16), ny: 1 - (ay - 8) / Math.max(1, r.height - 16), t: performance.now(), hold: true };
-    grip = gripOffset(e.clientX - r.x, e.clientY - r.y, ax, ay);
+    grip = e.pointerType === 'pen' ? [0, 0] : gripOffset(e.clientX - r.x, e.clientY - r.y, ax, ay);
     audio(); apply(e);
   };
   c.onpointermove = e => { if (down) apply(e); };
-  c.onpointerup = c.onpointercancel = () => { if (!down) return; down = false; if (fxAnchor) { fxAnchor.hold = false; fxAnchor.t = performance.now(); } if (!ui.ch) commit(); };
+  c.onpointerup = c.onpointercancel = c.onlostpointercapture = () => { if (!down) return; down = false; if (fxAnchor) { fxAnchor.hold = false; fxAnchor.t = performance.now(); } if (!ui.ch) commit(); };
 }
 function drawFxScreen(c, snap) {
   const [g, w, h] = fit(c), p = S.patch.p, hide = document.body.classList.contains('hidevals');
@@ -3827,7 +3963,7 @@ function drawPerfXY() {
       if (!ui.perfHold) { perfFilterOn = false; send({ t: 'perf', on: false }); }
       drawPerfXY();
     };
-    c.onpointerup = c.onpointercancel = end;
+    c.onpointerup = c.onpointercancel = c.onlostpointercapture = end;
   }
   if ($('perfHold')) $('perfHold').onclick = () => {
     ui.perfHold = !ui.perfHold;

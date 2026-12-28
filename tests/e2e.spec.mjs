@@ -1234,3 +1234,101 @@ test('Automatic Dare nudge waits for a complete song and clears on Start over', 
   await p.click('#dareBtn');
   await expect(p.locator('#dareBar')).toBeVisible();
 });
+
+// Chromium's native pen injection exercises capture, synthetic clicks and pressure on release.
+async function stylus(p) {
+  const session = await p.context().newCDPSession(p);
+  return (type, [x, y], force = 0) => session.send('Input.dispatchMouseEvent', {
+    type, x, y, pointerType: 'pen', force,
+    button: type === 'mouseMoved' ? 'none' : 'left',
+    buttons: type === 'mouseReleased' || !force ? 0 : 1,
+    clickCount: type === 'mouseMoved' ? 0 : 1,
+  });
+}
+
+test('Pencil paints a row across missed samples, preserves accents on lift and undoes once', async ({page:p}) => {
+  const pen = await stylus(p);
+  const row = () => p.evaluate(() => [app.S.pats[0][3],app.S.acc[0][3],app.ui.stepPress]);
+  const cell = n => point(p.locator('#grid [data-s]').nth(48+n));
+  const start = await cell(1), mid = await cell(4), end = await cell(5);
+  await pen('mousePressed',start,.2);
+  await pen('mouseMoved',mid,.2);
+  await pen('mouseMoved',end,.85);
+  await pen('mouseMoved',end,.1);
+  await expect(p.locator('#penTip')).toContainText('Accent');
+  await pen('mouseReleased',end);
+  expect(await row()).toEqual([62,32,0]);
+  await p.click('#undo');
+  expect(await row()).toEqual([0,0,0]);
+  await pen('mousePressed',start,.5);
+  await pen('mouseReleased',start);
+  expect(await row()).toEqual([2,0,0]);
+  await pen('mousePressed',start,.1);
+  await pen('mouseReleased',start);
+  expect(await row()).toEqual([0,0,0]);
+  await p.click('#mSteps');
+  const hs = await point(p.locator('#handSteps [data-hs="6"]'));
+  await pen('mousePressed',hs,.85);
+  await pen('mouseReleased',hs);
+  expect(await p.evaluate(()=>app.S.acc[0][app.ui.pad] & 64)).toBe(64);
+});
+
+test('Pencil hover is silent, a palm cannot move the filter, and keys still work', async ({page:p}) => {
+  const pen = await stylus(p);
+  const before = await p.evaluate(()=>JSON.stringify(app.S));
+  await pen('mouseMoved',await point(p.locator(jack('lfo.out'))));
+  await expect(p.locator(jack('filter.mod'))).toHaveClass(/aim/);
+  const c = p.locator('#m-filter canvas'), pt = await point(c);
+  await pen('mouseMoved',pt);
+  await expect(p.locator('#penTip')).toContainText('Hz');
+  expect(await p.evaluate(()=>JSON.stringify(app.S))).toBe(before);
+  await pen('mousePressed',pt,.3);
+  const cut = () => p.evaluate(()=>app.S.patch.p.filtCut);
+  const prev = await cut();
+  for(const type of ['pointerdown','pointermove','pointerup']) {
+    await c.dispatchEvent(type,{pointerType:'touch',pointerId:91,clientX:pt[0]+38,clientY:pt[1]});
+  }
+  expect(await cut()).toBe(prev);
+  await p.keyboard.down('a');
+  await expect(p.locator('#keys button').first()).toHaveClass(/on/);
+  await pen('mouseMoved',[pt[0]+25,pt[1]],.5);
+  expect(await cut()).toBeGreaterThan(prev);
+  await pen('mouseReleased',[pt[0]+25,pt[1]]);
+  await p.keyboard.up('a');
+  await expect(p.locator('#penTip')).toBeHidden();
+});
+
+test('Pencil tightens a live tape loop with pressure alone', async ({page:p}) => {
+  const pen = await stylus(p);
+  await p.click('#play');
+  await p.waitForFunction(()=>app.ui.snap?.tapeHas);
+  await p.waitForTimeout(700);
+  const pt = await point(p.locator('#liveTape'));
+  await pen('mousePressed',pt,.25);
+  await expect(p.locator('#penTip')).toContainText('Loop');
+  const initial = await p.innerText('#penTip');
+  await pen('mouseMoved',pt,.95);
+  await expect(p.locator('#penTip')).toContainText('40 ms');
+  expect(initial).not.toContain('· 40 ms');
+  await pen('mouseReleased',pt);
+  await expect(p.locator('#penTip')).toBeHidden();
+  expect(await p.evaluate(()=>app.ui.loomActive)).toBe(false);
+});
+
+test.describe('iPad rack and grid', () => {
+  test.use({hasTouch:true,viewport:{width:1024,height:1366}});
+  test('Portrait keeps the grid in reach and Shift-hover previews without editing', async ({page:p}) => {
+    await expect(p.locator('#grid')).toBeInViewport({ratio:.99});
+    await expect(p.locator('#mods')).toBeInViewport({ratio:.99});
+    const before = await p.evaluate(()=>JSON.stringify(app.S));
+    await p.keyboard.down('Shift');
+    await p.mouse.move(...await point(p.locator('#m-filter canvas')));
+    await expect(p.locator('#penTip')).toContainText('Hz');
+    await p.keyboard.up('Shift');
+    await expect(p.locator('#penTip')).toBeHidden();
+    expect(await p.evaluate(()=>JSON.stringify(app.S))).toBe(before);
+    await p.setViewportSize({width:1366,height:1024});
+    await expect(p.locator('#grid')).toBeInViewport({ratio:.99});
+    await expect(p.locator('#mods')).toBeInViewport({ratio:.99});
+  });
+});

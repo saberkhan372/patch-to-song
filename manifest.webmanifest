@@ -1,0 +1,10 @@
+{
+  "name": "Patch to song",
+  "short_name": "Patch to song",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#EAE6DA",
+  "theme_color": "#EAE6DA",
+  "icons": [{ "src": "instrument.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

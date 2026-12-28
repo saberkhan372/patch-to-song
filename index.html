@@ -3,7 +3,9 @@
 <title>Patch to song</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231E1A22'/%3E%3Ccircle cx='9' cy='10' r='3.5' fill='%23F4C83B'/%3E%3Ccircle cx='23' cy='10' r='3.5' fill='%235EB9F0'/%3E%3Cpath d='M9 10C9 21 23 13 23 22' fill='none' stroke='%23FF6E50' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='22' r='3.5' fill='%23FF6E50'/%3E%3C/svg%3E">
 <meta name="claude:search" content="A playable music instrument for learning modular synthesis. Patch six modules with cables, capture the sound onto eight pads, sequence the pads into patterns, and arrange the patterns into a song. Tactile warm-bone pocket instrument with live rolling tape, waveform pads, living ancestry Ripple, and Time Loom.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&display=swap">
 <style>
 :root{
@@ -27,6 +29,13 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);height:100%;height:100dvh}
 body{color:var(--ink);font:500 var(--t2)/1.35 "Familjen Grotesk",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,canvas,.num,.mvpad,#wires{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#grid [data-s],#handSteps [data-hs]{touch-action:none}
+.jack.aim i{outline:2px dashed var(--ink);outline-offset:2px}
+#penTip{position:fixed;z-index:120;pointer-events:none;transform:translate(-50%,-100%);padding:4px 9px;color:#FFF8E6;background:#211C29;border:1px solid #F4C83B;border-radius:7px;box-shadow:0 2px 7px #17142138;font:700 12px/1.35 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap}
+#penTip.firm{color:#211C29;background:#F4C83B}
+#penAim{position:fixed;pointer-events:none;z-index:119;transform:translate(-50%,-50%);width:19px;height:19px;border:1px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #201C24;background:radial-gradient(#F4C83B 0 2px,transparent 2px)}
 h1,h2,h3,p{margin:0}h1{font-size:var(--t1);letter-spacing:-.02em;font-weight:700}h2{font-size:var(--t2);line-height:1.1;font-weight:700}
 button,select{font:inherit;color:var(--ink);min-height:40px;border:1px solid var(--line);border-radius:var(--r-key);background:var(--plate);padding:0 11px;cursor:pointer;box-shadow:0 2px 0 var(--lip);transition:transform .08s ease,box-shadow .08s ease,filter .08s ease}
 select{height:40px;padding:0 24px 0 10px;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23201F1D' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
@@ -567,8 +576,20 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #deck{flex-wrap:wrap}#padsWrap{flex:1 0 100%}#pads{flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
   #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
 }
+/* Tall touch displays have room to play the rack and the pattern together. */
+@media (any-pointer:coarse) and (min-width:761px) and (min-height:850px){
+  #rowTop,#rowBot{flex-grow:1}
+  #rowTop{max-height:340px}#rowBot{max-height:360px}
+  #perfXYWrap{max-width:500px}#perfXY{height:88px}
+  #liveTape{height:54px}
+}
+@media (any-pointer:coarse) and (min-width:800px) and (max-width:1240px) and (min-height:1150px) and (orientation:portrait){
+  body[data-view=patch]:not(.wide-rack) main{grid-template-rows:minmax(0,1.24fr) minmax(0,1fr);row-gap:6px}
+  body[data-view=patch]:not(.wide-rack) #right{display:flex}
+}
 @media(prefers-reduced-motion:reduce){.mod,.mod canvas,.mod h3::before,#wires .cord-main,#wires .flow,#dareBar,#dareOrb{transition:none!important}.mod.landed{animation:none}.seg button.queued{animation:none;background:var(--time)}#capture.fading::after{animation-timing-function:steps(4)}.point,.pad.caught,.pad.preserved,.pad.shiver,.pad.rippled,#keepArcOverlay path{animation:none!important}.pad.shiver,.pad.rippled,.pad.preserved{filter:brightness(1.22)}.point{outline:3px solid var(--ink)}}
 </style></head><body>
+<div id="penTip" aria-hidden="true" hidden></div><div id="penAim" aria-hidden="true" hidden></div>
 <header class="row">
  <h1>Patch to song</h1>
  <button id="play">Play loop</button>
@@ -659,7 +680,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
    <button id="back" aria-expanded="false" aria-controls="rewind" title="Open the last 30 seconds of tape">30s</button>
    <div class="tapeShell" id="tapeShell">
     <svg class="reel" id="reelL" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    <canvas id="liveTape" aria-label="Live rolling tape showing the last 8 seconds. Drag directly to grab and scrub your past live."></canvas>
+    <canvas id="liveTape" aria-label="Live rolling tape showing the last 8 seconds. Drag to scrub. Press harder with a pen to shorten the loop."></canvas>
     <button id="tapeSpeed" hidden title="Loop speed. Tap to go back to 1×">1×</button>
     <svg class="reel" id="reelR" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
    </div>
