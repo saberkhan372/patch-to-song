@@ -706,12 +706,14 @@ function cancelPlacement() {
   pads();
 }
 function closeRewind() {
+  const restoreFocus = $('rewind').contains(document.activeElement);
   clearTimeout(ui.tapeAutoRef); ui.tapeAutoRef = 0;
   hush(); stopLoom(); cancelPlacement();
   ui.rewind = false; past30 = null; pick = -1; if (loomBuf?.big) loomBuf = null;
   $('rewind').hidden = true;
   $('back').setAttribute('aria-expanded', 'false');
   easeTape(); guide();
+  if (restoreFocus) $('back').focus({ preventScroll: true });
 }
 async function readTape() { // take a fresh still of the last 30 seconds
   clearTimeout(ui.tapeAutoRef); ui.tapeAutoRef = 0;
@@ -1138,6 +1140,7 @@ function buildMods() {
     } else if (m.params) { const w = el('div', { className: 'params' });
       if (m.params.some(d => ON_SCREEN.has(d[0]))) w.classList.add('compact');
       for (const d of m.params) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: 1, id: 'p-' + d[0] });
+        if (num) r.setAttribute('aria-label', m.name + ' ' + d[1]);
         r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         if (num) {
@@ -1154,7 +1157,9 @@ function buildMods() {
     if (m.up) box.append(js); else box.prepend(js);
     (m.up ? rowTop : rowBot).append(box);
   }
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'wires'; $('mods').append(svg, el('div', { id: 'cablePop', hidden: true, role: 'region', 'aria-label': 'Selected cable' }));
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'wires';
+  const pop = el('div', { id: 'cablePop', hidden: true, role: 'region' }); pop.setAttribute('aria-label', 'Selected cable');
+  $('mods').append(svg, pop);
 }
 let scaleTold = false;
 function setScale(v) {
@@ -1172,6 +1177,8 @@ function controls() {
   const fl = FX_LABELS[p.fxMode || 0] || FX_LABELS[0];
   if ($('lbl-fxTime')) $('lbl-fxTime').textContent = fl[0];
   if ($('lbl-fxFeed')) $('lbl-fxFeed').textContent = fl[1];
+  if ($('p-fxTime')) $('p-fxTime').setAttribute('aria-label', 'Space ' + fl[0]);
+  if ($('p-fxFeed')) $('p-fxFeed').setAttribute('aria-label', 'Space ' + fl[1]);
   document.querySelectorAll('.waves button').forEach(b => b.setAttribute('aria-pressed', p[b.dataset.k] === +b.dataset.i));
   $('src-osc').textContent = p.oscWave === 5 && p.oscSrc ? p.oscSrc.name || 'Pad' : '';
   $('src-lfo').textContent = p.lfoShape === 4 && p.lfoSrc ? p.lfoSrc.name || 'Pad' : '';
@@ -1214,16 +1221,42 @@ function wires(ghost) {
   syncSpaceState();
   const add = (d, c, s, key) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); if (key) p.dataset.c = key; svg.append(p); return p; };
   for (const { c, d, hd } of lanes()) {
-    const a = c.split('>')[0], isSel = ui.cable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
+    const [a, b] = c.split('>'), isSel = ui.cable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
     add(d, 'shd' + dimCls, null, c);
     add(d, 'back' + (isSel ? ' sel' : '') + dimCls, null, c);
     const main = add(d, dimCls.trim(), COL[modOf(a).role], c);
     flows.push([add(d, 'flow' + dimCls, null, c), OUTS.indexOf(a), 0, 0, main]);
-    const h = add(hd, 'hit', null, c); h.onpointerdown = async e => { e.preventDefault(); if (ui.armed) arm(null); stopProbe(); ui.cable = c; const tok = ++probeTok; ui.probing = a; h.setPointerCapture(e.pointerId);
-      const up = () => { if (tok === probeTok) stopProbe(); }; h.onpointerup = h.onpointercancel = h.onlostpointercapture = up;
+    const selectCable = () => {
+      ui.cable = c;
       svg.classList.add('has-sel');
       svg.querySelectorAll('path[data-c]').forEach(q => { const on = q.dataset.c === c; q.classList.toggle('dim', !on && !q.classList.contains('hit')); if (q.classList.contains('back')) q.classList.toggle('sel', on); });
-      cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a }); };
+      cableNote();
+    };
+    const h = add(hd, 'hit', null, c);
+    h.setAttribute('tabindex', '0'); h.setAttribute('role', 'button');
+    h.setAttribute('aria-label', `Cable: ${portName(a)} to ${portName(b)}`);
+    h.onkeydown = e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault(); if (ui.armed) { arm(null); note(); } stopProbe(); selectCable();
+      $('cablePop')?.querySelector('button')?.focus({ preventScroll: true });
+    };
+    h.onpointerdown = async e => {
+      if (ui.armed) {
+        const sx = e.clientX, sy = e.clientY; let moved = false;
+        const onMove = ev => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) >= 8) moved = true; };
+        const clean = () => { h.onpointermove = h.onpointerup = h.onpointercancel = null; };
+        h.onpointermove = onMove; h.onpointercancel = clean;
+        h.onpointerup = ev => { onMove(ev); clean(); if (moved) return; arm(null); note(); stopProbe(); selectCable(); };
+        return;
+      }
+      if (e.pointerType !== 'touch') e.preventDefault();
+      stopProbe(); selectCable();
+      const tok = ++probeTok; ui.probing = a;
+      const up = () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (tok === probeTok) stopProbe(); };
+      if (e.pointerType !== 'touch') { h.setPointerCapture(e.pointerId); h.onpointerup = h.onpointercancel = h.onlostpointercapture = up; }
+      else { addEventListener('pointerup', up, { once: true }); addEventListener('pointercancel', up, { once: true }); }
+      await audio(); if (tok === probeTok) send({ t: 'probe', out: a });
+    };
   }
   if (ghost) add(`M${ghost[0].x} ${ghost[0].y}Q${(ghost[0].x + ghost[1].x) / 2} ${Math.max(ghost[0].y, ghost[1].y) + 18} ${ghost[1].x} ${ghost[1].y}`, '', '#fff');
   if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
@@ -1265,7 +1298,7 @@ function cableNote() {
     if (ui.listen) { stopProbe(); cableNote(); return; }
     stopProbe(); const tok = ++probeTok; ui.listen = a; cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a });
   });
-  const x = el('button', { className: 'xbtn', textContent: '×', onclick: () => { ui.cable = null; stopProbe(); wires(); } });
+  const x = el('button', { className: 'xbtn', textContent: '×', onclick: () => { const prev = ui.cable; ui.cable = null; stopProbe(); wires(); if (kbFocus && prev) document.querySelector(`#wires .hit[data-c="${prev}"]`)?.focus({ preventScroll: true }); } });
   x.setAttribute('aria-label', 'Close cable panel');
   pop.replaceChildren(el('span', { textContent: `${portName(a)} → ${portName(b)}` }), sc, l, btn('Unplug', () => unplug(c)), x);
   pop.hidden = false;
@@ -2481,7 +2514,7 @@ addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? travel(future, past) : travel(past, future); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   if (k === ' ') { if (kbFocus && e.target.matches('button,summary,a,[role=button]')) return; e.preventDefault(); $('play').click(); return; }
-  if (KEYS.includes(k)) key(KEYS.indexOf(k), true); else if (k >= '1' && k <= '8') hit(k - 1); else if (k === 'escape') { stopProbe(); arm(null); ui.cable = null; wires(); note(); if (ui.tapeReady && !ui.loomActive) dropTape(); }
+  if (KEYS.includes(k)) key(KEYS.indexOf(k), true); else if (k >= '1' && k <= '8') hit(k - 1); else if (k === 'escape') { const wasCable = ui.cable, popHadFocus = $('cablePop')?.contains(document.activeElement); stopProbe(); arm(null); ui.cable = null; wires(); note(); if (ui.tapeReady && !ui.loomActive) dropTape(); if (popHadFocus && wasCable) document.querySelector(`#wires .hit[data-c="${wasCable}"]`)?.focus({ preventScroll: true }); }
   else if ((k === 'delete' || k === 'backspace') && ui.cable) { e.preventDefault(); unplug(ui.cable); }
 });
 addEventListener('keyup', e => { const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0 && held.has(i)) key(i, false); });
