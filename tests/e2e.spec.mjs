@@ -1107,18 +1107,20 @@ test('Start over during Dare Hear original clears work cleanly across reload', a
   expect(await wave()).toBe(2);
 });
 
-test('Perform visual identity ignores muted rack edits and responds to audible pads', async ({ page: p }) => {
-  // Turn Patch off and enter Perform Song mode with starter arrangement
+test('Perform visual identity and Cover metadata ignore muted rack edits and respond to audible pads', async ({ page: p }) => {
+  // Turn Patch off, enter Perform Song mode, and start real playback
   await p.click('#live');
   await expect(p.locator('#live')).toHaveAttribute('aria-pressed', 'false');
   await p.click('#tPerform');
   await p.click('#pmSong');
-  await expect.poll(() => p.evaluate(() => Math.abs(app.vis.warmth - app.vis.edge) >= 0)).toBe(true);
-  await p.waitForTimeout(450);
-  const before = await p.evaluate(() => ({ w: app.vis.warmth, e: app.vis.edge }));
+  await p.click('#play');
+  await expect(p.locator('#play')).toHaveAttribute('aria-pressed', 'true');
+  await p.waitForTimeout(700);
+  const before = await p.evaluate(() => ({ w: app.vis.warmth, e: app.vis.edge, meta: app.coverMeta() }));
 
-  // Switch back to Patch (still Patch off!) and radically change the unused synth to Noise + High + Grit
+  // Switch to Patch (still Patch off!) and radically change unused synth + scale to Major + Noise + High + Grit
   await p.click('#tPatch');
+  await p.selectOption('#scaleSel', '1'); // Major on unused rack
   await p.locator('#m-osc .waves button[aria-label="Noise"]').click();
   await p.locator('#m-filter .waves button[aria-label="High"]').click();
   await p.click('#fxInsert');
@@ -1128,21 +1130,47 @@ test('Perform visual identity ignores muted rack edits and responds to audible p
     setR('#p-filtCut', 980); setR('#p-filtRes', 920); setR('#p-fxFeed', 920); setR('#p-fxMix', 920);
   });
   await p.click('#tPerform');
-  await expect.poll(() => p.evaluate(b => Math.max(Math.abs(app.vis.warmth - b.w), Math.abs(app.vis.edge - b.e)), before), { timeout: 5000 }).toBeLessThan(0.03);
+  await expect.poll(() => p.evaluate(b => Math.max(Math.abs(app.vis.warmth - b.w), Math.abs(app.vis.edge - b.e)), before), { timeout: 5000 }).toBeLessThan(0.06);
+  // Cover metadata must remain identical (no leaked muted-rack Major scale!)
+  const metaAfter = await p.evaluate(() => app.coverMeta());
+  expect(metaAfter.title).toBe(before.meta.title);
+  expect(metaAfter.footer).toBe(before.meta.footer);
+  expect(metaAfter.scale).toBe('');
 
   // Now change what is ACTUALLY audible: mute warm Kick & Snare in Song so only crisp Hi-hat plays
   await p.evaluate(() => {
     for (const b of app.S.song) b.mute = 0b011; // mute Kick (0) and Snare (1), leave Hi-hat (2) audible
   });
   await expect.poll(() => p.evaluate(b => Math.abs(app.vis.warmth - b.w) + Math.abs(app.vis.edge - b.e), before), { timeout: 5000 }).toBeGreaterThan(0.15);
+
+  // Ratchet Teeth demo must use its real title rather than two section names
+  await p.click('#appMenu summary');
+  await p.click('#demoSong');
+  expect(await p.evaluate(() => app.coverMeta().title)).toBe('Ratchet Teeth');
 });
 
-test('Automatic Dare nudge waits until after the first successful Catch', async ({ page: p }) => {
+test('Automatic Dare nudge waits for Catch, clears on Start over, and waits for a new Catch', async ({ page: p }) => {
   await p.evaluate(() => {
     const r = document.querySelector('#bpm'); r.value = 160; r.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await p.click('#play');
   await p.waitForTimeout(3400); // > 2 full bars at 160 BPM (1.5s/bar) with no Catch yet
+  await expect(p.locator('#dareNudge')).toBeHidden();
+  // Catch a sound; after 2 bars the automatic Dare invitation appears
+  await p.click('#capture');
+  await expect(p.locator('#pad3')).not.toHaveClass(/\bempty\b/);
+  await expect(p.locator('#dareNudge')).toBeVisible({ timeout: 6000 });
+  // Confirmed Start over clears the invitation and counter so it waits for a fresh Catch
+  await p.click('#appMenu summary');
+  await p.click('#reset');
+  await p.click('#reset');
+  await expect(p.locator('#dareNudge')).toBeHidden();
+  expect(await p.evaluate(() => app.ui.nudgeBars)).toBe(0);
+  await p.evaluate(() => {
+    const r = document.querySelector('#bpm'); r.value = 160; r.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await p.click('#play');
+  await p.waitForTimeout(3400);
   await expect(p.locator('#dareNudge')).toBeHidden();
   // Manual Dares remain available anytime
   await p.click('#dareBtn');

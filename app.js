@@ -126,7 +126,7 @@ function ratchetTeeth() {
   const s8 = cap(e, 'all', 4).d; smp['demo-rt8'] = { d: s8, sr };
   pads[7] = { ...pad('Mix 1', 'demo-rt8', null), gain: .65 };
   const song = [['Intro', 0, 8], ['Main', 1, 8], ['Break', 2, 4], ['Return', 1, 4], ['Double', 3, 8], ['Outro', 0, 4]].map(([n, p, b]) => mkPart(n, p, b));
-  return { v: 1, bpm: 144, swing: 0, patch: clone(p0), pads, pats, acc: [0, 1, 2, 3].map(() => Array(8).fill(0)), song, done: S.done };
+  return { v: 1, title: 'Ratchet Teeth', bpm: 144, swing: 0, patch: clone(p0), pads, pats, acc: [0, 1, 2, 3].map(() => Array(8).fill(0)), song, done: S.done };
 }
 function loadDemo() {
   stopDare(); // first, so your own version is what comes back
@@ -3170,7 +3170,7 @@ $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart(
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.playPat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
 $('demoSong').onclick = () => { closeMenu(); loadDemo(); };
 $('replayG').onclick = () => { closeMenu(); ui.showGuide = true; S.done = {}; ui.ch = ui.chSnap = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); };
-let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); stopDare(); ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); };
+let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); stopDare(); ui.nudgeBars = 0; ui.nudgeDismissed = false; if ($('dareNudge')) $('dareNudge').hidden = true; ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); };
 
 const KEYS = 'asdfghjk', held = new Set();
 let kbFocus = false;
@@ -3770,8 +3770,9 @@ let perfTime = 0;
 function sampleTerrainSlice(snap, playing) {
   const N = 40, pts = new Float32Array(N);
   const dMix = snap?.scopes?.[OUTS.length];
+  const rackAudible = ui.live && ui.perfMode !== 'song' && (!snap || snap.mode !== 'song');
   const lv = playing ? Math.min(1, (snap.mixMeter || 0) * 1.7) : 0;
-  const env = playing ? Math.max(0, Math.min(1, snap.v[3] || 0)) : 0;
+  const env = playing && rackAudible ? Math.max(0, Math.min(1, snap.v[3] || 0)) : lv * 0.65;
   const hit = playing && snap?.hits?.length ? Math.min(1, snap.hits.length * 0.5) : 0;
   if (playing && dMix && dMix.length >= 512) {
     // Symmetric acoustic energy relief across 40 spatial columns (smooth, architectural, zero jagged noise)
@@ -3793,7 +3794,7 @@ function sampleTerrainSlice(snap, playing) {
       pts[i] = a * 0.24 + b * 0.52 + c * 0.24;
     }
   }
-  return { pts, warmth: vis.warmth, edge: vis.edge, space: vis.space, lv, bass: vis.bass, bright: vis.bright, hit, lfo: playing ? (snap.v[2] || 0) : 0 };
+  return { pts, warmth: vis.warmth, edge: vis.edge, space: vis.space, lv, bass: vis.bass, bright: vis.bright, hit, lfo: playing && rackAudible ? (snap.v[2] || 0) : 0 };
 }
 function drawPerformStage(snap) {
   const c = $('stageCanvas'); if (!c || !c.clientWidth) return;
@@ -3888,7 +3889,8 @@ function drawPerformStage(snap) {
   const dMix = snap?.scopes?.[OUTS.length];
   const makeContour = (rx, ry, edgeAmt) => {
     const pts = [], M = 72;
-    const tilt = playing ? (snap.v[2] || 0) * 0.26 : 0;
+    const rackAudible = ui.live && ui.perfMode !== 'song' && (!snap || snap.mode !== 'song');
+    const tilt = playing ? (rackAudible ? (snap.v[2] || 0) * 0.26 : (vis.bright - vis.bass) * 0.22) : 0;
     for (let k = 0; k < M; k++) {
       const a = (k / M) * Math.PI * 2;
       let wv = 0;
@@ -4044,6 +4046,25 @@ function drawPerformStage(snap) {
 }
 
 /* ---------- Generated 1080×1080 Graphic-Score Album Cover PNG ---------- */
+const GENERIC_PARTS = new Set(['Intro', 'Build', 'Main', 'Break', 'Return', 'Double', 'Outro', 'Ending']);
+function coverMeta() {
+  const tot = Math.max(1, bars()), secs = Math.round(tot * 240 / S.bpm), dur = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const usedRows = [];
+  const playedScales = new Set();
+  for (let r = 0; r < 8; r++) {
+    const p = S.pads[r]; if (!p) continue;
+    const audible = S.song.some(b => (S.pats[b.pat]?.[r] || 0) && !(b.mute >> r & 1));
+    if (!audible) continue;
+    usedRows.push(r);
+    if (p.patch && SongEngine.follows(p)) playedScales.add(p.patch.p.scale || 0);
+  }
+  const scale = playedScales.size === 1 ? SCALE_NAMES[[...playedScales][0]] : '';
+  const customNames = S.song.map(b => (b.name || '').trim()).filter(n => n && !GENERIC_PARTS.has(n) && !/^Part \d+$/i.test(n));
+  const title = S.title || (customNames.length ? customNames.slice(0, 2).join(' — ') : (scale ? `Patch to Song · ${scale}` : 'Patch to Song'));
+  const livingCount = usedRows.filter(r => S.pads[r]?.recipe).length;
+  const parts = [`${S.bpm} BPM`, ...(scale ? [scale] : []), `${tot} bars (${dur})`, `${livingCount} living ${livingCount === 1 ? 'sound' : 'sounds'}`];
+  return { tot, usedRows: usedRows.length ? usedRows : [0, 1, 2, 3, 4, 5, 6, 7], scale, title, footer: parts.join('  ·  ') };
+}
 function exportCoverArt() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 1080;
   const g = cv.getContext('2d');
@@ -4067,39 +4088,42 @@ function exportCoverArt() {
     g.strokeStyle = rgbStr(pal.hiRgb, 0.07); g.lineWidth = 1.5; g.stroke();
   }
   g.strokeStyle = '#F5F2EA24'; g.lineWidth = 3; g.strokeRect(36, 36, 1008, 1008);
-  // Render entire song arrangement as sweeping luminous graphic score
-  const tot = Math.max(1, bars()), padX = 76, fullW = 928, topY = 140, laneH = 74;
+  // Render entire song arrangement as sweeping luminous graphic score (vertically centering active lanes!)
+  const meta = coverMeta(), { tot, usedRows } = meta;
+  const padX = 76, fullW = 928, topY = 140, scoreH = 608;
+  const laneH = Math.min(112, Math.floor((scoreH - 24) / Math.max(3, usedRows.length)));
+  const laneTop = topY + Math.floor((scoreH - laneH * usedRows.length) / 2);
   let curX = padX;
   S.song.forEach((b, bi) => {
     const bw = (b.bars / tot) * fullW;
     // Part backdrop & subtle divider
     g.fillStyle = bi % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.045)';
-    g.fillRect(curX, topY, bw - 4, laneH * 8 + 16);
+    g.fillRect(curX, topY, bw - 4, scoreH);
     g.fillStyle = '#F5F2EA88'; g.font = '700 18px system-ui,sans-serif';
     g.fillText(b.name.toUpperCase(), curX + 8, topY - 14);
     const barW = bw / Math.max(1, b.bars), stepW = barW / 16, barSec = 240 / S.bpm;
     const sw = Math.max(0, Math.min(100, S.swing || 0)) / 100 / 3;
-    for (let r = 0; r < 8; r++) {
+    usedRows.forEach((r, rowIdx) => {
       const p = S.pads[r], steps = S.pats[b.pat]?.[r] || 0, accs = S.acc[b.pat]?.[r] || 0;
-      if (!p || !steps || (b.mute >> r & 1)) continue;
-      const sil = silhouette(p); if (!sil) continue;
-      const pal = padFamilyColor(p);
-      const yOff = (b.tr || 0) * -2.2, cy = topY + 20 + r * laneH + laneH / 2 + yOff;
+      if (!p || !steps || (b.mute >> r & 1)) return;
+      const sil = silhouette(p); if (!sil) return;
+      const ppal = padFamilyColor(p);
+      const yOff = (b.tr || 0) * -2.2, cy = laneTop + rowIdx * laneH + laneH / 2 + yOff;
       for (let k = 0; k < b.bars * 16; k++) {
         if (!(steps >> (k % 16) & 1)) continue;
         const hx = curX + (k + (k & 1 ? sw : 0)) * stepW;
         const isAcc = !!(accs >> (k % 16) & 1);
         const hw = Math.max(8, Math.min(bw - (hx - curX), sil.sec / barSec * barW));
-        const hh = laneH * (isAcc ? 0.92 : 0.64);
-        g.fillStyle = pal.fill; traceSilhouette(g, sil, p.rev, hx, cy, hw, hh);
-        g.fillStyle = pal.hi; g.globalAlpha = 0.78; traceSilhouette(g, sil, p.rev, hx, cy, hw, hh * 0.48); g.globalAlpha = 1;
+        const hh = laneH * (isAcc ? 0.88 : 0.62);
+        g.fillStyle = ppal.fill; traceSilhouette(g, sil, p.rev, hx, cy, hw, hh);
+        g.fillStyle = ppal.hi; g.globalAlpha = 0.78; traceSilhouette(g, sil, p.rev, hx, cy, hw, hh * 0.48); g.globalAlpha = 1;
         if (isAcc) { g.fillStyle = '#F4C83B'; g.fillRect(hx, cy - hh / 2, 3, hh); }
       }
-    }
+    });
     if (b.mv) {
       g.beginPath();
       for (let k = 0; k < 17; k++) {
-        const mx = curX + k / 16 * (bw - 4), my = topY + laneH * 8 + 10 - SongEngine.move(b.mv, k / 16) * (laneH * 7.5);
+        const mx = curX + k / 16 * (bw - 4), my = topY + scoreH - 6 - SongEngine.move(b.mv, k / 16) * (scoreH - 36);
         k ? g.lineTo(mx, my) : g.moveTo(mx, my);
       }
       g.strokeStyle = b.mv[0] === 'v' ? '#F4C83B' : '#5EB9F0'; g.lineWidth = 5; g.lineJoin = 'round'; g.stroke();
@@ -4121,14 +4145,10 @@ function exportCoverArt() {
     g.strokeStyle = col; g.lineWidth = 4; g.globalAlpha = 0.85; g.stroke(); g.globalAlpha = 1;
   }
   // Editorial typographic footer
-  const secs = Math.round(tot * 240 / S.bpm), dur = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  const customNames = S.song.map(b => b.name).filter(n => n && !['Intro', 'Build', 'Main', 'Ending'].includes(n));
-  const title = customNames.length ? customNames.slice(0, 2).join(' — ') : `Patch to Song · ${SCALE_NAMES[S.patch.p.scale || 0]}`;
   g.fillStyle = '#F7F2EB'; g.font = '700 54px "Familjen Grotesk",system-ui,sans-serif';
-  g.fillText(title, padX, 924);
+  g.fillText(meta.title, padX, 924);
   g.fillStyle = '#B8AFC4'; g.font = '600 24px "Familjen Grotesk",system-ui,sans-serif';
-  const livingCount = S.pads.filter(p => p && p.recipe).length;
-  g.fillText(`${S.bpm} BPM  ·  ${SCALE_NAMES[S.patch.p.scale || 0]}  ·  ${tot} bars (${dur})  ·  ${livingCount} living sounds`, padX, 968);
+  g.fillText(meta.footer, padX, 968);
   g.fillStyle = '#F4C83B'; g.font = '700 18px system-ui,sans-serif';
   g.fillText('PATCH TO SONG · LIVING INSTRUMENT SCORE', padX, 1006);
   cv.toBlob(blob => {
@@ -4140,7 +4160,7 @@ function exportCoverArt() {
   }, 'image/png');
 }
 
-window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, exportCoverArt };
+window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes')); 
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCords(); });
