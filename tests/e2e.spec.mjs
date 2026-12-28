@@ -965,8 +965,15 @@ test('Living Instrument: Dare Keep both consent, 1-Undo, Perform Song XY, and Co
   await expect(p.locator('#dareTitle')).toContainText('nervous');
   await expect(p.locator('#dareCue')).not.toContainText('LFO Out');
   await wire(p, 'lfo.out', 'filter.mod');
-  // Pair 1 (Pads 4 & 5) — 1 Undo must reverse both pads!
+  // A/B comparison + Keep both must restore the active wave button and monitor patch cleanly
+  await p.locator('#m-osc .waves button[aria-label="Square"]').click();
+  await expect(p.locator('#m-osc .waves button[aria-label="Square"]')).toHaveAttribute('aria-pressed', 'true');
+  await p.locator('#dareBar').getByRole('button', { name: 'Hear original', exact: true }).click();
+  await expect(p.locator('#m-osc .waves button[aria-label="Saw"]')).toHaveAttribute('aria-pressed', 'true');
+  // Pair 1 (Pads 4 & 5) — 1 Undo must reverse both pads, and rack must restore Square!
   await p.locator('#dareBar').getByRole('button', { name: 'Keep both', exact: true }).click();
+  await expect(p.locator('#m-osc .waves button[aria-label="Square"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await p.evaluate(() => app.S.patch.p.oscWave)).toBe(3);
   await expect(p.locator('#pad3')).toHaveClass(/living/);
   await expect(p.locator('#pad4')).toHaveClass(/living/);
   expect(await p.evaluate(() => [!!(app.S.pats[0][3] & 1), !!(app.S.pats[1][4] & 1)])).toEqual([true, true]);

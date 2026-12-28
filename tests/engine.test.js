@@ -974,10 +974,15 @@ test('Living Dares: Nervous, Breathe, Disguise, and judgment-only Argue evaluate
   const n1 = SongEngine.analyzeDare('nervous', nervous, calm, 100);
   assert.equal(n1.solved, true, `expected nervous to solve: ${JSON.stringify(n1)}`);
   assert.ok(n1.warmth > n0.warmth + 0.3);
-  // Unchanged already-nervous patch must NOT self-solve against itself!
+  // Unchanged already-nervous patch must NOT self-solve, and calming it down MUST solve in settle mode!
   const nSelf = SongEngine.analyzeDare('nervous', nervous, nervous, 100);
   assert.equal(nSelf.solved, false);
+  assert.equal(nSelf.mode, 'settle');
   assert.ok(nSelf.warmth <= 0.2, `unchanged patch should stay cool, got ${nSelf.warmth}`);
+  const nSettled = SongEngine.analyzeDare('nervous', calm, nervous, 100);
+  assert.equal(nSettled.mode, 'settle');
+  assert.equal(nSettled.solved, true, `expected calming a restless patch to solve: ${JSON.stringify(nSettled)}`);
+  assert.ok(nSettled.warmth > nSelf.warmth + 0.4);
 
   // 2. Breathe: veiled long sustain is cool; bright pluck with silence gap solves
   const veiled = gated({ oscWave: 0, filtCut: 240, envD: 1.4, envS: 0.85, envR: 0.6 });

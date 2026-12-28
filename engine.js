@@ -478,18 +478,32 @@ class SongEngine {
           + (q.cables.includes('lfo.out>amp.mod') ? 0.6 : 0);
         return { mods, grit, score: Math.max(0.08, Math.min(1, 0.35 * flux + 0.32 * rateS + 0.28 * Math.min(1, depth) + 0.12 * Math.min(1, mods * 0.6) + grit)) };
       };
+      const bN = base ? nervousScore(origPatch, base, 0) : { score: 0 };
+      const settleMode = !!(base && bN.score >= 0.65);
+      const modeTitle = settleMode ? 'Make it settle without changing the notes.' : 'Make it nervous without changing the notes.';
       if (origPatch && diffRms < 0.008) {
-        return { warmth: 0.1, solved: false, measurable: true, cue: 'Same sound so far — give it motion or instability without changing the notes.', hint: 'Try wiring LFO Out into Filter Sweep, Oscillator Wobble, or Space Mod, then raise Rate.' };
+        return {
+          warmth: 0.1, solved: false, measurable: true, mode: settleMode ? 'settle' : 'nervous', title: modeTitle,
+          cue: settleMode ? 'Same restless sound so far — calm the tone down without changing the notes.' : 'Same sound so far — give it motion or instability without changing the notes.',
+          hint: settleMode ? 'Slow down LFO Rate, reduce Sweep/Wobble depth, or unplug a modulation cable.' : 'Try wiring LFO Out into Filter Sweep, Oscillator Wobble, or Space Mod, then raise Rate.'
+        };
       }
       const cN = nervousScore(patch, cur, base ? base.varB : 0);
-      const bN = base ? nervousScore(origPatch, base, 0) : { score: 0 };
-      const gained = base ? cN.score - bN.score : cN.score;
-      const warmth = base && bN.score >= 0.65 ? Math.max(0.12, Math.min(1, 0.25 + gained * 2.4)) : cN.score;
-      const solved = diffRms >= 0.012 && warmth >= 0.72 && (cN.mods > 0 || cN.grit > 0.1) && (!base || bN.score < 0.65 || gained >= 0.1);
+      if (settleMode) {
+        const settled = Math.max(0, bN.score - cN.score);
+        const warmth = Math.max(0.1, Math.min(1, 0.12 + settled * 1.9));
+        const solved = diffRms >= 0.012 && (cN.score <= 0.48 || settled >= 0.32);
+        const cue = solved ? 'Solved! Same notes, now calm and steady — compare Original vs. Yours, or Keep both.'
+          : warmth >= 0.42 ? 'Getting calmer — ease the modulation speed or depth a little more.'
+          : 'Still restless — smooth out the wobble or grit without changing the notes.';
+        return { warmth, solved, measurable: true, mode: 'settle', title: modeTitle, cue, hint: 'Lower LFO Rate or Sweep/Wobble depth, bypass Space Grit, or unplug an LFO modulation cable.' };
+      }
+      const warmth = cN.score;
+      const solved = diffRms >= 0.012 && warmth >= 0.72 && (cN.mods > 0 || cN.grit > 0.1);
       const cue = solved ? 'Solved! Same notes, totally different nerve — compare Original vs. Yours, or Keep both.'
         : warmth >= 0.42 ? 'Getting warmer — the tone is starting to quiver. Push the speed or intensity a little further.'
         : 'Still calm — make the sound wobble, flutter, or break up without moving the notes.';
-      return { warmth, solved, measurable: true, cue, hint: 'Patch LFO Out into Filter Sweep, Oscillator Wobble, or Space Mod, and raise LFO Rate (or insert Space Grit).' };
+      return { warmth, solved, measurable: true, mode: 'nervous', title: modeTitle, cue, hint: 'Patch LFO Out into Filter Sweep, Oscillator Wobble, or Space Mod, and raise LFO Rate (or insert Space Grit).' };
     }
     if (kind === 'breathe') {
       const tailRatio = cur.lateR / Math.max(1e-4, cur.earlyR);

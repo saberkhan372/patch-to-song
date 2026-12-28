@@ -1762,7 +1762,7 @@ function patternChrome() {
     $('patWarn').hidden = !mismatch;
     if ($('patHint')) $('patHint').hidden = mismatch || nudgeOn;
     if ($('editLock')) {
-      $('editLock').hidden = mismatch || nudgeOn;
+      $('editLock').hidden = mismatch;
       $('editLock').textContent = ui.editLock ? 'Locked' : 'Lock edit';
       $('editLock').setAttribute('aria-pressed', !!ui.editLock);
       $('editLock').title = ui.editLock ? 'Unlock so the grid follows the playing pattern' : 'Keep editing this pattern while another pattern plays';
@@ -3053,7 +3053,7 @@ function showDareNudge() {
   const nx = el('button', { className: 'nx', textContent: '×', title: 'Dismiss dare', onclick: () => { ui.nudgeDismissed = true; box.hidden = true; patternChrome(); } });
   nx.setAttribute('aria-label', 'Dismiss dare');
   box.replaceChildren(
-    el('span', { textContent: 'Dare: Make this sound nervous?' }),
+    el('span', { textContent: 'Dare: Nervous?' }),
     btn('Try', () => { box.hidden = true; patternChrome(); startDare('nervous'); }),
     nx
   );
@@ -3101,7 +3101,7 @@ function evalDare() {
     d.traces.push({ cut: p.filtCut, res: p.filtRes, envA: p.envA, envD: p.envD, envS: p.envS, envR: p.envR, warmth: res.warmth });
     if (d.traces.length > 2) d.traces.shift();
   }
-  d.warmth = res.warmth; d.solved = res.solved; d.cue = res.cue; d.hint = res.hint || ''; d.measurable = res.measurable;
+  d.warmth = res.warmth; d.solved = res.solved; d.cue = res.cue; d.hint = res.hint || ''; d.title = res.title || DARES[d.kind].title; d.measurable = res.measurable;
   const col = warmColor(d.warmth);
   document.documentElement.style.setProperty('--warm', col);
   ui.dirty = 1;
@@ -3156,7 +3156,7 @@ function keepBothFromDare(confirmedSlots = null) {
   const pA = makeLivingPadFromPatch('Original', d.origPatch);
   const pB = makeLivingPadFromPatch(DARES[d.kind].label, minePatch);
   if (!pA || !pB) { note('One of the two sounds is silent — reconnect its cables, then press Keep both.'); return; }
-  if (d.hearing === 'orig' && d.minePatch) { S.patch = clone(d.minePatch); d.hearing = 'mine'; }
+  if (d.hearing === 'orig' && d.minePatch) { S.patch = clone(d.minePatch); d.hearing = 'mine'; send({ t: 'patch', patch: S.patch }); controls(); wires(); renderDareBar(); }
   S.pads[slotA] = pA; S.pads[slotB] = pB;
   S.pats[0][slotA] = 1; S.pats[0][slotB] = 0;
   S.pats[1][slotA] = 0; S.pats[1][slotB] = 1;
@@ -3175,14 +3175,16 @@ function renderDareBar() {
     const b = btn(DARES[k].label, () => startDare(k)); b.setAttribute('aria-pressed', d.kind === k); return b;
   }));
   switcher.setAttribute('aria-label', 'Choose a musical dare');
+  const sel = el('select', { id: 'dareSel', onchange: e => startDare(e.target.value) }, ...Object.keys(DARES).map(k => el('option', { value: k, textContent: DARES[k].label })));
+  sel.value = d.kind; sel.setAttribute('aria-label', 'Choose a musical dare');
   const hintBtn = d.hint ? [el('button', { className: 'act', textContent: d.showHint ? 'Hide hint' : 'Hint', onclick: () => { d.showHint = !d.showHint; renderDareBar(); } })] : [];
   const ab = el('button', { className: 'act', textContent: d.hearing === 'orig' ? 'Hear yours' : 'Hear original', onclick: toggleDareHear });
   const kb = el('button', { className: 'act keep', textContent: 'Keep both', title: 'Turn your Original and current discovery into Patterns A and B', onclick: () => keepBothFromDare() });
   const x = el('button', { className: 'xbtn', textContent: '×', onclick: stopDare }); x.setAttribute('aria-label', 'Close living dare');
   box.replaceChildren(
     el('span', { id: 'dareOrb', title: d.measurable ? (d.solved ? 'Solved' : 'Warmer as you get closer') : 'Your ears decide' }),
-    el('div', { id: 'dareCopy' }, el('div', { id: 'dareTitle', textContent: info.title }), el('div', { id: 'dareCue', textContent: d.showHint && d.hint ? d.hint : (d.cue || '') })),
-    switcher, ...hintBtn, ab, kb, x
+    el('div', { id: 'dareCopy' }, el('div', { id: 'dareTitle', textContent: d.title || info.title }), el('div', { id: 'dareCue', textContent: d.showHint && d.hint ? d.hint : (d.cue || '') })),
+    switcher, sel, el('div', { id: 'dareActs' }, ...hintBtn, ab, kb, x)
   );
 }
 
