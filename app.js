@@ -1980,7 +1980,7 @@ function setStepState(r, s, on, acc) {
 }
 /* ---------- Pencil and trackpad ---------- */
 const penTip = $('penTip'), penAim = $('penAim');
-let aimOwner = null;
+let aimOwner = null, aimTarget = null;
 function showTip(x, y, text, firm = false, aim = false) {
   penTip.hidden = false;
   penTip.textContent = text;
@@ -1991,23 +1991,26 @@ function showTip(x, y, text, firm = false, aim = false) {
   penAim.style.left = x + 'px'; penAim.style.top = y + 'px';
 }
 function clearAim() {
-  aimOwner = null;
+  aimOwner = aimTarget = null;
   penAim.hidden = penTip.hidden = true;
   for (const j of document.querySelectorAll('.jack.aim')) j.classList.remove('aim');
 }
 function hoverAim(e) {
   if (e.buttons || (e.pointerType !== 'pen' && !(e.pointerType === 'mouse' && e.shiftKey))) return;
   const owner = e.pointerType + ':' + e.pointerId;
-  if (aimOwner && aimOwner !== owner) clearAim();
   const jack = e.target.closest('.jack');
-  if (jack && !ui.armed && !ui.ear) {
-    aimOwner = owner;
+  const c = e.target;
+  const target = ui.ear ? null : jack && !ui.armed ? jack :
+    c.matches('#m-filter canvas,#perfXY') && !document.body.classList.contains('hidevals') ? c : null;
+  // Some pen moves skip pointerout. Clear only on a change of control or pointer.
+  if (aimOwner && (aimOwner !== owner || aimTarget !== target)) clearAim();
+  if (!target) return;
+  aimOwner = owner;
+  aimTarget = target;
+  if (jack) {
     for (const [id, j] of Object.entries(jacks)) j.classList.toggle('aim', fits(jack.dataset.j, id));
     return;
   }
-  const c = e.target;
-  if (!c.matches('#m-filter canvas,#perfXY') || ui.ear || document.body.classList.contains('hidevals')) return;
-  aimOwner = owner;
   const r = c.getBoundingClientRect(), mix = c.id === 'perfXY';
   const x = Math.max(0, Math.min(1, (e.clientX - r.left - 8) / (r.width - 16)));
   const y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - 8) / (r.height - 16)));

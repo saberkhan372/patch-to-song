@@ -1322,6 +1322,11 @@ test.describe('iPad rack and grid', () => {
   test('Portrait keeps the grid in reach and Shift-hover previews without editing', async ({page:p}) => {
     await expect(p.locator('#grid')).toBeInViewport({ratio:.99});
     await expect(p.locator('#mods')).toBeInViewport({ratio:.99});
+    await expect(p.locator('#tPads')).toBeHidden();
+    await p.tap('#tSong');
+    await p.tap('#tPads');
+    await expect(p.locator('#grid')).toBeVisible();
+    await p.tap('#tPatch');
     const before = await p.evaluate(()=>JSON.stringify(app.S));
     await p.keyboard.down('Shift');
     await p.mouse.move(...await point(p.locator('#m-filter canvas')));
@@ -1333,4 +1338,20 @@ test.describe('iPad rack and grid', () => {
     await expect(p.locator('#grid')).toBeInViewport({ratio:.99});
     await expect(p.locator('#mods')).toBeInViewport({ratio:.99});
   });
+});
+
+test('A pen move without pointerout clears stale targets and previews', async ({page:p}) => {
+  const hover = locator => locator.dispatchEvent('pointermove', {
+    pointerType: 'pen', pointerId: 42, buttons: 0, clientX: 300, clientY: 400,
+  });
+  await hover(p.locator(jack('lfo.out')));
+  await expect(p.locator(jack('filter.mod'))).toHaveClass(/aim/);
+  await hover(p.locator('#patchBay'));
+  await expect(p.locator('.jack.aim')).toHaveCount(0);
+  await hover(p.locator('#m-filter canvas'));
+  await expect(p.locator('#penTip')).toBeVisible();
+  await hover(p.locator(jack('lfo.out')));
+  await expect(p.locator('#penTip')).toBeHidden();
+  await expect(p.locator('#penAim')).toBeHidden();
+  await expect(p.locator(jack('filter.mod'))).toHaveClass(/aim/);
 });
