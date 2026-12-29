@@ -144,3 +144,38 @@ test('Catching a sound while FX is open enables its send without dropping focus 
   await expect(p.locator('#pfxS3')).toHaveAttribute('aria-label', 'Sound 1');
   await p.click('#play');
 });
+
+test('Clearing the only pad with a Send resets the FX button to FX', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1366, height: 950 });
+  await p.click('#pad1');
+  await p.evaluate(() => app.dispatchFxAction({ type: 'setPadSend', pad: 1, send: 0.6 }));
+  await expect(p.locator('#fxBtn')).toHaveClass(/hot/);
+  await expect(p.locator('#fxBtn')).toHaveText('FX · Sync');
+
+  await p.locator('#edit details summary').click();
+  await p.locator('#edit details').getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(p.locator('#fxBtn')).not.toHaveClass(/hot/);
+  await expect(p.locator('#fxBtn')).toHaveText('FX');
+
+  await p.click('#undo');
+  await expect(p.locator('#fxBtn')).toHaveClass(/hot/);
+  await expect(p.locator('#fxBtn')).toHaveText('FX · Sync');
+});
+
+test('Clearing the only pad with a marked FX step resets the FX button to FX', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1366, height: 950 });
+  await p.click('#pad1');
+  await p.click('#fxStepBrush');
+  await p.locator('#grid button[data-r="1"][data-s="12"]').click();
+  await expect(p.locator('#fxBtn')).toHaveClass(/hot/);
+  await expect(p.locator('#fxBtn')).toHaveText('FX · Sync');
+
+  await p.locator('#edit details summary').click();
+  await p.locator('#edit details').getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(p.locator('#fxBtn')).not.toHaveClass(/hot/);
+  await expect(p.locator('#fxBtn')).toHaveText('FX');
+
+  await p.click('#undo');
+  await expect(p.locator('#fxBtn')).toHaveClass(/hot/);
+  await expect(p.locator('#fxBtn')).toHaveText('FX · Sync');
+});
