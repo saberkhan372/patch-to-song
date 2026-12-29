@@ -33,6 +33,8 @@ const noteName = d => ['A', 'A♯', 'B', 'C', 'C♯', 'D', 'D♯', 'E', 'F', 'F�
 /* ---------- patches ---------- */
 const BASE = ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>out.in'];
 const FX_BASE = ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>amp.in', 'env.out>amp.mod', 'amp.out>fx.in', 'fx.out>out.in'];
+const NOISE_BASE = BASE.slice(1), NOISE_FX = FX_BASE.slice(1); // Noise has no pitch, so its Pitch cable is left free to do something else
+const GRIT_HIT = ['seq.gate>env.gate', 'osc.out>filter.in', 'filter.out>fx.in', 'fx.out>amp.in', 'env.out>amp.mod', 'amp.out>out.in'];
 const mk = (p, extra = [], base = BASE) => ({ p: { notes: [0, 0, 3, 0, 5, 3, 1, 2], on: 0b11111011, oscWave: 2, oscTune: 0, oscMod: .05, lfoRate: 2, lfoShape: 0, envA: .004, envD: .35, envS: .3, envR: .25, filtMode: 0, filtCut: 600, filtRes: .35, filtMod: .35, fxMode: 0, fxTime: .28, fxFeed: .45, fxMix: .45, ampLevel: .8, outVol: .75, ...p }, cables: [...base, ...extra] });
 const drum = { notes: Array(8).fill(0), on: 1, envA: .001, envS: 0, outVol: 1, ampLevel: 1, filtRes: 0 };
 const PRESETS = {
@@ -53,6 +55,13 @@ const PRESETS = {
  // Leads
  'Warm lead': mk({ notes: [0, 2, 3, 5, 7, 5, 3, 2], on: 0b11011110, oscWave: 2, oscTune: 12, oscMod: .035, lfoShape: 0, lfoRate: 5.2, envA: .025, envD: .42, envS: .65, envR: .35, filtCut: 1500, filtRes: .28, filtMod: .22, fxMode: 0, fxTime: .36, fxFeed: .44, fxMix: .30, ampLevel: .82, outVol: .82 }, ['lfo.out>osc.mod', 'env.out>filter.mod'], FX_BASE),
  'Hollow flute': mk({ notes: [5, 7, 8, 7, 5, 3, 5, 3], on: 0b11101101, oscWave: 3, oscTune: 12, oscMod: .025, lfoShape: 0, lfoRate: 4.4, envA: .055, envD: .35, envS: .72, envR: .38, filtMode: 1, filtCut: 1300, filtRes: .40, filtMod: .18, fxMode: 1, fxTime: .52, fxFeed: .58, fxMix: .40, ampLevel: .92, outVol: .88 }, ['lfo.out>osc.mod'], FX_BASE),
+ // Lead Lab: one cable gives each voice its character
+ 'Slide whistle': mk({ notes: [0, 3, 5, 7, 5, 8, 7, 5], on: 0b11011011, oscWave: 1, oscTune: 12, oscMod: .25, envA: .09, envD: .3, envS: 1, envR: .16, filtCut: 3200, filtRes: .1, filtMod: 0, fxMode: 1, fxTime: .4, fxFeed: .4, fxMix: .22, outVol: .95 }, ['env.out>osc.mod'], FX_BASE), // Wobble .25 with Sustain 1 is exactly one octave, so every slide lands in tune
+ 'Whistling wind': mk({ notes: [0, 2, 4, 5, 7, 5, 4, 2], on: 255, oscWave: 4, envA: .05, envD: .4, envS: .8, envR: .4, filtCut: 440, filtRes: 1, filtMod: .2, fxMode: 1, fxTime: .5, fxFeed: .6, fxMix: .35, outVol: .75 }, ['seq.pitch>filter.mod'], NOISE_FX), // Sweep .2 moves the Filter one octave per octave
+ 'Chatty bird': mk({ notes: [2, 7, 4, 9, 5, 8, 3, 10], on: 0b10110111, oscWave: 0, oscTune: 24, oscMod: .16, lfoShape: 2, lfoRate: 5, envA: .006, envD: .22, envS: .45, envR: .12, filtCut: 9000, filtRes: 0, filtMod: 0, fxMode: 0, fxTime: .3, fxFeed: .35, fxMix: .25, outVol: .85 }, ['seq.pitch>lfo.rate', 'lfo.out>osc.mod'], FX_BASE),
+ 'Wind-up toy': mk({ notes: [0, 0, 5, 5, 7, 7, 3, 3], on: 0b01010101, oscWave: 6, oscTune: 12, oscMod: 0, fmRatio: 3, fmAmt: .32, fmFall: .5, fmTail: .3, envA: .002, envD: .75, envS: 0, envR: .5, filtCut: 420, filtRes: .2, filtMod: .7, lfoShape: 1, lfoRate: 4, ampLevel: 1, outVol: 1 }, ['env.out>lfo.rate', 'lfo.out>filter.mod']),
+ 'Space cat': mk({ notes: [0, 3, 2, 5, 4, 7, 5, 3], on: 0b01011101, oscWave: 2, oscTune: 12, oscMod: .04, envA: .11, envD: .28, envS: .5, envR: .22, filtMode: 1, filtCut: 480, filtRes: .44, filtMod: .42, fxMode: 1, fxTime: .4, fxFeed: .4, fxMix: .2, ampLevel: 1, outVol: 1 }, ['env.out>filter.mod', 'env.out>osc.mod'], FX_BASE),
+ 'Angry wasp': mk({ notes: [0, 5, 3, 7, 0, 8, 5, 3], on: 0b11111011, oscWave: 2, oscTune: 0, oscMod: .02, lfoRate: 6, envA: .01, envD: .3, envS: .6, envR: .15, filtMode: 1, filtCut: 1500, filtRes: .55, filtMod: .4, ampLevel: 1, outVol: 1 }, ['osc.out>filter.mod', 'lfo.out>osc.mod']),
  // Pads & Textures
  'Breathing pad': mk({ notes: [0, 0, 0, 0, 3, 3, 3, 3], on: 255, oscTune: 12, envA: .5, envD: 1, envS: .8, envR: 1.5, filtCut: 700, filtMod: .3, lfoRate: .4, fxMode: 1, fxTime: .6, fxFeed: .72, fxMix: .52 }, ['lfo.out>filter.mod'], FX_BASE),
  'Shimmer mist': mk({ notes: [0, 2, 5, 7, 5, 2, 3, 0], on: 255, oscWave: 1, oscTune: 19, lfoShape: 0, lfoRate: .32, envA: .28, envD: 1.1, envS: .82, envR: 1.4, filtMode: 1, filtCut: 1650, filtRes: .46, filtMod: .35, fxMode: 1, fxTime: .72, fxFeed: .84, fxMix: .65, ampLevel: 1.0, outVol: 1.0 }, ['lfo.out>filter.mod', 'lfo.out>fx.mod'], FX_BASE),
@@ -66,14 +75,25 @@ const PRESETS = {
  'Snare': mk({ ...drum, oscWave: 4, envD: .16, envR: .16, filtMode: 1, filtCut: 1900, filtMod: 0 }),
  'Hi-hat': mk({ ...drum, oscWave: 4, envD: .05, envR: .05, filtMode: 2, filtCut: 7500, filtMod: 0, ampLevel: .5 }),
  'Bare parts': { ...mk({}), cables: ['osc.out>out.in'] },
+ // Drum Lab: one voice, many drums. The notes and cables do the work
+ 'Ping the filter': mk({ ...drum, notes: [0, 3, 0, 5, 7, 0, 3, 9], on: 0b11011011, oscMod: 0, envD: .2, envR: .12, filtMode: 1, filtCut: 140, filtRes: 1, filtMod: .32, fxMode: 2, fxTime: 1, fxFeed: 1, fxMix: 1 }, [], ['seq.gate>filter.in', 'seq.pitch>filter.mod', 'filter.out>fx.in', 'fx.out>out.in']), // Grit only lifts the level
+ 'One noise, whole kit': mk({ ...drum, notes: [0, 9, 4, 9, 0, 9, 4, 9], on: 255, oscWave: 4, envD: .18, envR: .12, filtMode: 1, filtCut: 100, filtRes: .7, filtMod: .72, fxMode: 2, fxTime: 1, fxFeed: .7, fxMix: 1, outVol: .5 }, ['seq.pitch>filter.mod'], GRIT_HIT), // Grit before the Amp evens out thuds and ticks
+ 'Rolling snare': mk({ ...drum, notes: [0, 0, 0, 5, 0, 0, 5, 9], on: 255, oscWave: 4, envD: .07, envR: .05, filtMode: 1, filtCut: 1900, filtRes: .3, filtMod: 0, lfoShape: 1, lfoRate: 3.33 }, ['lfo.out>env.gate', 'seq.pitch>lfo.rate'], NOISE_BASE.slice(1)),
+ 'Jumping kick': mk({ ...drum, notes: [0, 0, 5, 0, 3, 0, 0, 8], on: 0b10011101, oscWave: 0, oscTune: -14, oscMod: .7, envD: .24, envR: .2, filtCut: 6000, filtMod: 0 }, ['env.out>osc.mod']),
+ 'Dizzy hats': mk({ ...drum, on: 255, oscWave: 4, envD: .06, envR: .05, filtMode: 2, filtCut: 5200, filtRes: .6, filtMod: .3, lfoShape: 3, lfoRate: 6.67 }, ['lfo.out>filter.mod'], NOISE_BASE),
+ 'Broken robot': mk({ ...drum, notes: [0, 4, 2, 7, 0, 5, 1, 9], on: 255, oscWave: 0, oscTune: -5, oscMod: .55, envD: .13, envR: .1, filtCut: 9000, filtMod: 0, lfoShape: 3, lfoRate: 14 }, ['osc.out>osc.mod', 'lfo.out>osc.mod']),
+ 'Metal shop': mk({ ...drum, notes: [0, 5, 2, 8, 0, 6, 3, 9], on: 0b11101101, oscWave: 6, oscTune: 12, oscMod: .35, fmRatio: 3.52, fmAmt: .7, fmFall: .12, fmTail: .1, envD: .17, envR: .14, filtMode: 2, filtCut: 500, filtMod: 0 }, ['env.out>osc.mod']),
+ 'Boom and sizzle': mk({ ...drum, notes: [2, 0, 2, 0, 1, 0, 2, 0], on: 0b01010101, oscWave: 4, envD: .2, envR: .16, filtMode: 1, filtCut: 260, filtRes: .1, filtMod: .8, lfoShape: 0, lfoRate: 30, fxMode: 2, fxTime: 1, fxFeed: .3, fxMix: 1, outVol: .6 }, ['seq.pitch>lfo.rate', 'lfo.out>filter.in', 'env.out>filter.mod'], GRIT_HIT),
 };
 const PRESET_GROUPS = [
  { label: 'Bass', items: ['Rubber bass', 'Acid 303', 'Sub 808', 'Wobble bass', 'Growl', 'Reed bass'] },
  { label: 'Keys & Plucks', items: ['Plucked kalimba', 'Tremolo keys', 'Glass bell', 'Tine keys', 'Glass bell FM', 'Dub echo'] },
  { label: 'Leads', items: ['Warm lead', 'Hollow flute'] },
+ { label: 'Lead Lab', items: ['Slide whistle', 'Whistling wind', 'Chatty bird', 'Wind-up toy', 'Space cat', 'Angry wasp'] },
  { label: 'Pads & Textures', items: ['Breathing pad', 'Shimmer mist', 'Tape drift'] },
  { label: 'Experimental', items: ['Robot chatter', 'Laser zap', 'Radio storm'] },
  { label: 'Drums & Utility', items: ['Kick drum', 'Snare', 'Hi-hat', 'Bare parts'] },
+ { label: 'Drum Lab', items: ['Ping the filter', 'One noise, whole kit', 'Rolling snare', 'Jumping kick', 'Dizzy hats', 'Broken robot', 'Metal shop', 'Boom and sizzle'] },
 ];
 const PRESET_META = {
  'Rubber bass': { family: 'Bass', why: 'Sequencer Pitch and Gate drive a warm low-passed Saw oscillator through the Envelope-shaped Amp.' },
@@ -90,6 +110,12 @@ const PRESET_META = {
  'Dub echo': { family: 'Keys & Plucks', why: 'LFO Out plugs into Space Mod to bend Echo delay time while Envelope plucks the Filter.' },
  'Warm lead': { family: 'Leads', why: 'LFO Out adds gentle vibrato at Oscillator Wobble while Envelope brightens Filter Sweep into Echo.' },
  'Hollow flute': { family: 'Leads', why: 'A Band-pass Filter softens a Square wave while LFO Out adds breathy vibrato at Oscillator Wobble.' },
+ 'Slide whistle': { family: 'Lead Lab', why: 'Hold a note and let go: Envelope Out bends Oscillator Wobble, so every note swoops up into tune and falls away.' },
+ 'Whistling wind': { family: 'Lead Lab', why: 'Play a tune on pure Noise: Sequencer Pitch moves a sharp Filter Peak, so the wind whistles your notes.' },
+ 'Chatty bird': { family: 'Lead Lab', why: 'Jump between low and high notes: Sequencer Pitch sets LFO Rate, so higher notes chirp faster.' },
+ 'Wind-up toy': { family: 'Lead Lab', why: 'Hold one long note: Envelope Out drives LFO Rate, so the toy chatters fast and then runs down.' },
+ 'Space cat': { family: 'Lead Lab', why: 'Hold a note to hear it meow: a slow Envelope Attack opens Filter Sweep and bends the pitch together.' },
+ 'Angry wasp': { family: 'Lead Lab', why: 'Turn Filter Sweep up and down: Oscillator Out shakes its own Filter hundreds of times a second for a buzz.' },
  'Breathing pad': { family: 'Pads & Textures', why: 'A slow LFO sweeps the Filter while Space Room stretches the soft Saw notes into a cloud.' },
  'Shimmer mist': { family: 'Pads & Textures', why: 'One slow LFO modulates both Filter Sweep and Space Room damping so the high Triangle tone drifts.' },
  'Tape drift': { family: 'Pads & Textures', why: 'LFO Out gently detunes Oscillator Wobble and bends Space Echo time together for worn-tape drift.' },
@@ -100,6 +126,14 @@ const PRESET_META = {
  'Snare': { family: 'Drums & Utility', why: 'Noise shaped by a short Envelope passes through a mid-range Band-pass Filter for a crisp snare.' },
  'Hi-hat': { family: 'Drums & Utility', why: 'A razor-short Envelope gates Noise through a 7.5 kHz High-pass Filter for a tight hi-hat.' },
  'Bare parts': { family: 'Drums & Utility', why: 'Oscillator Out connects straight to Out In with no Filter or Envelope so you can wire from scratch.' },
+ 'Ping the filter': { family: 'Drum Lab', why: 'Move the notes to tune the drum: with no Oscillator at all, Sequencer Gate knocks a Filter that rings.' },
+ 'One noise, whole kit': { family: 'Drum Lab', why: 'Draw low notes for thuds and high notes for ticks: Sequencer Pitch moves the Filter, so a tune becomes a beat.' },
+ 'Rolling snare': { family: 'Drum Lab', why: 'Draw a high note for a faster roll: the LFO plays the Envelope, and Sequencer Pitch sets its Rate.' },
+ 'Jumping kick': { family: 'Drum Lab', why: 'Raise one note to turn a kick into a tom: Envelope Out drops the pitch from wherever each note starts.' },
+ 'Dizzy hats': { family: 'Drum Lab', why: 'Change LFO Rate to shuffle the hats: a Random LFO moves Filter Sweep, so each one has its own brightness.' },
+ 'Broken robot': { family: 'Drum Lab', why: 'Turn Wobble slowly: Oscillator Out bends itself while a Random LFO joins in, so clean notes fall apart.' },
+ 'Metal shop': { family: 'Drum Lab', why: 'Try new notes and Ratios: uneven FM clangs like metal while Envelope Out drops the pitch of each hit.' },
+ 'Boom and sizzle': { family: 'Drum Lab', why: 'Unplug LFO Out to lose the boom: pushed fast by Sequencer Pitch, the LFO is a bass note under a burst of Noise.' },
 };
 const DRUM_RANGES = [
  { tune: [-24, 6], tone: [180, 9000], decay: [.06, 1.1] },

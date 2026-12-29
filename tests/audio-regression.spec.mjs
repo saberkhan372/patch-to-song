@@ -84,9 +84,11 @@ test('every preset and Space algorithm produces distinct finite PCM', async ({ p
     'Bass',
     'Keys & Plucks',
     'Leads',
+    'Lead Lab',
     'Pads & Textures',
     'Experimental',
     'Drums & Utility',
+    'Drum Lab',
   ]);
   const names = await p
     .locator('#preset option')
@@ -106,6 +108,12 @@ test('every preset and Space algorithm produces distinct finite PCM', async ({ p
     'Dub echo',
     'Warm lead',
     'Hollow flute',
+    'Slide whistle',
+    'Whistling wind',
+    'Chatty bird',
+    'Wind-up toy',
+    'Space cat',
+    'Angry wasp',
     'Breathing pad',
     'Shimmer mist',
     'Tape drift',
@@ -116,6 +124,14 @@ test('every preset and Space algorithm produces distinct finite PCM', async ({ p
     'Snare',
     'Hi-hat',
     'Bare parts',
+    'Ping the filter',
+    'One noise, whole kit',
+    'Rolling snare',
+    'Jumping kick',
+    'Dizzy hats',
+    'Broken robot',
+    'Metal shop',
+    'Boom and sizzle',
   ]);
   const sounds = new Map();
   for (const name of names) {
@@ -126,7 +142,8 @@ test('every preset and Space algorithm produces distinct finite PCM', async ({ p
     const result = check(d, bar);
     if (reference[name] != null) expect(result.rms, name).toBeCloseTo(reference[name], 5);
     else {
-      expect(result.rms, name + ' loudness floor').toBeGreaterThanOrEqual(0.06);
+      const short = await p.evaluate((n) => app.PRESET_META[n].family === 'Drum Lab', name); // short hits have gaps between them
+      expect(result.rms, name + ' loudness floor').toBeGreaterThanOrEqual(short ? 0.04 : 0.06);
       expect(result.rms, name + ' loudness ceiling').toBeLessThanOrEqual(0.14);
       expect(result.peak, name + ' headroom').toBeLessThan(0.6);
     }
