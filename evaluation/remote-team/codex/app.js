@@ -804,6 +804,7 @@ async function play(mode) {
 }
 function stop(capped) {
   remoteHost?.reset();
+  performSurface.releaseDesk();
   if (ui.view === 'perform') performSurface.releaseNotes();
   const isCap = capped === true;
   ui.playing = false; ui.queued = null; stopProbe(); stopLoom(); send({ t: 'stop' });
@@ -818,6 +819,7 @@ function view(v) {
   if (v === 'perform' && v !== ui.view) performSurface.enter(ui.view);
   clearAim(); stopProbe(); stopRipplePreview(); if (v !== ui.view) closeSlicer();
   ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song'], ['tPerform', 'perform']]) $(id).setAttribute('aria-pressed', n === v);
+  syncStudioDock();
   $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); syncPerfUI(); note();
 }
 function transport() {
@@ -2418,7 +2420,7 @@ function pads() {
   }));
   requestAnimationFrame(() => { for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); drawFamilyCords(); });
   document.querySelectorAll('#grid .rname').forEach((b, idx) => b.classList.toggle('sel', idx === ui.pad));
-  renderHandSteps(); renderSlicer(); if (ui.fxOpen) syncFxSends(); performSurface?.render();
+  renderHandSteps(); renderSlicer(); if (fxBayVisible()) syncFxSends(); performSurface?.render();
 }
 function drumControls(p) {
   const spec = drumSpecOf(p);
@@ -2536,12 +2538,12 @@ function edit() {
     S.pads[ui.pad] = null;
     preserveDep(previous);
     pruneDeps();
-    sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar(); syncFxBtn(); if (ui.fxOpen) renderFxSends();
+    sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar(); syncFxBtn();
   });
   const more = el('details', { className: 'more' }, el('summary', { textContent: '⋯', title: 'More pad actions' }), el('div', { className: 'menu' }, ...lin, frz, ...kf, rev, ...rst, clr));
   if (p.send == null) p.send = 0;
   const sendSl = sl('Send', 'send', 0, 1, .01, pct);
-  sendSl.querySelector('input').oninput = () => { p.send = Math.max(0, Math.min(1, +sendSl.querySelector('input').value)); sendSl.querySelector('output').textContent = pct(p.send); sync('all'); syncFxBtn(); if (ui.fxOpen) renderFxSends(); };
+  sendSl.querySelector('input').oninput = () => { p.send = Math.max(0, Math.min(1, +sendSl.querySelector('input').value)); sendSl.querySelector('output').textContent = pct(p.send); sync('all'); syncFxBtn(); if (fxBayVisible()) syncFxSends(); };
   box.replaceChildren(el('div', { className: 'row' }, name, src, toOsc, toLfo, chop, more), wave, el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct), sendSl), ...drumControls(p));
   drawWave();
 }
@@ -4183,16 +4185,37 @@ function frame() {
 }
 
 /* ---------- Collapsible Pad FX Send Bus & Perform-ready action API ---------- */
+const studioMQ = matchMedia('(min-width:1560px) and (min-height:860px)');
+const studioDocked = () => studioMQ.matches && ui.view === 'patch' && !ui.wideRack;
+const fxBayVisible = () => ui.fxOpen || studioDocked();
+let fxParamsPending = false;
+function syncStudioDock() {
+  const bay = $('fxBay'), slot = $('studioFxSlot'), deck = $('deckWrap');
+  if (studioDocked()) {
+    if (bay.parentElement !== slot) slot.append(bay);
+    bay.hidden = false;
+    bay.style.maxHeight = '';
+    renderFxBay();
+  } else {
+    if (bay.parentElement !== deck) deck.insertBefore(bay, $('tapeSlot'));
+    bay.hidden = !ui.fxOpen;
+    if (ui.fxOpen) fitFxBay();
+    performSurface?.releaseDesk();
+  }
+  syncFxBtn();
+}
+studioMQ.addEventListener('change', syncStudioDock);
 function syncFxBtn() {
   const b = $('fxBtn'); if (!b) return;
   $('perfFx').setAttribute('aria-expanded', !!ui.fxOpen);
   const f = S.fx || defaultPadFx();
   const hasSend = f.on && (S.pads.some(p => p && p.send > 0) || S.pads.some((p, r) => p && S.fxSteps?.some(rows => rows[r])));
   b.classList.toggle('hot', hasSend);
-  b.setAttribute('aria-expanded', String(!!ui.fxOpen));
+  b.setAttribute('aria-expanded', String(!!fxBayVisible()));
   b.textContent = hasSend ? `FX · ${PAD_FX_META[f.type].name.split(' ')[0]}` : 'FX';
 }
 function closeFxBay(refocus) {
+  if (studioDocked()) return;
   if (!ui.fxOpen) return;
   const hadFocus = $('fxBay')?.contains(document.activeElement);
   ui.fxOpen = false;
@@ -4201,10 +4224,12 @@ function closeFxBay(refocus) {
   if (refocus || hadFocus) $(ui.view === 'perform' ? 'perfFx' : 'fxBtn')?.focus({ preventScroll: true });
 }
 function fitFxBay() { // never taller than the room above the deck
+  if (studioDocked()) return;
   $('fxBay').style.maxHeight = Math.max(120, $('deckWrap').getBoundingClientRect().top - 8) + 'px';
 }
 new ResizeObserver(() => { if (ui.fxOpen) fitFxBay(); }).observe($('deckWrap')); // Steps makes the deck taller
 function openFxBay() {
+  if (studioDocked()) { $('pfxTitle').focus({ preventScroll: true }); return; }
   if (ui.fxOpen) { closeFxBay(true); return; }
   closeRewind(); closeSlicer(); stopProbe();
   ui.fxOpen = true;
@@ -4233,7 +4258,14 @@ function makeFxNum(id, label, val, stepN, fmt, onVal, onCommit, disabled = false
   };
   box.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); inp.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId); audio(); box.dataset.dragging = '1'; from = { x: e.clientX, n: +inp.value, moved: false }; };
   box.onpointermove = e => { if (!from) return; const dx = e.clientX - from.x; if (!from.moved && Math.abs(dx) < 3) return; from.moved = true; const n = Math.max(0, Math.min(1000, from.n + dx * 4.5)); setV(n / 1000, false); if (e.pointerType === 'pen') showTip(e.clientX, e.clientY, `${label} ${out.textContent}`); };
-  box.onpointerup = box.onpointercancel = () => { if (!from) return; const m = from.moved; from = null; delete box.dataset.dragging; clearAim(); if (m) setV(+inp.value / 1000, true); };
+  box.onpointerup = box.onpointercancel = box.onlostpointercapture = () => {
+    if (!from) return;
+    const moved = from.moved;
+    from = null; delete box.dataset.dragging; clearAim();
+    if (moved) setV(+inp.value / 1000, true);
+    if (box.parentElement === $('pfxSends')) syncFxSends();
+    else if (fxParamsPending) renderFxBay();
+  };
   inp.oninput = () => setV(+inp.value / 1000, false);
   inp.onchange = () => setV(+inp.value / 1000, true);
   inp.onkeydown = e => {
@@ -4263,6 +4295,7 @@ function syncFxSends() { // update open send controls in place so active drags a
   const row = $('pfxSends'); if (!row || row.children.length !== S.pads.length) return renderFxSends();
   for (let i = 0; i < S.pads.length; i++) {
     const p = S.pads[i], box = row.children[i], inp = box.querySelector('input');
+    if (box.dataset.dragging) continue;
     if (!inp) { row.children[i].replaceWith(makeFxSendControl(p, i)); continue; }
     const hasPad = !!p, hadPad = !inp.disabled;
     if (hasPad !== hadPad) {
@@ -4277,7 +4310,7 @@ function syncFxSends() { // update open send controls in place so active drags a
     if (sp && sp.textContent !== lbl) sp.textContent = lbl;
     if (inp.getAttribute('aria-label') !== lbl) inp.setAttribute('aria-label', lbl);
     box.title = hasPad ? `Drag sideways or use arrow keys to adjust ${lbl}` : lbl;
-    if (hasPad && !box.dataset.dragging) {
+    if (hasPad) {
       const v = Math.max(0, Math.min(1, audibleSend(p, i))), rv = String(Math.round(v * 1000));
       if (inp.value !== rv) inp.value = rv;
       const out = box.querySelector('output');
@@ -4296,13 +4329,17 @@ function renderFxBay() {
   $('pfxOn').setAttribute('aria-pressed', String(f.on));
   for (let t = 0; t < 4; t++) $('pfxT' + t)?.setAttribute('aria-pressed', String(f.type === t));
   $('pfxSay').textContent = `${meta.name} — ${meta.why}`;
-  const step1 = f.type === 0 ? 250 : 10;
-  $('pfxParams').replaceChildren(
-    makeFxNum('pfxTime', meta.p1[0], f.time, step1, meta.p1[1], v => dispatchFxAction({ type: 'setFx', time: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', time: v, commitNow: true })),
-    makeFxNum('pfxFeed', meta.p2[0], f.feed, 10, meta.p2[1], v => dispatchFxAction({ type: 'setFx', feed: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', feed: v, commitNow: true })),
-    makeFxNum('pfxWet', 'Wet', f.wet, 10, pct, v => dispatchFxAction({ type: 'setFx', wet: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', wet: v, commitNow: true })),
-  );
-  renderFxSends();
+  const params = $('pfxParams');
+  fxParamsPending = !!params.querySelector('[data-dragging]');
+  if (!fxParamsPending) {
+    const step1 = f.type === 0 ? 250 : 10;
+    params.replaceChildren(
+      makeFxNum('pfxTime', meta.p1[0], f.time, step1, meta.p1[1], v => dispatchFxAction({ type: 'setFx', time: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', time: v, commitNow: true })),
+      makeFxNum('pfxFeed', meta.p2[0], f.feed, 10, meta.p2[1], v => dispatchFxAction({ type: 'setFx', feed: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', feed: v, commitNow: true })),
+      makeFxNum('pfxWet', 'Wet', f.wet, 10, pct, v => dispatchFxAction({ type: 'setFx', wet: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', wet: v, commitNow: true })),
+    );
+  }
+  syncFxSends();
 }
 // Explicit action API shared by the FX bay and future Perform/Pocket controllers
 function dispatchFxAction(action) {
@@ -4336,13 +4373,16 @@ function dispatchFxAction(action) {
   if (!changed) return false;
   sync('all');
   syncFxBtn();
-  if (ui.fxOpen && (action.type === 'toggleFx' || action.type === 'setFxType')) renderFxBay();
+  if (fxBayVisible()) {
+    if (action.type === 'toggleFx' || action.type === 'setFxType') renderFxBay();
+    else if (action.type === 'setPadSend') syncFxSends();
+  }
   if (action.commitNow !== false) commit();
   return true;
 }
 
 /* ---------- wiring up ---------- */
-function all() { if (ui.view === 'perform') performSurface.leave(); controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (ui.fxOpen) renderFxBay(); sync(); }
+function all() { if (ui.view === 'perform') performSurface.leave(); controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (fxBayVisible()) renderFxBay(); sync(); }
 buildMods(); dragJacks(); view('patch');
 const closeMenu = () => { document.querySelectorAll('details.more[open]').forEach(d => { d.open = false; }); };
 addEventListener('pointerdown', e => {
@@ -4378,6 +4418,7 @@ $('wideBtn').onclick = () => {
   $('wideBtn').setAttribute('aria-pressed', ui.wideRack);
   $('wideBtn').textContent = ui.wideRack ? '⤡ Split' : '⤢ Wide';
   if (!ui.wideRack && ui.view === 'pads') view('patch');
+  else syncStudioDock();
   ui.dirty = 1; wires();
   requestAnimationFrame(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); });
 };
@@ -4654,7 +4695,7 @@ addEventListener('keydown', e => {
     const openMenus = document.querySelectorAll('details.more[open]');
     if (openMenus.length) { openMenus.forEach(d => { d.open = false; }); return; }
     if (sl) { closeSlicer(true); return; }
-    if (ui.fxOpen) { closeFxBay(true); return; }
+    if (ui.fxOpen && !studioDocked()) { closeFxBay(true); return; }
     if (ui.rewind || ui.placing) { closeRewind(); return; }
   }
   if ((e.ctrlKey || e.metaKey) && k === 'z' && sl) { e.preventDefault(); undoSlicer(); return; } // the open editor has its own undo
@@ -5279,8 +5320,8 @@ let perfLastSlice = 0, perfLastGhost = 0;
 function syncPerfUI() {
   if ($('pmLoop')) $('pmLoop').setAttribute('aria-pressed', ui.perfMode === 'loop');
   if ($('pmSong')) $('pmSong').setAttribute('aria-pressed', ui.perfMode === 'song');
-  if ($('perfHold')) $('perfHold').setAttribute('aria-pressed', ui.perfHold);
-  if ($('perfFill')) $('perfFill').disabled = !ui.playing;
+  for (const id of ['perfHold', 'deskHold']) $(id).setAttribute('aria-pressed', ui.perfHold);
+  performSurface?.syncFillUI();
   const cue = $('perfCue');
   if (cue) {
     cue.hidden = ui.perfMode === 'song';
@@ -5296,8 +5337,8 @@ function syncPerfUI() {
   if ($('stageMeta')) $('stageMeta').textContent = `${S.bpm} BPM · ${SCALE_NAMES[S.patch.p.scale || 0]}${S.swing ? ` · Swing ${S.swing}%` : ''}`;
   performSurface?.render();
 }
-function drawPerfXY() {
-  const c = $('perfXY'); if (!c?.clientWidth) return;
+function drawXY(c) {
+  if (!c.clientWidth) return;
   const [g, w, h] = fit(c);
   const x = 12 + perfX * (w - 24), y = h - 12 - perfY * (h - 24);
   g.strokeStyle = '#5EB9F099';
@@ -5305,17 +5346,23 @@ function drawPerfXY() {
   g.beginPath(); g.arc(x, y, 11, 0, 2 * Math.PI); g.fillStyle = perfFilterOn ? COL.time : COL.modu; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
 }
+function drawPerfXY() { drawXY($('perfXY')); }
+function drawDeskXY() {
+  const { cut, res } = wholeMix(perfX, perfY);
+  $('deskMixVal').textContent = perfFilterOn ? hz(cut) + ' · Peak ' + pct(res) : 'Bypassed';
+  drawXY($('deskXY'));
+}
 // One performance surface at every screen size. Drafts exist only in the
 // engine's playback configuration. Neither S nor the save cache sees them.
 performSurface = (() => {
-  const canvas = $('perfXY'), target = $('shapeTarget'), grid = $('playGrid');
+  const canvas = $('perfXY'), deskCanvas = $('deskXY'), target = $('shapeTarget'), grid = $('playGrid');
   const drumId = '_performDrum';
   const clip = x => Math.max(0, Math.min(1, x));
   const mix = (r, x) => r[0] + x * (r[1] - r[0]);
   const fraction = (r, v) => clip((v - r[0]) / (r[1] - r[0]));
   const pointers = new Map();
   let padsMode = false, latch = false, latched = null, draft = null;
-  let pointer = null, timer = 0, lastPreview = 0, startX = 0, taught = false;
+  let pointer = null, xySource = null, timer = 0, lastPreview = 0, startX = 0, taught = false;
   const active = () => ui.view === 'perform';
   const pad = () => S.pads[ui.pad];
   const instrument = () => target.value !== 'sound' ? target.value
@@ -5392,6 +5439,7 @@ performSurface = (() => {
     $('shapeKeep').disabled = !draft || !editable();
     $('shapeReset').disabled = !draft;
     drawPerfXY();
+    drawDeskXY();
   }
   function paintKeys() {
     [...grid.children].forEach((b, i) => {
@@ -5406,7 +5454,7 @@ performSurface = (() => {
   }
   const useMix = () => padsMode || target.value === 'mix' || ui.perfMode === 'song' || !ui.live || ui.capSrc === 'all';
   function render() {
-    if (!active()) return;
+    if (!active()) { drawDeskXY(); return; }
     if (!ui.playing) endFill();
     if (draft && (draft.song !== S || draft.source !== (padsMode ? pad() : S.patch))) discard();
     const mixMode = target.value === 'mix';
@@ -5473,7 +5521,10 @@ performSurface = (() => {
   }
   function discard(restore = true) {
     clearTimeout(timer);
+    const source = xySource, captured = pointer;
+    xySource = null;
     pointer = null; perfXYDown = false; taught = false;
+    if (captured !== null && source?.hasPointerCapture(captured)) source.releasePointerCapture(captured);
     if (perfFilterOn) send({ t: 'perf', on: false });
     perfFilterOn = ui.perfHold = false;
     const d = draft; draft = null;
@@ -5481,7 +5532,7 @@ performSurface = (() => {
     if (d.kind === 'patch') send({ t: 'patch', patch: S.patch });
     else send({ t: 'set', v: { pads: S.pads } });
     if (d.kind === 'drum') send({ t: 'unsample', ids: [drumId] });
-    if (d.kind === 'send' && ui.fxOpen) syncFxSends();
+    if (d.kind === 'send' && fxBayVisible()) syncFxSends();
   }
   function keep() {
     const d = draft;
@@ -5506,7 +5557,6 @@ performSurface = (() => {
         if (d.kind === 'send') {
           d.source.gain = d.params.gain;
           dispatchFxAction({ type: 'setPadSend', pad: d.index, send: d.params.send, commitNow: false });
-          if (ui.fxOpen) syncFxSends();
         } else { Object.assign(d.source, d.params); sync('all'); }
         pads(); edit(); song();
       }
@@ -5514,10 +5564,13 @@ performSurface = (() => {
     }
     render(); hint('Shape kept. Undo restores the previous sound.');
   }
-  function move(x, y) {
-    if (!active() || (padsMode && !pad() && target.value !== 'mix')) return;
+  function move(x, y, source) {
+    const desk = source === deskCanvas;
+    if (desk ? !studioDocked() : !active() || (padsMode && !pad() && target.value !== 'mix')) return;
+    xySource = source;
     perfX = clip(x); perfY = clip(y);
-    const kind = instrument(), params = map(perfX, perfY);
+    const kind = desk ? 'mix' : instrument();
+    const params = kind === 'mix' ? wholeMix(perfX, perfY) : map(perfX, perfY);
     if (kind === 'mix') {
       remoteHost?.localMix();
       perfFilterOn = true;
@@ -5528,7 +5581,7 @@ performSurface = (() => {
       const d = draft = { song: S, source: padsMode ? pad() : S.patch, index: ui.pad, kind, params,
         voice: draft?.voice, name: draft?.name };
       clearTimeout(timer);
-      if (kind === 'send' && ui.fxOpen) syncFxSends();
+      if (kind === 'send' && fxBayVisible()) syncFxSends();
       const wait = Math.max(0, lastPreview + (kind === 'patch' ? 16 : 110) - performance.now());
       timer = setTimeout(() => audio().then(() => preview(d)), wait);
       if (!editable()) hint('Preview only. Finish the current activity before keeping a shape.');
@@ -5539,42 +5592,51 @@ performSurface = (() => {
           : 'You moved Filter Cutoff. Keep the shape, then open Patch to see it.');
       } else if (kind !== 'patch') hint('Preview on this pad. Keep before switching, or Reset to cancel.');
     }
-    readout();
+    if (desk) drawDeskXY();
+    else readout();
   }
-  function drag(e) {
-    const r = canvas.getBoundingClientRect();
-    move((e.clientX - r.left - 12) / (r.width - 24), 1 - (e.clientY - r.top - 12) / (r.height - 24));
+  for (const surface of [canvas, deskCanvas]) {
+    const drag = e => {
+      const r = surface.getBoundingClientRect();
+      move((e.clientX - r.left - 12) / (r.width - 24), 1 - (e.clientY - r.top - 12) / (r.height - 24), surface);
+    };
+    surface.onpointerdown = e => {
+      if (pointer !== null || e.button > 0 || (surface === deskCanvas && !studioDocked())) return;
+      e.preventDefault(); pointer = e.pointerId; xySource = surface; surface.setPointerCapture(pointer);
+      startX = perfX; perfXYDown = true; audio(); drag(e);
+    };
+    surface.onpointermove = e => { if (xySource === surface && e.pointerId === pointer) drag(e); };
+    surface.onpointerup = surface.onlostpointercapture = surface.onpointercancel = e => {
+      if (xySource !== surface || e.pointerId !== pointer) return;
+      pointer = null; perfXYDown = false;
+      if (e.type !== 'pointerup' || (perfFilterOn && !ui.perfHold)) { discard(); syncPerfUI(); }
+    };
+    surface.onkeydown = e => {
+      const step = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,1], ArrowDown: [0,-1] }[e.key];
+      if (step) { e.preventDefault(); move(perfX + step[0] * .05, perfY + step[1] * .05, surface); }
+    };
+    surface.onkeyup = e => {
+      if (xySource === surface && e.key.startsWith('Arrow') && perfFilterOn && !ui.perfHold) { discard(); syncPerfUI(); }
+    };
   }
-  canvas.onpointerdown = e => {
-    if (pointer !== null || e.button > 0) return;
-    e.preventDefault(); pointer = e.pointerId; canvas.setPointerCapture(pointer);
-    startX = perfX; perfXYDown = true; audio(); drag(e);
-  };
-  canvas.onpointermove = e => { if (e.pointerId === pointer) drag(e); };
-  canvas.onpointerup = canvas.onlostpointercapture = canvas.onpointercancel = e => {
-    if (e.pointerId !== pointer) return;
-    pointer = null; perfXYDown = false;
-    if (e.type === 'pointercancel' || (perfFilterOn && !ui.perfHold)) { discard(); render(); }
-  };
-  canvas.onkeydown = e => {
-    const step = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,1], ArrowDown: [0,-1] }[e.key];
-    if (step) { e.preventDefault(); move(perfX + step[0] * .05, perfY + step[1] * .05); }
-  };
-  canvas.onkeyup = e => {
-    if (e.key.startsWith('Arrow') && perfFilterOn && !ui.perfHold) { discard(); render(); }
-  };
   function releaseNotes() {
     pointers.clear(); latched = null; latch = false;
     for (const i of [...held]) key(i, false);
   }
   // Fill lasts only while it is held. The engine reads the pattern differently on beat 4; nothing in S changes.
-  const fillBtn = $('perfFill');
-  let fillBy = null, fillHint = '';
-  function startFill(by) {
+  const deskFill = $('deskFill'), fillButtons = [$('perfFill'), deskFill];
+  let fillBy = null, fillSource = null, fillHint = '';
+  function syncFillUI() {
+    for (const button of fillButtons) {
+      button.disabled = !ui.playing;
+      button.setAttribute('aria-pressed', fillBy !== null);
+    }
+  }
+  function startFill(by, source = null) {
     if (by !== 'remote' && fillBy === 'remote') endFill();
-    if (fillBy !== null || !ui.playing || (by !== 'remote' && !active())) return;
-    fillBy = by; send({ t: 'fill', on: true });
-    fillBtn.setAttribute('aria-pressed', 'true');
+    if (fillBy !== null || !ui.playing || (by !== 'remote' && !(source === deskFill ? studioDocked() : active()))) return;
+    fillBy = by; fillSource = source; send({ t: 'fill', on: true });
+    syncFillUI();
     const part = ui.mode === 'song' ? S.song[ui.snap?.block] : null, rows = S.pats[part ? part.pat : ui.playPat], mute = part ? part.mute : 0;
     fillHint = $('perfHint').textContent;
     hint(SongEngine.fillSlices(rows, mute, S.pads).length ? 'Fill runs your slices backward on beat 4. Let go to return.'
@@ -5583,19 +5645,27 @@ performSurface = (() => {
   }
   function endFill() {
     if (fillBy === null) return;
-    fillBy = null; send({ t: 'fill', on: false });
-    fillBtn.setAttribute('aria-pressed', 'false');
+    const source = fillSource, by = fillBy;
+    fillBy = fillSource = null; send({ t: 'fill', on: false });
+    if (typeof by === 'number' && source?.hasPointerCapture(by)) source.releasePointerCapture(by);
+    syncFillUI();
     if ($('perfHint').textContent.startsWith('Fill ') || $('perfHint').textContent.startsWith('This pattern has no')) hint(fillHint);
   }
-  fillBtn.onpointerdown = e => { if (e.button > 0 || fillBtn.disabled) return; fillBtn.setPointerCapture(e.pointerId); startFill(e.pointerId); };
-  fillBtn.onpointerup = fillBtn.onpointercancel = fillBtn.onlostpointercapture = e => { if (fillBy === e.pointerId) endFill(); };
-  fillBtn.oncontextmenu = e => e.preventDefault();
   const fillKey = e => e.key === 'Enter' || (e.key === ' ' && kbFocus);
-  fillBtn.onkeydown = e => { if (fillKey(e)) { e.preventDefault(); startFill('key'); } };
-  fillBtn.onkeyup = e => { if (fillBy === 'key' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); endFill(); } };
-  fillBtn.onblur = () => { if (fillBy === 'key') endFill(); };
-  fillBtn.onclick = e => { if (!e.detail && typeof fillBy !== 'number') (fillBy === null || fillBy === 'remote') ? startFill('tap') : endFill(); }; // screen readers and switches cannot hold
+  for (const button of fillButtons) {
+    button.onpointerdown = e => { if (e.button > 0 || button.disabled) return; button.setPointerCapture(e.pointerId); startFill(e.pointerId, button); };
+    button.onpointerup = button.onpointercancel = button.onlostpointercapture = e => { if (fillSource === button && fillBy === e.pointerId) endFill(); };
+    button.oncontextmenu = e => e.preventDefault();
+    button.onkeydown = e => { if (fillKey(e)) { e.preventDefault(); startFill('key', button); } };
+    button.onkeyup = e => { if (fillSource === button && fillBy === 'key' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); endFill(); } };
+    button.onblur = () => { if (fillSource === button && fillBy === 'key') endFill(); };
+    button.onclick = e => { if (!e.detail && typeof fillBy !== 'number') (fillBy === null || fillBy === 'remote') ? startFill('tap', button) : endFill(); }; // screen readers and switches cannot hold
+  }
   document.addEventListener('visibilitychange', () => { if (document.hidden) endFill(); });
+  function releaseDesk() {
+    if (fillSource === deskFill) endFill();
+    if (xySource === deskCanvas) { discard(); syncPerfUI(); }
+  }
   function leave(keepFill) { releaseNotes(); discard(); if (keepFill !== true) endFill(); }
   function choosePads(on) {
     if (padsMode === on) return;
@@ -5651,10 +5721,16 @@ performSurface = (() => {
     if (latch) latched = [...pointers.values()].pop() ?? null;
     render();
   };
-  $('perfHold').onclick = () => {
+  function toggleHold() {
     ui.perfHold = !ui.perfHold;
     if (!ui.perfHold && !perfXYDown) discard();
-    render();
+    syncPerfUI();
+  }
+  $('perfHold').onclick = toggleHold;
+  $('deskHold').onclick = () => {
+    if (!studioDocked()) return;
+    xySource = deskCanvas;
+    toggleHold();
   };
   sound.onchange = () => {
     const name = sound.value;
@@ -5697,11 +5773,14 @@ performSurface = (() => {
   }
   $('pmLoop').onclick = () => mode('loop');
   $('pmSong').onclick = () => mode('song');
-  addEventListener('blur', () => { if (active()) { releaseNotes(); endFill(); if (perfFilterOn) discard(); render(); } });
+  addEventListener('blur', () => { releaseDesk(); if (active()) { releaseNotes(); endFill(); if (perfFilterOn) discard(); render(); } });
   addEventListener('keydown', e => {
-    if (active() && e.key === 'Escape' && !ui.fxOpen && !projectDialog.open) { leave(); render(); }
+    if (e.key !== 'Escape') return;
+    releaseDesk();
+    if (active() && !ui.fxOpen && !projectDialog.open) { leave(); render(); }
   });
   new ResizeObserver(drawPerfXY).observe(canvas);
+  new ResizeObserver(drawDeskXY).observe(deskCanvas);
   new ResizeObserver(() => { ui.dirty = 1; }).observe($('stageWrap'));
   function previewSend(i) {
     if (draft?.kind === 'send' && draft.index === i && draft.source === S.pads[i]) return draft.params.send;
@@ -5728,7 +5807,7 @@ performSurface = (() => {
       return down;
     }
   };
-  return { remote, syncFill: () => { if (fillBy !== null) send({ t: 'fill', on: true }); }, enter, leave, render, overlay, releaseNotes, paintKeys, previewSend, sendEdited };
+  return { remote, syncFillUI, syncFill: () => { if (fillBy !== null) send({ t: 'fill', on: true }); }, enter, leave, render, overlay, releaseDesk, releaseNotes, paintKeys, previewSend, sendEdited };
 })();
 let perfTime = 0;
 function sampleTerrainSlice(snap, playing) {
@@ -6143,7 +6222,7 @@ window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, 
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes'));
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCords(); });
-all(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
+all(); syncStudioDock(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   ui.ready = true;
   const sh = decodeSongUrl(location.hash), pz = !sh && decodePuzzle(location.hash);
   const params = new URLSearchParams(location.search);

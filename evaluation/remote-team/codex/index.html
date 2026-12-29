@@ -575,38 +575,72 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #peelGhost small{font-size:var(--t4);font-weight:700;letter-spacing:.01em;color:var(--screen-ink);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #peelGhost.lfo small{color:var(--mod)}
 
+/* Studio Desk (16" MacBook Pro 3rd column: docked Pad FX + Live Mix XY + Fill) */
+#studioDesk{display:none}
+#studioDesk #fxBay{position:static;left:auto;right:auto;bottom:auto;z-index:auto;max-height:none!important;overflow:visible;padding:9px 10px;gap:6px;border:1.5px solid var(--line);border-radius:var(--r-key);box-shadow:0 2px 0 var(--lip)}
+#studioDesk #fxBay #pfxClose{display:none}
+#studioDesk #fxBay>.row{gap:5px;flex-wrap:wrap}
+#studioDesk #pfxTypes{flex:1 1 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+#studioDesk #pfxTypes button{min-height:30px;padding:0 6px;font-size:var(--t4)}
+#studioDesk #pfxParams{gap:5px}
+#studioDesk #pfxParams .num{min-height:36px;padding:2px 6px}
+#studioDesk #pfxSay{font-size:var(--t4);line-height:1.25}
+#studioDesk #pfxSends{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#studioDesk #pfxSends .num{min-height:34px;padding:2px 4px}
+#studioPerf{flex:1 1 220px;min-height:200px;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-key);padding:9px 10px;display:flex;flex-direction:column;gap:7px;box-shadow:0 2px 0 var(--lip)}
+#studioPerf .sp-head{display:flex;align-items:center;gap:6px;flex:none}
+#studioPerf .sp-head h2{font-size:var(--t2);margin-right:auto;white-space:nowrap}
+#deskMixVal{font-size:var(--t4);font-weight:700;color:#234a63;font-variant-numeric:tabular-nums;white-space:nowrap}
+#deskHold{min-height:30px;padding:0 9px;font-size:var(--t4);font-weight:700}
+#deskXYWrap{position:relative;flex:1 1 110px;min-height:108px;border-radius:var(--r-screen);background:var(--screen);border:1.5px solid var(--screen-line);box-shadow:inset 0 2px 12px #00000088;overflow:hidden}
+#deskXY{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;background:radial-gradient(#524955 1px,transparent 1px) center/18px 18px}
+#deskXYWrap span{position:absolute;background:rgba(30,26,34,.86);border-radius:3px;padding:2px 6px;color:var(--plate);font-weight:700;font-size:var(--t4);pointer-events:none}
+#deskXYWrap .ax-t{top:5px;left:50%;transform:translateX(-50%)}
+#deskXYWrap .ax-b{bottom:5px;left:50%;transform:translateX(-50%)}
+#deskXYWrap .ax-l{left:5px;top:50%;transform:translateY(-50%)}
+#deskXYWrap .ax-r{right:5px;top:50%;transform:translateY(-50%)}
+#deskFill{flex:none;min-height:48px;background:var(--sound);color:var(--ink);border:1.5px solid var(--sound-edge);box-shadow:0 3px 0 var(--sound-lip),inset 0 1px 0 #ffffff50;font-weight:700;font-size:var(--t2);touch-action:none;display:flex;align-items:center;justify-content:center;gap:8px}
+#deskFill small{font-size:var(--t4);font-weight:600;opacity:.85}
+#deskFill[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge);transform:translateY(2px);box-shadow:0 1px 0 var(--time-edge)}
+#deskFill:disabled{background:var(--well);color:var(--soft);border-color:var(--line);box-shadow:none}
+
 /* Responsive Breakpoints */
 @media(max-width:1339px) and (pointer:fine){#patTools{gap:3px}#patTools button{padding:0 7px}}
 @media(min-width:1340px){main{grid-template-columns:minmax(0,1.92fr) minmax(472px,1fr)}body.wide-rack main{grid-template-columns:minmax(0,1fr)}}
 /* 16" MacBook Pro & large desktop displays (1728x980+ default scaled, 2056x1200 More Space) */
 @media(min-width:1560px) and (min-height:860px){
-  :root{--t1:19px;--t2:15.5px;--t3:13.5px;--t4:11.5px}
-  header{min-height:56px;padding:6px 20px;gap:8px!important}
-  main{grid-template-columns:minmax(0,1.86fr) minmax(540px,1fr);gap:0 20px;padding:8px 20px 6px}
+  :root{--t1:19px;--t2:15px;--t3:13px;--t4:11px}
+  header{min-height:54px;padding:5px 18px;gap:8px!important}
+  main{grid-template-columns:minmax(0,1.86fr) minmax(540px,1fr);gap:0 16px;padding:7px 18px 5px}
+  body[data-view=patch]:not(.wide-rack) main{grid-template-columns:minmax(720px,1.82fr) minmax(440px,1.02fr) minmax(308px,.72fr)}
+  body[data-view=patch]:not(.wide-rack) #studioDesk{display:flex}
   body.wide-rack main{grid-template-columns:minmax(0,1fr)}
-  #rowTop{flex:1 1 268px;min-height:224px;max-height:310px;gap:12px}
-  #rowBot{flex:1 1 278px;min-height:236px;max-height:320px;gap:10px}
-  #patchBay{flex:.52 1 92px;min-height:74px;max-height:148px}
-  .mod{padding:9px 11px;gap:6px}
+  #rowTop{flex:1 1 258px;min-height:218px;max-height:304px;gap:10px}
+  #rowBot{flex:1 1 268px;min-height:228px;max-height:314px;gap:9px}
+  #patchBay{flex:.5 1 86px;min-height:68px;max-height:140px}
+  .mod{padding:8px 10px;gap:5px}
   .mod.up{padding-bottom:0}.mod.down{padding-top:0}
-  .mod.strip{padding:0 7px 8px}
-  .mod canvas{min-height:54px;flex:1 1 74px}
-  #m-filter canvas,#m-env canvas,#m-fx canvas{min-height:78px;flex:1 1 102px}
-  .num{min-height:40px;padding:3px 7px}
-  .waves button{min-height:32px}
-  #edit{padding:10px 12px;gap:8px}
-  #edit canvas{height:76px}
-  #grid{grid-template-columns:96px repeat(16,minmax(18px,1fr));gap:4px}
+  .mod.strip{padding:0 6px 7px}
+  .mod canvas{min-height:50px;flex:1 1 70px}
+  #m-filter canvas,#m-env canvas,#m-fx canvas{min-height:74px;flex:1 1 96px}
+  .num{min-height:38px;padding:3px 6px}
+  .waves button{min-height:30px}
+  #edit{padding:9px 10px;gap:7px}
+  #edit canvas{height:68px}
+  #patTools{gap:3px}
+  #patTools button{padding:0 7px}
+  #patTools .sw-num{min-width:48px;padding:2px 5px}
+  #grid{grid-template-columns:86px repeat(16,minmax(16px,1fr));gap:3px}
   #lanes .names{flex:0 0 100px}
   .blk{min-width:156px}
-  #tapeBar{min-height:60px;padding:5px 20px}
-  #liveTape{height:50px}
-  #deck{padding:8px 20px 6px;gap:10px}
-  #pads{gap:8px}
-  .pad{height:76px;padding:7px 9px}
-  #capture{flex:0 0 154px}
-  #handBar{padding:6px 20px 8px;gap:10px}
-  #keys button,#handSteps button[data-hs],#fxBtn{min-height:48px}
+  #tapeBar{min-height:56px;padding:4px 18px}
+  #liveTape{height:46px}
+  #deck{padding:7px 18px 5px;gap:9px}
+  #pads{gap:7px}
+  .pad{height:72px;padding:6px 8px}
+  #capture{flex:0 0 148px}
+  #handBar{padding:5px 18px 7px;gap:9px}
+  #keys button,#handSteps button[data-hs],#fxBtn{min-height:46px}
   #stageWrap{min-height:170px;max-height:35vh}
   #performHands{gap:18px}
   .perfPanel{padding:16px;gap:12px}
@@ -939,6 +973,21 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><button id="fxStepBrush" aria-pressed="false" title="Tap steps to throw just those hits into Pad FX (or Alt-click any step)">FX step</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
   <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
   <div class="scroll fill"><div id="grid"></div></div>
+ </div>
+ <div id="studioDesk" aria-label="Studio desk">
+  <div id="studioFxSlot"></div>
+  <section id="studioPerf" aria-label="Live mix and fill">
+   <div class="sp-head">
+    <h2>Live Mix</h2>
+    <output id="deskMixVal" aria-live="off">Bypassed</output>
+    <button id="deskHold" aria-pressed="false" title="Keep the whole-mix filter active after lifting">Hold</button>
+   </div>
+   <div id="deskXYWrap">
+    <canvas id="deskXY" tabindex="0" aria-label="Whole mix filter. Drag right for bright, up for peak."></canvas>
+    <span class="ax-t">High peak</span><span class="ax-b">Low peak</span><span class="ax-l">Dark</span><span class="ax-r">Bright</span>
+   </div>
+   <button id="deskFill" aria-pressed="false" disabled title="Hold through beat 4 for a fill. Let go to return to your pattern."><span>FILL</span><small>Hold beat 4</small></button>
+  </section>
  </div>
 </main>
 <div id="say" class="sr" aria-live="polite"></div>
