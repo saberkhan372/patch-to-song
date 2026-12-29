@@ -1,12 +1,13 @@
 export function connect(port, root, mountRemote) {
   let ticket, seq = 0, timeout, enabled = false, closed = false;
-  const held = { fill: false, mix: false, key: null, synth: false };
-  let lastScale = null, lastPatchGen = null;
+  const held = { fill: false, mix: false, key: null, synth: false, padFx: false };
+  let lastScale = null, lastPatchGen = null, lastFxGen = null;
   function releaseHolds() {
     held.fill = false;
     held.mix = false;
     held.key = null;
     held.synth = false;
+    held.padFx = false;
   }
   function send(gesture) {
     if (!closed && ticket && (enabled || gesture === null || gesture.type === 'release')) {
@@ -17,6 +18,7 @@ export function connect(port, root, mountRemote) {
         else if (held.key === gesture.i) held.key = null;
       }
       if (gesture?.type === 'synth') held.synth = gesture.down === true;
+      if (gesture?.type === 'padFx') held.padFx = gesture.down === true;
       if (gesture?.type === 'release') releaseHolds();
       port.postMessage({ ticket, seq: ++seq, gesture, holds: { ...held } });
     }
@@ -44,6 +46,10 @@ export function connect(port, root, mountRemote) {
     if (data.state.patchGen !== undefined) {
       if (lastPatchGen !== null && data.state.patchGen !== lastPatchGen) held.synth = false;
       lastPatchGen = data.state.patchGen;
+    }
+    if (data.state.fxGen !== undefined) {
+      if (lastFxGen !== null && data.state.fxGen !== lastFxGen) held.padFx = false;
+      lastFxGen = data.state.fxGen;
     }
     clearTimeout(timeout);
     timeout = setTimeout(close, 1500);

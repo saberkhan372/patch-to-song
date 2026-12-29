@@ -9,10 +9,12 @@ function valid(g) {
   const unit = v => Number.isFinite(v) && v >= 0 && v <= 1;
   switch (g.type) {
     case 'cue': return n === 2 && Number.isInteger(g.pattern) && g.pattern >= 0 && g.pattern <= 3;
+    case 'pad': return n === 2 && Number.isInteger(g.i) && g.i >= 0 && g.i <= 7;
     case 'fill': return n === 2 && typeof g.down === 'boolean';
     case 'mix': return g.down === false ? n === 2 : n === 4 && g.down === true && unit(g.x) && unit(g.y);
     case 'key': return n === 3 && Number.isInteger(g.i) && g.i >= 0 && g.i <= 7 && typeof g.down === 'boolean';
-    case 'synth': return g.down === false ? n === 2 : n === 5 && g.down === true && unit(g.x) && unit(g.y) && Number.isSafeInteger(g.gen) && g.gen >= 0;
+    case 'synth':
+    case 'padFx': return g.down === false ? n === 2 : n === 5 && g.down === true && unit(g.x) && unit(g.y) && Number.isSafeInteger(g.gen) && g.gen >= 0;
     case 'release': return n === 1;
     default: return false;
   }
@@ -25,6 +27,7 @@ function validHolds(h) {
     switch (key) {
       case 'fill':
       case 'mix':
+      case 'padFx':
       case 'synth': return typeof h[key] === 'boolean';
       case 'key': return h.key === null || (Number.isInteger(h.key) && h.key >= 0 && h.key <= 7);
       case 'gen': return Number.isSafeInteger(h.gen) && h.gen >= 0;
@@ -38,6 +41,7 @@ function validHolds(h) {
 export function createHost(surface, changed, now = () => performance.now()) {
   let port, timer, lastSeen, sequence, mix = false, blocked = false, localBar = null;
   let leadKey = null, synth = false, synthBlocked = false, lastScale = null;
+  let padFx = false, fxBlocked = false;
   const tickets = new Map();
   let rtts = [], pending = null, landed = 0, missed = 0, stale = 0, lastEcho;
   function report() {
@@ -59,6 +63,10 @@ export function createHost(surface, changed, now = () => performance.now()) {
     if (synth) surface.synth?.(false);
     synth = synthBlocked = false;
   }
+  function liftPadFx() {
+    if (padFx) surface.padFx?.(false);
+    padFx = fxBlocked = false;
+  }
   function releaseKey() {
     if (leadKey === null) return;
     leadKey = null;
@@ -68,12 +76,14 @@ export function createHost(surface, changed, now = () => performance.now()) {
     surface.fill(false);
     lift();
     liftSynth();
+    liftPadFx();
   }
   function release() {
     surface.fill(false);
     lift();
     releaseKey();
     liftSynth();
+    liftPadFx();
   }
   function reset() {
     pending = null;
@@ -100,7 +110,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
       if (lastScale !== null && state.scale !== lastScale && leadKey !== null) releaseKey();
       lastScale = state.scale;
     }
-    if ((mix || fill || synth) && now() - lastSeen >= HOLD_IDLE_MS) {
+    if ((mix || fill || synth || padFx) && now() - lastSeen >= HOLD_IDLE_MS) {
       releaseTransient();
       fill = false;
     }
@@ -113,7 +123,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
     const ticket = crypto.randomUUID();
     for (const [key, time] of tickets) if (now() - time >= TICKET_TTL_MS) tickets.delete(key);
     tickets.set(ticket, now());
-    port.postMessage({ ticket, state: { connected: true, ...state, fill, mix, key: leadKey, synth } });
+    port.postMessage({ ticket, state: { connected: true, ...state, fill, mix, key: leadKey, synth, padFx } });
   }
   function receive({ data }) {
     if (!port || now() - lastSeen >= HEARTBEAT_MS) return disconnect();
@@ -136,6 +146,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
       if (holds.mix === false && mix) lift();
       if (holds.key === null && leadKey !== null) releaseKey();
       if (holds.synth === false && synth) liftSynth();
+      if (holds.padFx === false && padFx) liftPadFx();
     }
     if (g === null) {
       if (lastEcho !== data.ticket) {
@@ -145,7 +156,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
       }
       return;
     }
-    if (age >= GESTURE_MAX_AGE_MS && (g.type === 'cue' || g.down === true)) {
+    if (age >= GESTURE_MAX_AGE_MS && (g.type === 'cue' || g.type === 'pad' || g.down === true)) {
       stale++;
       return;
     }
@@ -158,6 +169,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
           surface.cue(g.pattern);
         }
         break;
+      case 'pad': surface.pad?.(g.i); break;
       case 'fill': surface.fill(g.down); break;
       case 'mix':
         if (!g.down) lift();
@@ -188,6 +200,19 @@ export function createHost(surface, changed, now = () => performance.now()) {
           }
         }
         break;
+      case 'padFx':
+        if (!g.down) liftPadFx();
+        else {
+          if (state.fxGen !== undefined && g.gen !== state.fxGen) {
+            liftPadFx();
+            return;
+          }
+          if (!fxBlocked) {
+            padFx = Boolean(surface.padFx?.(true, g.x, g.y));
+            fxBlocked = !padFx;
+          }
+        }
+        break;
       case 'release': release(); break;
     }
   }
@@ -196,6 +221,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
     localCue() { pending = null; localBar = true; },
     localMix() { if (mix) { lift(); blocked = true; } },
     localPatch() { if (synth) { liftSynth(); synthBlocked = true; } },
+    localFx() { if (padFx) { liftPadFx(); fxBlocked = true; } },
     pair(channel) {
       if (port) return false;
       rtts = [];
@@ -209,6 +235,110 @@ export function createHost(surface, changed, now = () => performance.now()) {
       publish();
       return true;
     }
+  };
+}
+
+export function createMultiSurface(surface) {
+  const owners = { fill: null, mix: null, key: null, synth: null, padFx: null };
+  const hosts = new Set();
+
+  function forSlot(id) {
+    return {
+      state() {
+        const st = surface.state();
+        return { ...st, fill: Boolean(st.fill && owners.fill === id) };
+      },
+      cue: i => surface.cue(i),
+      pad: i => surface.pad?.(i),
+      fill(down) {
+        if (down) {
+          owners.fill = id;
+          surface.fill(true);
+        } else if (owners.fill === id) {
+          owners.fill = null;
+          surface.fill(false);
+        }
+      },
+      mix(down, x, y) {
+        if (down) {
+          const ok = surface.mix(true, x, y);
+          if (ok) owners.mix = id;
+          return ok;
+        }
+        if (owners.mix === id) {
+          owners.mix = null;
+          surface.mix(false);
+        }
+        return false;
+      },
+      key(i, down) {
+        if (down) {
+          owners.key = id;
+          surface.key?.(i, true);
+        } else if (owners.key === id) {
+          owners.key = null;
+          surface.key?.(i, false);
+        }
+      },
+      synth(down, x, y) {
+        if (down) {
+          const ok = Boolean(surface.synth?.(true, x, y));
+          if (ok) owners.synth = id;
+          return ok;
+        }
+        if (owners.synth === id) {
+          owners.synth = null;
+          surface.synth?.(false);
+        }
+        return false;
+      },
+      padFx(down, x, y) {
+        if (down) {
+          const ok = Boolean(surface.padFx?.(true, x, y));
+          if (ok) owners.padFx = id;
+          return ok;
+        }
+        if (owners.padFx === id) {
+          owners.padFx = null;
+          surface.padFx?.(false);
+        }
+        return false;
+      }
+    };
+  }
+  function clearOwners() {
+    for (const control of Object.keys(owners)) owners[control] = null;
+  }
+  return {
+    forSlot,
+    attach(host) {
+      hosts.add(host);
+      return () => hosts.delete(host);
+    },
+    reset() {
+      // Keep ownership during release so each held control reaches the surface.
+      for (const host of hosts) host.reset();
+      clearOwners();
+    },
+    disconnect() {
+      for (const host of hosts) host.disconnect();
+      clearOwners();
+    },
+    bar(p) { for (const host of hosts) host.bar(p); },
+    localCue() { for (const host of hosts) host.localCue(); },
+    localMix() {
+      owners.mix = null;
+      for (const host of hosts) host.localMix();
+    },
+    localPatch() {
+      owners.synth = null;
+      for (const host of hosts) host.localPatch();
+    },
+    localFx() {
+      owners.padFx = null;
+      for (const host of hosts) host.localFx();
+    },
+    localFill() { owners.fill = null; }
   };
 }
 

@@ -5,6 +5,7 @@
 const STYLE_ID = 'p2s-remote-panel-styles';
 const PATS = ['A', 'B', 'C', 'D'];
 const DEFAULT_NOTES = ['A', 'C', 'D', 'E', 'G', 'A', 'C', 'D'];
+const DEFAULT_PADS = ['Kick drum', 'Snare', 'Hi-hat', null, null, null, null, null];
 const clamp01 = v => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
 const round4 = v => Math.round(clamp01(v) * 10000) / 10000;
 const patIndex = v => (Number.isInteger(v) && v >= 0 && v <= 3 ? v : null);
@@ -110,25 +111,30 @@ const CSS = `
   display:flex;flex-direction:column;gap:8px;
 }
 .p2s-remote .rm-hands,
-.p2s-remote .rm-lead{
+.p2s-remote .rm-lead,
+.p2s-remote .rm-pads-deck{
   flex:1 1 0;min-height:0;
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);
   gap:10px;
   transition:opacity .15s ease,filter .15s ease;
 }
-.p2s-remote .rm-lead{
+.p2s-remote .rm-lead,
+.p2s-remote .rm-pads-deck{
   grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
 }
 .p2s-remote .rm-hands[hidden],
-.p2s-remote .rm-lead[hidden]{display:none}
+.p2s-remote .rm-lead[hidden],
+.p2s-remote .rm-pads-deck[hidden]{display:none}
 
 .p2s-remote.is-offline .rm-hands,
-.p2s-remote.is-offline .rm-lead{
+.p2s-remote.is-offline .rm-lead,
+.p2s-remote.is-offline .rm-pads-deck{
   opacity:.24;filter:grayscale(.9);pointer-events:none;
 }
 .p2s-remote.is-locked .rm-hands,
-.p2s-remote.is-locked .rm-lead{
+.p2s-remote.is-locked .rm-lead,
+.p2s-remote.is-locked .rm-pads-deck{
   opacity:.38;filter:grayscale(.45);pointer-events:none;
 }
 .p2s-remote.is-offline .rm-puck,.p2s-remote.is-offline .rm-cross-x,.p2s-remote.is-offline .rm-cross-y,.p2s-remote.is-offline .rm-xy-idle,
@@ -168,6 +174,7 @@ const CSS = `
 .p2s-remote .rm-readout.is-accent{color:#8E6500}
 .p2s-remote .rm-readout.is-mix{color:#1E5F8A}
 .p2s-remote .rm-readout.is-synth{color:#B53E26}
+.p2s-remote .rm-readout.is-fx{color:#1A7A49}
 
 /* Left thumb: Patterns A-D + momentary Fill */
 .p2s-remote .rm-cues{
@@ -309,9 +316,51 @@ const CSS = `
 }
 .p2s-remote .rm-key.is-latched .rm-key-deg{color:var(--rm-plate)}
 
-/* Shared OLED XY Shape pads (Whole Mix = blue, Synth Shape = terracotta/amber) */
+/* Pads Bank: 8 MPC-style sample/drum triggers */
+.p2s-remote .rm-pad-grid{
+  flex:1 1 0;min-height:0;
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(0,1fr));
+  gap:8px;
+  touch-action:none;
+}
+.p2s-remote .rm-pad{
+  position:relative;
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;
+  min-height:56px;padding:8px;margin:0;text-align:left;
+  border-radius:var(--rm-r-key);
+  border:1.5px solid var(--rm-line);
+  background:#FAF8F2;color:var(--rm-ink);
+  box-shadow:0 4px 0 var(--rm-lip),inset 0 1px 0 #fff;
+  cursor:pointer;touch-action:none;
+  font-family:inherit;
+  transition:transform .05s ease,box-shadow .05s ease,background .09s ease,border-color .09s ease;
+}
+.p2s-remote .rm-pad:disabled{
+  background:var(--rm-panel);color:var(--rm-soft);opacity:.55;
+  cursor:not-allowed;box-shadow:none;
+}
+.p2s-remote .rm-pad-num{
+  font-size:11px;font-weight:700;color:var(--rm-soft);
+  font-variant-numeric:tabular-nums;line-height:1;
+}
+.p2s-remote .rm-pad-name{
+  font-size:clamp(13px,2.2cqi,17px);font-weight:700;line-height:1.15;
+  letter-spacing:-.01em;word-break:break-word;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+}
+.p2s-remote .rm-pad.is-hit{
+  background:var(--rm-ok);color:#0E2318;border-color:#1E7E4C;
+  transform:translateY(3px);
+  box-shadow:0 1px 0 #1E7E4C,0 0 0 3px rgba(47,179,109,.42);
+}
+.p2s-remote .rm-pad.is-hit .rm-pad-num{color:#0E2318}
+
+/* Shared OLED XY Shape pads (Whole Mix = blue, Synth = terracotta, Pad FX = emerald) */
 .p2s-remote .rm-xy-wrap,
-.p2s-remote .rm-synth-xy{
+.p2s-remote .rm-synth-xy,
+.p2s-remote .rm-padfx-xy{
   position:relative;flex:1 1 0;min-height:128px;
   border-radius:var(--rm-r-screen);
   background:
@@ -330,8 +379,15 @@ const CSS = `
     radial-gradient(#4E4658 1px,transparent 1px) center/18px 18px,
     var(--rm-screen);
 }
+.p2s-remote .rm-padfx-xy{
+  background:
+    radial-gradient(circle at var(--rm-px,50%) var(--rm-py,50%),rgba(47,179,109,.36),transparent 48%),
+    radial-gradient(#4E4658 1px,transparent 1px) center/18px 18px,
+    var(--rm-screen);
+}
 .p2s-remote .rm-xy-wrap:not(.is-active),
-.p2s-remote .rm-synth-xy:not(.is-active){
+.p2s-remote .rm-synth-xy:not(.is-active),
+.p2s-remote .rm-padfx-xy:not(.is-active){
   background:
     radial-gradient(#453E4E 1px,transparent 1px) center/18px 18px,
     var(--rm-screen);
@@ -342,6 +398,9 @@ const CSS = `
 .p2s-remote .rm-synth-xy:focus-visible{
   box-shadow:inset 0 2px 14px #00000099,0 0 0 3px var(--rm-sound);
 }
+.p2s-remote .rm-padfx-xy:focus-visible{
+  box-shadow:inset 0 2px 14px #00000099,0 0 0 3px var(--rm-ok);
+}
 .p2s-remote .rm-xy-wrap.is-active{
   border-color:var(--rm-mod);
   box-shadow:inset 0 2px 16px #00000088,0 0 0 2px rgba(94,185,240,.42);
@@ -349,6 +408,10 @@ const CSS = `
 .p2s-remote .rm-synth-xy.is-active{
   border-color:var(--rm-sound);
   box-shadow:inset 0 2px 16px #00000088,0 0 0 2px rgba(255,110,80,.46);
+}
+.p2s-remote .rm-padfx-xy.is-active{
+  border-color:var(--rm-ok);
+  box-shadow:inset 0 2px 16px #00000088,0 0 0 2px rgba(47,179,109,.46);
 }
 .p2s-remote .rm-xy-grid{
   position:absolute;inset:0;pointer-events:none;
@@ -380,7 +443,8 @@ const CSS = `
   white-space:nowrap;max-width:86%;overflow:hidden;text-overflow:ellipsis;
 }
 .p2s-remote .rm-xy-wrap.is-active .rm-xy-idle,
-.p2s-remote .rm-synth-xy.is-active .rm-xy-idle{display:none}
+.p2s-remote .rm-synth-xy.is-active .rm-xy-idle,
+.p2s-remote .rm-padfx-xy.is-active .rm-xy-idle{display:none}
 
 .p2s-remote .rm-puck{
   position:absolute;left:var(--rm-px,50%);top:var(--rm-py,50%);
@@ -395,8 +459,13 @@ const CSS = `
   background:var(--rm-sound);
   box-shadow:0 0 0 4px rgba(255,110,80,.38),0 2px 10px #00000099;
 }
+.p2s-remote .rm-padfx-xy .rm-puck{
+  background:var(--rm-ok);
+  box-shadow:0 0 0 4px rgba(47,179,109,.38),0 2px 10px #00000099;
+}
 .p2s-remote .rm-xy-wrap.is-active .rm-puck,
-.p2s-remote .rm-synth-xy.is-active .rm-puck{opacity:1;transform:scale(1)}
+.p2s-remote .rm-synth-xy.is-active .rm-puck,
+.p2s-remote .rm-padfx-xy.is-active .rm-puck{opacity:1;transform:scale(1)}
 
 .p2s-remote .rm-cross-x,.p2s-remote .rm-cross-y{
   position:absolute;pointer-events:none;opacity:0;
@@ -404,12 +473,16 @@ const CSS = `
 }
 .p2s-remote .rm-synth-xy .rm-cross-x,
 .p2s-remote .rm-synth-xy .rm-cross-y{background:rgba(255,110,80,.55)}
+.p2s-remote .rm-padfx-xy .rm-cross-x,
+.p2s-remote .rm-padfx-xy .rm-cross-y{background:rgba(47,179,109,.55)}
 .p2s-remote .rm-cross-x{left:var(--rm-px,50%);top:0;bottom:0;width:1.5px;margin-left:-.75px}
 .p2s-remote .rm-cross-y{top:var(--rm-py,50%);left:0;right:0;height:1.5px;margin-top:-.75px}
 .p2s-remote .rm-xy-wrap.is-active .rm-cross-x,
 .p2s-remote .rm-xy-wrap.is-active .rm-cross-y,
 .p2s-remote .rm-synth-xy.is-active .rm-cross-x,
-.p2s-remote .rm-synth-xy.is-active .rm-cross-y{opacity:1}
+.p2s-remote .rm-synth-xy.is-active .rm-cross-y,
+.p2s-remote .rm-padfx-xy.is-active .rm-cross-x,
+.p2s-remote .rm-padfx-xy.is-active .rm-cross-y{opacity:1}
 
 /* Bottom contextual hint strip */
 .p2s-remote .rm-hint{
@@ -449,7 +522,8 @@ const CSS = `
 .p2s-remote .rm-rel:focus-visible,
 .p2s-remote .rm-mode-btn:focus-visible,
 .p2s-remote .rm-latch:focus-visible,
-.p2s-remote .rm-key:focus-visible{
+.p2s-remote .rm-key:focus-visible,
+.p2s-remote .rm-pad:focus-visible{
   outline:3px solid var(--rm-ink);outline-offset:2px;
 }
 
@@ -459,18 +533,21 @@ const CSS = `
 }
 @media(prefers-reduced-motion:reduce){
   .p2s-remote .rm-cue.is-queued{animation:none}
-  .p2s-remote .rm-cue,.p2s-remote .rm-fill,.p2s-remote .rm-key,.p2s-remote .rm-puck,.p2s-remote .rm-hands,.p2s-remote .rm-lead{transition:none}
+  .p2s-remote .rm-cue,.p2s-remote .rm-fill,.p2s-remote .rm-key,.p2s-remote .rm-pad,.p2s-remote .rm-puck,.p2s-remote .rm-hands,.p2s-remote .rm-lead,.p2s-remote .rm-pads-deck{transition:none}
 }
 
-/* Portrait iPad & medium containers: stack Synth Shape above Lead Keys */
+/* Portrait iPad & medium containers: stack XY above Keys/Pads */
 @container p2srm (max-width:859px){
-  .p2s-remote .rm-lead{
+  .p2s-remote .rm-lead,
+  .p2s-remote .rm-pads-deck{
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:minmax(0,1fr) minmax(0,1.12fr);
     gap:8px;
   }
-  .p2s-remote .rm-lead-synth-card{order:1}
-  .p2s-remote .rm-lead-keys-card{order:2}
+  .p2s-remote .rm-lead-synth-card,
+  .p2s-remote .rm-pads-fx-card{order:1}
+  .p2s-remote .rm-lead-keys-card,
+  .p2s-remote .rm-pads-bank-card{order:2}
 }
 
 /* Portrait phones (narrow container): stack Shape above Patterns + Fill so every control fits with zero scrolling */
@@ -494,20 +571,20 @@ const CSS = `
   .p2s-remote .rm-cue-l{font-size:18px}
   .p2s-remote .rm-cue-tag{font-size:9px;letter-spacing:.01em}
   .p2s-remote .rm-fill{min-height:48px;padding:5px 8px}
-  .p2s-remote .rm-xy-wrap,.p2s-remote .rm-synth-xy{min-height:110px}
-  .p2s-remote .rm-keys{gap:5px}
-  .p2s-remote .rm-key{min-height:48px;padding:4px 2px}
+  .p2s-remote .rm-xy-wrap,.p2s-remote .rm-synth-xy,.p2s-remote .rm-padfx-xy{min-height:110px}
+  .p2s-remote .rm-keys,.p2s-remote .rm-pad-grid{gap:5px}
+  .p2s-remote .rm-key,.p2s-remote .rm-pad{min-height:48px;padding:4px}
   .p2s-remote .rm-key-note{font-size:18px}
   .p2s-remote .rm-hint{padding:4px 8px;font-size:11px}
 }
 
 /* Very small portrait phones (e.g. 320x568, 390x844) */
-@container p2srm (max-width:420px){
+@container p2srm (max-width:450px){
   .p2s-remote .rm-bpm{display:none}
 }
 @container p2srm (max-width:350px){
-  .p2s-remote .rm-mode-btn{padding:0 6px;font-size:11px}
-  .p2s-remote .rm-rel{padding:0 7px;font-size:11px}
+  .p2s-remote .rm-mode-btn{padding:0 5px;font-size:11px}
+  .p2s-remote .rm-rel{padding:0 6px;font-size:11px}
   .p2s-remote .rm-title{font-size:13px}
   .p2s-remote .rm-readout{font-size:11px}
   .p2s-remote .rm-axis{font-size:10px;padding:1px 4px}
@@ -525,9 +602,9 @@ const CSS = `
   .p2s-remote .rm-cue{min-height:40px;padding:2px 4px}
   .p2s-remote .rm-fill{min-height:44px;padding:4px 8px}
   .p2s-remote .rm-fill-sub{display:none}
-  .p2s-remote .rm-xy-wrap,.p2s-remote .rm-synth-xy{min-height:92px}
-  .p2s-remote .rm-keys{gap:5px}
-  .p2s-remote .rm-key{min-height:44px;padding:3px}
+  .p2s-remote .rm-xy-wrap,.p2s-remote .rm-synth-xy,.p2s-remote .rm-padfx-xy{min-height:92px}
+  .p2s-remote .rm-keys,.p2s-remote .rm-pad-grid{gap:5px}
+  .p2s-remote .rm-key,.p2s-remote .rm-pad{min-height:44px;padding:3px}
   .p2s-remote .rm-hint{padding:3px 8px;font-size:11px}
 }
 `;
@@ -587,7 +664,14 @@ function normalizeState(raw) {
     : (oscWave === 6 ? 'FM Bite' : 'Filter Peak');
   const key = connected ? keyIndex(s.key) : null;
   const synth = connected && s.synth === true;
-  return { connected, playing, mode, bpm, current, queued, fill, mix, scale, scaleName, notes, patchGen, oscWave, synthY, key, synth };
+  const pads = Array.isArray(s.pads) && s.pads.length === 8
+    ? s.pads.map(p => (typeof p === 'string' && p.trim() ? p.trim() : null))
+    : DEFAULT_PADS;
+  const fxName = typeof s.fxName === 'string' && s.fxName.trim() ? s.fxName.trim() : 'Sync Delay';
+  const fxOn = s.fxOn !== false;
+  const fxGen = Number.isSafeInteger(s.fxGen) && s.fxGen >= 0 ? s.fxGen : 0;
+  const padFx = connected && s.padFx === true;
+  return { connected, playing, mode, bpm, current, queued, fill, mix, scale, scaleName, notes, patchGen, oscWave, synthY, key, synth, pads, fxName, fxOn, fxGen, padFx };
 }
 
 export function mountRemote(root, send) {
@@ -614,8 +698,12 @@ export function mountRemote(root, send) {
   let activeKey = null;
   let synthPtr = null; // pointerId number or 'key'
   let synthPos = { x: 0.5, y: 0.35 };
+  let padFxPtr = null; // pointerId number or 'key'
+  let padFxPos = { x: 0.5, y: 0.65 };
+  const padTimers = new Array(8).fill(0);
   let lastScale = null;
   let lastPatchGen = null;
+  let lastFxGen = null;
 
   const ac = new AbortController();
   const sig = { signal: ac.signal };
@@ -629,7 +717,8 @@ export function mountRemote(root, send) {
   const bpmBadge = el('span', { className: 'rm-bpm' });
   const modeGrooveBtn = el('button', { type: 'button', className: 'rm-mode-btn', 'data-mode': 'groove', textContent: 'Groove', 'aria-pressed': 'true' });
   const modeLeadBtn = el('button', { type: 'button', className: 'rm-mode-btn', 'data-mode': 'lead', textContent: 'Lead', 'aria-pressed': 'false' });
-  const modeSeg = el('div', { className: 'rm-mode', role: 'group', 'aria-label': 'Controller mode' }, modeGrooveBtn, modeLeadBtn);
+  const modePadsBtn = el('button', { type: 'button', className: 'rm-mode-btn', 'data-mode': 'pads', textContent: 'Pads', 'aria-pressed': 'false' });
+  const modeSeg = el('div', { className: 'rm-mode', role: 'group', 'aria-label': 'Controller mode' }, modeGrooveBtn, modeLeadBtn, modePadsBtn);
   const releaseBtn = el('button', {
     type: 'button',
     className: 'rm-rel',
@@ -765,12 +854,65 @@ export function mountRemote(root, send) {
 
   const leadDeck = el('div', { className: 'rm-lead', hidden: '' }, leadKeysCard, leadSynthCard);
 
+  // --- Pads Bank surface (8 sample/drum pads + reversible Pad FX XY) ---
+  const padsCountBadge = el('span', { className: 'rm-scale-pill', textContent: '3 loaded' });
+  const padBtns = Array.from({ length: 8 }, (_, idx) => {
+    const numEl = el('span', { className: 'rm-pad-num', textContent: String(idx + 1) });
+    const nameEl = el('span', { className: 'rm-pad-name', textContent: DEFAULT_PADS[idx] || 'Empty' });
+    const btn = el(
+      'button',
+      { type: 'button', className: 'rm-pad', 'data-pad': idx, 'aria-label': `Pad ${idx + 1}` },
+      numEl,
+      nameEl,
+    );
+    btn._name = nameEl;
+    return btn;
+  });
+  const padGrid = el('div', { className: 'rm-pad-grid', role: 'group', 'aria-label': 'Sample pads' }, ...padBtns);
+  const padsBankCard = el(
+    'section',
+    { className: 'rm-card rm-pads-bank-card', 'aria-label': 'Sample pads' },
+    el('div', { className: 'rm-head' }, el('div', { className: 'rm-head-left' }, el('h2', { className: 'rm-title', textContent: 'Pads' }), padsCountBadge)),
+    padGrid,
+  );
+
+  const padFxPill = el('span', { className: 'rm-scale-pill', textContent: 'Sync Delay' });
+  const padFxReadout = el('span', { className: 'rm-readout' });
+  const padFxIdle = el('span', { className: 'rm-xy-idle', textContent: 'Sweep Pad FX' });
+  const padFxXY = el(
+    'div',
+    {
+      className: 'rm-padfx-xy',
+      'data-control': 'padFx',
+      role: 'application',
+      tabindex: '0',
+      'aria-label': 'Pad FX shape. Drag horizontally for time, vertically for wet mix.',
+    },
+    el('div', { className: 'rm-xy-grid', 'aria-hidden': 'true' }),
+    el('div', { className: 'rm-cross-x', 'aria-hidden': 'true' }),
+    el('div', { className: 'rm-cross-y', 'aria-hidden': 'true' }),
+    el('div', { className: 'rm-puck', 'aria-hidden': 'true' }),
+    el('span', { className: 'rm-axis rm-ax-top', textContent: 'Wet', 'aria-hidden': 'true' }),
+    el('span', { className: 'rm-axis rm-ax-bot', textContent: 'Dry', 'aria-hidden': 'true' }),
+    el('span', { className: 'rm-axis rm-ax-left', textContent: 'Short', 'aria-hidden': 'true' }),
+    el('span', { className: 'rm-axis rm-ax-right', textContent: 'Long', 'aria-hidden': 'true' }),
+    padFxIdle,
+  );
+  const padsFxCard = el(
+    'section',
+    { className: 'rm-card rm-pads-fx-card', 'aria-label': 'Pad FX shape' },
+    el('div', { className: 'rm-head' }, el('div', { className: 'rm-head-left' }, el('h2', { className: 'rm-title', textContent: 'Pad FX' }), padFxPill), padFxReadout),
+    padFxXY,
+  );
+
+  const padsDeck = el('div', { className: 'rm-pads-deck', hidden: '' }, padsBankCard, padsFxCard);
+
   // Lockout veil
   const veilTitle = el('h3', { className: 'rm-veil-title' });
   const veilSub = el('p', { className: 'rm-veil-sub' });
   const veil = el('div', { className: 'rm-veil', role: 'alert' }, el('div', { className: 'rm-veil-card' }, veilTitle, veilSub));
 
-  const stage = el('div', { className: 'rm-stage' }, hands, leadDeck, veil);
+  const stage = el('div', { className: 'rm-stage' }, hands, leadDeck, padsDeck, veil);
   const hintBar = el('p', { className: 'rm-hint', role: 'status', 'aria-live': 'polite' });
 
   const container = el('div', { className: 'p2s-remote', 'data-state': 'disconnected', 'data-panel-mode': activeMode() }, topBar, stage, hintBar);
@@ -809,6 +951,23 @@ export function mountRemote(root, send) {
     }
   }
 
+  function paintPadFxVisual() {
+    padFxPill.textContent = state.fxName;
+    const active = padFxPtr !== null || (isPlayable() && state.padFx);
+    padFxXY.classList.toggle('is-active', active);
+    if (active) {
+      padFxXY.style.setProperty('--rm-px', (padFxPos.x * 100).toFixed(2) + '%');
+      padFxXY.style.setProperty('--rm-py', ((1 - padFxPos.y) * 100).toFixed(2) + '%');
+      padFxReadout.textContent = state.fxOn
+        ? `Time ${Math.round(padFxPos.x * 100)}% · Wet ${Math.round(padFxPos.y * 100)}%`
+        : 'Bypassed on Mac';
+      padFxReadout.className = 'rm-readout is-fx';
+    } else {
+      padFxReadout.textContent = !isPlayable() ? 'Locked' : state.fxOn ? 'Off · lift releases' : 'Bypassed on Mac';
+      padFxReadout.className = 'rm-readout';
+    }
+  }
+
   function render() {
     if (destroyed) return;
     const playable = isPlayable();
@@ -821,8 +980,10 @@ export function mountRemote(root, send) {
 
     hands.hidden = viewMode !== 'groove';
     leadDeck.hidden = viewMode !== 'lead';
+    padsDeck.hidden = viewMode !== 'pads';
     modeGrooveBtn.setAttribute('aria-pressed', String(viewMode === 'groove'));
     modeLeadBtn.setAttribute('aria-pressed', String(viewMode === 'lead'));
+    modePadsBtn.setAttribute('aria-pressed', String(viewMode === 'pads'));
 
     // Top bar
     if (uiState === 'ready') {
@@ -846,7 +1007,8 @@ export function mountRemote(root, send) {
     const mixActive = playable && (mixPtr !== null || state.mix);
     const leadKeyShown = playable ? (activeKey ?? state.key) : null;
     const synthActive = playable && (synthPtr !== null || state.synth);
-    const anyHeld = fillActive || mixActive || leadKeyShown !== null || synthActive;
+    const padFxActive = playable && (padFxPtr !== null || state.padFx);
+    const anyHeld = fillActive || mixActive || leadKeyShown !== null || synthActive || padFxActive;
 
     releaseBtn.disabled = !playable || !anyHeld;
     releaseBtn.classList.toggle('is-live', playable && anyHeld);
@@ -928,6 +1090,21 @@ export function mountRemote(root, send) {
     synthXY.tabIndex = playable && viewMode === 'lead' ? 0 : -1;
     paintSynthVisual();
 
+    // Pads Bank controls
+    const loadedCount = state.pads.filter(Boolean).length;
+    padsCountBadge.textContent = `${loadedCount} loaded`;
+    padBtns.forEach((btn, i) => {
+      const name = state.pads[i];
+      const canHit = playable && !!name;
+      btn.disabled = !canHit;
+      btn.setAttribute('aria-disabled', String(!canHit));
+      btn._name.textContent = name || 'Empty';
+      btn.setAttribute('aria-label', name ? `Trigger pad ${i + 1}: ${name}` : `Pad ${i + 1}, empty`);
+    });
+    padFxXY.setAttribute('aria-disabled', String(!playable));
+    padFxXY.tabIndex = playable && viewMode === 'pads' ? 0 : -1;
+    paintPadFxVisual();
+
     // Short contextual hint
     if (uiState === 'disconnected') {
       hintBar.textContent = 'Disconnected. Reconnect to the Mac host to play.';
@@ -935,6 +1112,14 @@ export function mountRemote(root, send) {
       hintBar.textContent = 'Mac loop is stopped. Press Play on the Mac.';
     } else if (uiState === 'song') {
       hintBar.textContent = 'Remote control works in Loop mode on the Mac.';
+    } else if (viewMode === 'pads') {
+      if (padFxActive) {
+        hintBar.textContent = state.fxOn
+          ? `Sweeping ${state.fxName} time & wet. Lift to return to Mac FX.`
+          : 'Pad FX is bypassed on the Mac. Enable Pad FX to hear sweeps.';
+      } else {
+        hintBar.textContent = 'Tap pads with both hands to trigger samples, or sweep Pad FX.';
+      }
     } else if (viewMode === 'lead') {
       if (leadKeyShown !== null && synthActive) {
         hintBar.textContent = `Playing ${state.notes[leadKeyShown]} + shaping ${state.synthY}. Lift to release.`;
@@ -972,7 +1157,7 @@ export function mountRemote(root, send) {
   }
 
   function clearLocalContacts(sendRelease) {
-    const hadHeld = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null;
+    const hadHeld = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null || padFxPtr !== null;
     if (typeof fillPtr === 'number') {
       try { if (fillBtn.hasPointerCapture?.(fillPtr)) fillBtn.releasePointerCapture(fillPtr); } catch (_) {}
     }
@@ -982,13 +1167,21 @@ export function mountRemote(root, send) {
     if (typeof synthPtr === 'number') {
       try { if (synthXY.hasPointerCapture?.(synthPtr)) synthXY.releasePointerCapture(synthPtr); } catch (_) {}
     }
+    if (typeof padFxPtr === 'number') {
+      try { if (padFxXY.hasPointerCapture?.(padFxPtr)) padFxXY.releasePointerCapture(padFxPtr); } catch (_) {}
+    }
     fillPtr = null;
     mixPtr = null;
     synthPtr = null;
+    padFxPtr = null;
     keyPointers.clear();
     latchedKey = null;
     activeKey = null;
     pendingCue = null;
+    for (let i = 0; i < 8; i++) {
+      if (padTimers[i]) { clearTimeout(padTimers[i]); padTimers[i] = 0; }
+      padBtns[i].classList.remove('is-hit');
+    }
     if (sendRelease && hadHeld && isPlayable()) {
       emit({ type: 'release' });
     }
@@ -1069,6 +1262,42 @@ export function mountRemote(root, send) {
     render();
   }
 
+  function triggerPad(idx) {
+    if (destroyed || !isPlayable() || !state.pads[idx]) return;
+    emit({ type: 'pad', i: idx });
+    const btn = padBtns[idx];
+    btn.classList.add('is-hit');
+    if (padTimers[idx]) clearTimeout(padTimers[idx]);
+    padTimers[idx] = setTimeout(() => {
+      padTimers[idx] = 0;
+      btn.classList.remove('is-hit');
+    }, 140);
+  }
+
+  function startOrMovePadFx(by, clientX, clientY, isStart) {
+    if (destroyed || !isPlayable()) return;
+    if (isStart) {
+      if (padFxPtr !== null) return;
+      padFxPtr = by;
+    } else if (padFxPtr !== by) return;
+    const { x, y } = coordsIn(padFxXY, clientX, clientY);
+    padFxPos = { x, y };
+    emit({ type: 'padFx', down: true, x, y, gen: state.fxGen });
+    render();
+  }
+
+  function stopPadFx(by) {
+    if (padFxPtr === null) return;
+    if (by !== undefined && padFxPtr !== by) return;
+    const pid = padFxPtr;
+    padFxPtr = null;
+    if (typeof pid === 'number') {
+      try { if (padFxXY.hasPointerCapture?.(pid)) padFxXY.releasePointerCapture(pid); } catch (_) {}
+    }
+    if (!destroyed && isPlayable()) emit({ type: 'padFx', down: false });
+    render();
+  }
+
   function pressLeadKey(pid, idx) {
     if (destroyed || !isPlayable()) return;
     // If tapping the currently latched key with no other fingers down, unlatch cleanly
@@ -1097,7 +1326,7 @@ export function mountRemote(root, send) {
   function switchPanelMode(nextMode) {
     if (destroyed || activeMode() === nextMode) return;
     manualMode = nextMode;
-    const hadHeld = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null;
+    const hadHeld = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null || padFxPtr !== null;
     if (hadHeld) clearLocalContacts(true);
     else render();
   }
@@ -1105,10 +1334,11 @@ export function mountRemote(root, send) {
   // --- Wire events ---
   modeGrooveBtn.addEventListener('click', () => switchPanelMode('groove'), sig);
   modeLeadBtn.addEventListener('click', () => switchPanelMode('lead'), sig);
+  modePadsBtn.addEventListener('click', () => switchPanelMode('pads'), sig);
 
   tabletMQ?.addEventListener('change', () => {
     if (manualMode !== null) return;
-    const hadHeld = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null;
+    const hadHeld = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null || padFxPtr !== null;
     if (hadHeld) clearLocalContacts(true);
     else render();
   }, sig);
@@ -1124,8 +1354,8 @@ export function mountRemote(root, send) {
 
   releaseBtn.addEventListener('click', () => {
     if (destroyed || !isPlayable()) return;
-    const hadRemote = state.fill || state.mix || state.key !== null || state.synth;
-    const hadLocal = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null;
+    const hadRemote = state.fill || state.mix || state.key !== null || state.synth || state.padFx;
+    const hadLocal = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null || padFxPtr !== null;
     clearLocalContacts(false);
     if (hadLocal || hadRemote) emit({ type: 'release' });
   }, sig);
@@ -1236,6 +1466,48 @@ export function mountRemote(root, send) {
   }, sig);
   synthXY.addEventListener('blur', () => { if (synthPtr === 'key') stopSynth('key'); }, sig);
 
+  // Sample Pads pointer & keyboard (independent multi-touch one-shot triggers)
+  padBtns.forEach((btn, idx) => {
+    btn.addEventListener('pointerdown', e => {
+      if (destroyed || !isPlayable() || e.button > 0 || !state.pads[idx]) return;
+      e.preventDefault();
+      triggerPad(idx);
+    }, sig);
+    btn.addEventListener('contextmenu', e => e.preventDefault(), sig);
+    btn.addEventListener('keydown', e => {
+      if (e.repeat) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); triggerPad(idx); }
+    }, sig);
+  });
+
+  // Pad FX XY pointer & keyboard
+  padFxXY.addEventListener('pointerdown', e => {
+    if (destroyed || !isPlayable() || e.button > 0 || padFxPtr !== null) return;
+    e.preventDefault();
+    try { padFxXY.setPointerCapture(e.pointerId); } catch (_) {}
+    startOrMovePadFx(e.pointerId, e.clientX, e.clientY, true);
+  }, sig);
+  padFxXY.addEventListener('lostpointercapture', e => stopPadFx(e.pointerId), sig);
+  padFxXY.addEventListener('contextmenu', e => e.preventDefault(), sig);
+  padFxXY.addEventListener('keydown', e => {
+    if (destroyed || !isPlayable()) return;
+    const step = e.shiftKey ? 0.02 : 0.08;
+    let dx = 0, dy = 0;
+    if (e.key === 'ArrowLeft') dx = -step;
+    else if (e.key === 'ArrowRight') dx = step;
+    else if (e.key === 'ArrowUp') dy = step;
+    else if (e.key === 'ArrowDown') dy = -step;
+    else if (e.key === 'Escape' && padFxPtr === 'key') { e.preventDefault(); stopPadFx('key'); return; }
+    else return;
+    e.preventDefault();
+    if (padFxPtr === null) padFxPtr = 'key';
+    if (padFxPtr !== 'key') return;
+    padFxPos = { x: round4(padFxPos.x + dx), y: round4(padFxPos.y + dy) };
+    emit({ type: 'padFx', down: true, x: padFxPos.x, y: padFxPos.y, gen: state.fxGen });
+    render();
+  }, sig);
+  padFxXY.addEventListener('blur', () => { if (padFxPtr === 'key') stopPadFx('key'); }, sig);
+
   // Window-level pointer move/up/cancel guarantees clean release & slide across keys
   window.addEventListener('pointermove', e => {
     if (fillPtr === e.pointerId) {
@@ -1249,6 +1521,7 @@ export function mountRemote(root, send) {
     }
     if (mixPtr === e.pointerId) startOrMoveMix(e.pointerId, e.clientX, e.clientY, false);
     if (synthPtr === e.pointerId) startOrMoveSynth(e.pointerId, e.clientX, e.clientY, false);
+    if (padFxPtr === e.pointerId) startOrMovePadFx(e.pointerId, e.clientX, e.clientY, false);
     if (keyPointers.has(e.pointerId)) {
       const over = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.rm-key');
       if (over && keysGrid.contains(over)) {
@@ -1266,12 +1539,14 @@ export function mountRemote(root, send) {
     if (fillPtr === e.pointerId) stopFill(e.pointerId);
     if (mixPtr === e.pointerId) stopMix(e.pointerId);
     if (synthPtr === e.pointerId) stopSynth(e.pointerId);
+    if (padFxPtr === e.pointerId) stopPadFx(e.pointerId);
     if (keyPointers.has(e.pointerId)) liftLeadKey(e.pointerId, false);
   }, sig);
   window.addEventListener('pointercancel', e => {
     if (fillPtr === e.pointerId) stopFill(e.pointerId);
     if (mixPtr === e.pointerId) stopMix(e.pointerId);
     if (synthPtr === e.pointerId) stopSynth(e.pointerId);
+    if (padFxPtr === e.pointerId) stopPadFx(e.pointerId);
     if (keyPointers.has(e.pointerId)) liftLeadKey(e.pointerId, true);
   }, sig);
 
@@ -1282,7 +1557,7 @@ export function mountRemote(root, send) {
   window.addEventListener('pagehide', () => clearLocalContacts(true), sig);
   window.addEventListener('blur', () => clearLocalContacts(true), sig);
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && (fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null)) {
+    if (e.key === 'Escape' && (fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null || padFxPtr !== null)) {
       e.preventDefault();
       clearLocalContacts(true);
     }
@@ -1297,9 +1572,10 @@ export function mountRemote(root, send) {
       state = normalizeState(nextState);
       pendingCue = null;
       const nowPlayable = isPlayable();
-      if (!nowPlayable && (prevPlayable || fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null)) {
+      if (!nowPlayable && (prevPlayable || fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null || padFxPtr !== null)) {
         lastScale = state.scale;
         lastPatchGen = state.patchGen;
+        lastFxGen = state.fxGen;
         clearLocalContacts(false);
         return;
       }
@@ -1315,8 +1591,16 @@ export function mountRemote(root, send) {
           try { if (synthXY.hasPointerCapture?.(pid)) synthXY.releasePointerCapture(pid); } catch (_) {}
         }
       }
+      if (lastFxGen !== null && state.fxGen !== lastFxGen && padFxPtr !== null) {
+        const pid = padFxPtr;
+        padFxPtr = null;
+        if (typeof pid === 'number') {
+          try { if (padFxXY.hasPointerCapture?.(pid)) padFxXY.releasePointerCapture(pid); } catch (_) {}
+        }
+      }
       lastScale = state.scale;
       lastPatchGen = state.patchGen;
+      lastFxGen = state.fxGen;
       render();
     },
     destroy() {

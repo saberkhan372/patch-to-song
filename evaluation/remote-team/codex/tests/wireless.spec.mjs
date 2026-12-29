@@ -175,3 +175,79 @@ test('paired iPad defaults to Lead Console, plays keys and reversible Synth XY w
     await Promise.all([mac.close(),ipad.close().catch(() => {})]);
   }
 });
+
+test('three-device jam: Mac pairs iPhone (Groove) and iPad (Pads + Pad FX) concurrently with isolated disconnect',async ({browser}) => {
+  const helper = await start({address:'127.0.0.1',port:0,inviteMs:60000});
+  const mac = await browser.newPage();
+  const iphone = await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  const ipad = await browser.newPage({viewport:{width:1024,height:768},hasTouch:true});
+  const errors = [];
+  for (const p of [mac,iphone,ipad]) p.on('pageerror',e => errors.push(e.message));
+  try {
+    await mac.route('https://fonts.googleapis.com/**',route => route.abort());
+    await mac.goto(helper.url);
+    await mac.waitForFunction(() => window.app?.ui.ready);
+    await mac.evaluate(() => {
+      window.jamMsgs = [];
+      const post = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function(m,...args) {
+        if (m?.t === 'pad' || (m?.t === 'set' && m.v?.fx)) window.jamMsgs.push(m);
+        return post.call(this,m,...args);
+      };
+    });
+    const baseFxWet = await mac.evaluate(() => window.app.S.fx.wet);
+    await mac.click('#tPerform');
+    await mac.click('#play');
+
+    async function pairDevice(btnText, devPage) {
+      await mac.getByText(btnText,{exact:true}).click();
+      await mac.getByText('Show QR code').click();
+      const link = mac.getByText('Test in a second window');
+      await expect(link).toBeVisible();
+      await devPage.goto(await link.getAttribute('href'));
+      await expect(devPage.locator('.pp-code')).toBeVisible();
+      const code = await devPage.locator('.pp-code').innerText();
+      await mac.getByText('Approve '+code).click();
+    }
+
+    await pairDevice('Pair phone', iphone);
+    await expect(mac.locator('#remoteBar')).toContainText('1 device connected');
+    await expect(iphone.locator('.p2s-remote')).toHaveAttribute('data-panel-mode','groove');
+
+    await pairDevice('Add 2nd device', ipad);
+    await expect(mac.locator('#remoteBar')).toContainText('2 devices connected');
+    await expect(ipad.locator('.p2s-remote')).toHaveAttribute('data-panel-mode','lead');
+
+    // iPhone holds Fill while iPad switches to Pads, hits Pad 1, and sweeps Pad FX
+    const phoneCdp = await iphone.context().newCDPSession(iphone);
+    const fillBox = await iphone.locator('.rm-fill').boundingBox();
+    await phoneCdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:fillBox.x+fillBox.width/2,y:fillBox.y+fillBox.height/2}]});
+    await expect(mac.locator('#perfFill')).toHaveAttribute('aria-pressed','true');
+
+    await ipad.locator('.rm-mode-btn[data-mode="pads"]').click();
+    await expect(ipad.locator('.p2s-remote')).toHaveAttribute('data-panel-mode','pads');
+    const pad0 = await ipad.locator('.rm-pad[data-pad="0"]').boundingBox();
+    const fxBox = await ipad.locator('.rm-padfx-xy').boundingBox();
+    const ipadCdp = await ipad.context().newCDPSession(ipad);
+    await ipadCdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:pad0.x+pad0.width/2,y:pad0.y+pad0.height/2}]});
+    await ipadCdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:2,x:fxBox.x+fxBox.width*0.8,y:fxBox.y+fxBox.height*0.15}]});
+
+    await mac.waitForFunction(() => window.jamMsgs.some(m => m.t === 'pad' && m.i === 0));
+    await mac.waitForFunction((orig) => window.jamMsgs.some(m => m.t === 'set' && m.v?.fx && m.v.fx.wet !== orig), baseFxWet);
+    expect(await mac.evaluate(() => window.app.S.fx.wet)).toBe(baseFxWet);
+
+    // Closing iPad restores Pad FX cleanly WITHOUT dropping iPhone's active Fill!
+    await ipad.close();
+    await expect(mac.locator('#remoteBar')).toContainText('1 device connected');
+    await mac.waitForFunction((orig) => window.jamMsgs.filter(m => m.t === 'set' && m.v?.fx).at(-1)?.v.fx.wet === orig, baseFxWet);
+    await expect(mac.locator('#perfFill')).toHaveAttribute('aria-pressed','true');
+
+    // Disconnecting iPhone releases Fill cleanly
+    await mac.getByText('Disconnect phone',{exact:true}).click();
+    await expect(mac.locator('#perfFill')).toHaveAttribute('aria-pressed','false');
+    expect(errors).toEqual([]);
+  } finally {
+    helper.close();
+    await Promise.all([mac.close(),iphone.close().catch(() => {}),ipad.close().catch(() => {})]);
+  }
+});

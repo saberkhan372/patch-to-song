@@ -653,6 +653,7 @@ function travel(a, b) { if (ui.sharedSnap || ui.ch || !a.length) return; stopPro
 /* ---------- audio ---------- */
 let ctx, node, speaker, send = () => {}, starting;
 let patchGen = 0, lastPatchJson = JSON.stringify(S.patch), remoteSynth = null, remoteSynthTimer = 0, lastRemoteSynthAt = 0;
+let fxGen = 0, lastFxJson = JSON.stringify(S.fx || defaultPadFx()), remotePadFx = null, remotePadFxTimer = 0, lastRemotePadFxAt = 0;
 const sent = new Set();
 let lastShiver = 0;
 function shiverDescendants() {
@@ -687,6 +688,30 @@ function bumpPatchGen() {
   clearRemoteSynth(false);
   remoteHost?.localPatch();
 }
+const utf8Encoder = new TextEncoder();
+function capUtf8(str, maxBytes = 14) {
+  let result = '', bytes = 0;
+  for (const ch of str) {
+    bytes += utf8Encoder.encode(ch).length;
+    if (bytes > maxBytes) break;
+    result += ch;
+  }
+  return result;
+}
+function applyRemotePadFxOverlay() {
+  if (remotePadFx) send({ t: 'set', v: { fx: { ...(S.fx || defaultPadFx()), ...remotePadFx } } });
+}
+function clearRemotePadFx(restore = true) {
+  clearTimeout(remotePadFxTimer);
+  remotePadFxTimer = 0;
+  remotePadFx = null;
+  if (restore) send({ t: 'set', v: { fx: S.fx || defaultPadFx() } });
+}
+function bumpFxGen() {
+  fxGen++;
+  clearRemotePadFx(false);
+  remoteHost?.localFx?.();
+}
 function sync(what) {
   ui.dirty = 1;
   scheduleDareEval();
@@ -704,10 +729,17 @@ function sync(what) {
     }
   }
   if (what !== 'patch') {
-    send({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx: S.fx, pads: S.pads, pats: S.pats, acc: S.acc, fxSteps: S.fxSteps, song: S.song, patchOn: ui.live && !ui.rec } });
+    const fx = S.fx || defaultPadFx();
+    const curFxJson = JSON.stringify(fx);
+    if (curFxJson !== lastFxJson) {
+      lastFxJson = curFxJson;
+      bumpFxGen();
+    }
+    send({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx, pads: S.pads, pats: S.pats, acc: S.acc, fxSteps: S.fxSteps, song: S.song, patchOn: ui.live && !ui.rec } });
     tune();
   }
   performSurface?.overlay(what);
+  if (remotePadFx) applyRemotePadFxOverlay();
   if (remoteSynth && !performSurface?.hasDraft?.()) applyRemoteSynthOverlay();
 }
 /* Song parts in another key. Each living pad is played again from its recipe at the new pitch, one at a time so nothing stalls.
@@ -5688,6 +5720,7 @@ performSurface = (() => {
   function startFill(by, source = null) {
     if (by !== 'remote' && fillBy === 'remote') endFill();
     if (fillBy !== null || !ui.playing || (by !== 'remote' && !(source === deskFill ? studioDocked() : active()))) return false;
+    if (by !== 'remote') remoteHost?.localFill?.();
     fillBy = by; fillSource = source; send({ t: 'fill', on: true });
     syncFillUI();
     const part = ui.mode === 'song' ? S.song[ui.snap?.block] : null, rows = S.pats[part ? part.pat : ui.playPat], mute = part ? part.mute : 0;
@@ -5852,11 +5885,22 @@ performSurface = (() => {
       scale: S.patch.p.scale || 0,
       scaleName: SCALE_NAMES[S.patch.p.scale || 0],
       notes: Array.from({ length: 8 }, (_, i) => noteName(i)),
+      pads: S.pads.map((p, i) => p ? capUtf8(p.name || ('Pad ' + (i + 1)), 14) : null),
+      fxName: PAD_FX_META[(S.fx || defaultPadFx()).type]?.name || 'Sync Delay',
+      fxOn: Boolean((S.fx || defaultPadFx()).on),
+      fxGen,
       patchGen,
       oscWave: S.patch.p.oscWave || 0,
       synthY: (S.patch.p.oscWave || 0) === 6 ? 'FM Bite' : 'Filter Peak'
     }),
     cue: i => launchPat(i, true),
+    pad(i) {
+      if (ui.placing || ui.rec || ui.take || projectDialog.open || !S.pads[i]) return;
+      audio().then(() => {
+        if (!S.pads[i] || ui.placing || ui.rec || ui.take || projectDialog.open) return;
+        send({ t: 'pad', i });
+      });
+    },
     fill(down) {
       if (down) startFill('remote');
       else if (fillBy === 'remote') endFill();
@@ -5897,6 +5941,24 @@ performSurface = (() => {
           if (!remoteSynth || performSurface.hasDraft()) return;
           lastRemoteSynthAt = performance.now();
           applyRemoteSynthOverlay();
+        }), wait);
+      }
+      return true;
+    },
+    padFx(down, x, y) {
+      if (!down) {
+        clearRemotePadFx(true);
+        return false;
+      }
+      remotePadFx = { time: Math.round(x * 1000) / 1000, wet: Math.round(y * 1000) / 1000 };
+      if (!remotePadFxTimer) {
+        const wait = Math.max(0, Math.ceil(lastRemotePadFxAt + 16 - performance.now()));
+        const timer = remotePadFxTimer = setTimeout(() => audio().then(() => {
+          if (remotePadFxTimer !== timer) return;
+          remotePadFxTimer = 0;
+          if (!remotePadFx) return;
+          lastRemotePadFxAt = performance.now();
+          applyRemotePadFxOverlay();
         }), wait);
       }
       return true;

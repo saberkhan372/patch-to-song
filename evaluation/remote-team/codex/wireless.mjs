@@ -71,10 +71,13 @@ export async function start({address,port=8043,inviteMs=60000,speakers=false} = 
   const localFiles = speakers ? new Set([...shared,'speaker.html','measure.html','pair.mjs','remote-host.mjs']) : hostFiles;
   const clientFiles = speakers ? new Set([...shared,'speaker-phone.html','phone.mjs','remote-panel.mjs','remote-client.mjs']) : phoneFiles;
   const dirs = speakers ? [codexDir, repoRoot] : [repoRoot];
-  let active;
+  const maxSlots = speakers ? 1 : 2;
+  const slots = new Set();
   const local = await endpoint('127.0.0.1',port,localFiles,async mac => {
-    if (active || !address) {
-      send(mac,{error:active ? 'Another window is pairing.' : 'Join a private Wi-Fi network and restart the helper.'});
+    if (slots.size >= maxSlots || !address) {
+      send(mac,{error:slots.size >= maxSlots
+        ? (maxSlots > 1 ? 'Two companion devices are already active.' : 'Another window is pairing.')
+        : 'Join a private Wi-Fi network and restart the helper.'});
       return mac.close();
     }
     let remote, phone, approved = false, ended = false, code;
@@ -86,10 +89,11 @@ export async function start({address,port=8043,inviteMs=60000,speakers=false} = 
       clearTimeout(watch);
       remote?.close();
       mac.close();
-      active = undefined;
+      slots.delete(end);
     }
-    active = end;
-    const deadlineAt = Date.now() + inviteMs;    const expiry = setTimeout(() => { send(mac,{expired:true}); end(); },inviteMs);
+    slots.add(end);
+    const deadlineAt = Date.now() + inviteMs;
+    const expiry = setTimeout(() => { send(mac,{expired:true}); end(); },inviteMs);
     let watch;
     function refresh() {
       clearTimeout(watch);
@@ -142,7 +146,10 @@ export async function start({address,port=8043,inviteMs=60000,speakers=false} = 
       end();
     }
   },speakers ? 'speaker.html' : 'index.html', dirs);
-  return {url:local.origin+(speakers ? '/' : '/?remote=wifi'),close() { active?.(); local.close(); }};
+  return {url:local.origin+(speakers ? '/' : '/?remote=wifi'),close() {
+    for (const end of [...slots]) end();
+    local.close();
+  }};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
