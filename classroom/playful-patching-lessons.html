@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Playful Patching &amp; Ensemble Lessons | Patch to Song Classroom</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.lesson-grid{display:grid;gap:18px}
+.lesson{border:1.5px solid var(--border);border-radius:12px;background:var(--white);padding:20px 22px}
+.lesson-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.lnum{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--white);font-weight:800;font-size:.95rem;flex:none}
+.ltag{margin-left:auto;padding:3px 10px;border-radius:999px;background:var(--chassis);border:1px solid var(--border);font-size:.82rem;font-weight:700}
+.lesson h2{margin:0;font-size:1.3rem}
+.lesson p,.lesson li{max-width:68ch}
+.prompt-box{margin:12px 0;padding:12px 14px;border-left:4px solid #F4C83B;background:#FAF6E8;border-radius:0 8px 8px 0}
+.prompt-box b{display:block;margin-bottom:3px}
+.cables{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.cable{padding:4px 10px;border-radius:999px;background:#201F1D;color:#F7F2EB;font-size:.85rem;font-weight:700}
+.cable.gold{color:#F4C83B}
+.cable.sky{color:#5EB9F0}
+.cable.coral{color:#FF6E50}
+.check{margin-top:10px;font-size:.92rem;color:#4C473E}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="playful-patching-lessons.html" class="active" aria-current="page">Playful Patching</a><a href="ipad-lab.html">iPad + Pencil</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a class="launch-btn" href="https://saberkhan372.github.io/patch-to-song/" target="patch-app">Open Synth App</a></nav></div></header>
+<main class="container">
+<section class="panel">
+  <h1>Playful Patching &amp; Classroom Jam</h1>
+  <p class="lead">Six short hands-on labs built around the newest modular synth, groove, and multi-screen tools in Patch to Song. Every lab takes 5–10 minutes and needs only a browser.</p>
+  <div class="btns" style="margin-top:12px">
+    <a class="btn btn-primary" href="https://saberkhan372.github.io/patch-to-song/" target="patch-app">Open Synth App</a>
+    <a class="btn" href="teacher-guide.html">45-Minute Teacher Guide</a>
+  </div>
+</section>
+
+<div class="lesson-grid">
+  <article class="lesson" id="lesson-1">
+    <div class="lesson-head"><span class="lnum">1</span><h2>Drum Lab &amp; Lead Lab: One Voice, Many Drums</h2><span class="ltag">5 min · Discovery</span></div>
+    <p>In modular synthesis, a kick, tom, and hi-hat can come from the exact same modules—one cable changes how notes behave. Open <b>Presets → Drum Lab</b> or <b>Lead Lab</b>.</p>
+    <div class="cables"><span class="cable gold">Seq Pitch → Filter Sweep</span><span class="cable gold">Seq Gate → Filter In</span><span class="cable sky">LFO Out → Env Gate</span></div>
+    <div class="prompt-box"><b>Student challenge (1-minute ear check)</b>Load <em>Drum Lab → One noise, whole kit</em> and pull all eight Sequencer sliders low. Ask students: <em>"Make a kick-and-hat beat by moving only the sliders—and point to the one cable that turns a low thud into a crisp hat."</em></div>
+    <ul>
+      <li><b>Ping the filter:</b> No oscillator at all—the Sequencer gate rings a resonant filter like a tuned hand drum.</li>
+      <li><b>Lead Lab → Slide whistle / Chatty bird / Wind-up toy:</b> One modulation cable gives every melody its own physics.</li>
+    </ul>
+    <p class="check"><b>Done when:</b> Students can explain in one sentence what a modulation cable is controlling.</p>
+  </article>
+
+  <article class="lesson" id="lesson-2">
+    <div class="lesson-head"><span class="lnum">2</span><h2>Hold to Patch, Hold to Mute, and Try a Cable</h2><span class="ltag">6 min · Safe Exploration</span></div>
+    <p>Patching is fastest when you can audition an idea with zero fear of breaking your sound or filling up Undo.</p>
+    <ul>
+      <li><b>Momentary cable stab:</b> On an iPad/touchscreen, hold one socket with one finger and tap another socket with a second finger—the cable plays only while held. On a laptop, select a socket, hold <b>Shift</b>, and press another socket (or <b>Shift + Space/Enter</b>).</li>
+      <li><b>Cable A/B (Hold mute):</b> Click any plugged-in cable and press and hold <b>Hold mute</b>. The cable turns dashed while bypassed so you hear the exact difference it makes, then snaps right back when you let go.</li>
+      <li><b>+ Try a cable:</b> Click <b>+ Try a cable</b> on the right side of Patch Bay to audition a guaranteed-audible modulation cable. Press <b>Another</b> to cycle, <b>Keep</b> to commit it as one Undo step, or <b>Pull out</b> (or <b>Escape</b>) to leave your patch untouched.</li>
+    </ul>
+    <div class="prompt-box"><b>Classroom ear game</b>Have partners close their eyes while one student holds <b>Hold mute</b> on a single cable for one bar. Can the listener guess whether it was a Pitch, Gate, Filter, or LFO cable?</div>
+  </article>
+
+  <article class="lesson" id="lesson-3">
+    <div class="lesson-head"><span class="lnum">3</span><h2>Sequencer Accent: Loud, Bright, or Fast per Step</h2><span class="ltag">7 min · Expression</span></div>
+    <p>Great grooves are shaped by dynamics, not just notes. Click <b>Accent</b> in the Sequencer header to switch the eight vertical sliders from Pitch to step strength (<code>0–100%</code>), then patch the gold <b>Accent</b> socket.</p>
+    <div class="cables"><span class="cable gold">Seq Accent → Amp Level</span><span class="cable gold">Seq Accent → Filter Sweep</span><span class="cable gold">Seq Accent → LFO Rate</span></div>
+    <ol>
+      <li>Dial a few steps down to <code>25–40%</code> and leave steps 1 and 5 at <code>100%</code>.</li>
+      <li>Patch <b>Sequencer Accent → Filter Sweep</b> (turn Filter Sweep up to ~50%) to hear ghost notes stay warm while accented hits flash bright.</li>
+      <li>Move the same cable to <b>LFO Rate</b> on a drum patch to hear accented steps speed up into fills.</li>
+    </ol>
+    <p class="check"><b>Done when:</b> Students catch one bar to a pad—the Accent phrasing travels inside the living recipe and exports cleanly.</p>
+  </article>
+
+  <article class="lesson" id="lesson-4">
+    <div class="lesson-head"><span class="lnum">4</span><h2>Tone + Noise: Build a Real Snare in One Patch</h2><span class="ltag">6 min · Sound Design</span></div>
+    <p>Real snares combine a pitched drum body with a crisp burst of snare-wire noise. Use the Oscillator's <b>Noise</b> knob to blend broadband noise smoothly into any pitched wave (Sine, Triangle, Saw, Square, or FM) with equal-power loudness.</p>
+    <ol>
+      <li>Start from <b>Presets → Kick drum</b> (a pitched Sine with an Envelope bend on pitch).</li>
+      <li>Raise Oscillator <b>Tune</b> up into snare territory and slowly turn up <b>Noise</b> to <code>40–60%</code>.</li>
+      <li>Shape the snap with <b>Envelope Decay</b> and <b>Filter Cutoff / Bandpass</b>, then press <b>Catch</b> to put your custom snare on a pad.</li>
+    </ol>
+    <p class="check"><b>Bonus:</b> Try <code>15–25%</code> Noise on a Triangle lead with slow Attack to design a breathy acoustic flute.</p>
+  </article>
+
+  <article class="lesson" id="lesson-5">
+    <div class="lesson-head"><span class="lnum">5</span><h2>Wander: Controlled Happy Accidents</h2><span class="ltag">5 min · Rhythm</span></div>
+    <p>Stuck in a predictable loop? In the Pattern editor, click <b>Wander</b> to gently mutate your beat while keeping Beats 1 and 3 anchored so the groove never loses its footing.</p>
+    <ul>
+      <li><b>0–40%:</b> Shifts existing hits by ±1 sixteenth step while carrying their gold accents and blue FX marks with them.</li>
+      <li><b>45–100%:</b> Adds and removes offbeat hits without ever silencing an active drum row.</li>
+      <li><b>Highlighted steps:</b> Blue outlines show exactly which steps changed. Click <b>Another</b> for a fresh seed, <b>Keep</b> to commit as one Undo step, or <b>Go back</b> (or <b>Escape</b>) with zero Undo clutter.</li>
+    </ul>
+    <div class="prompt-box"><b>Arrangement trick</b>Copy Pattern A to Pattern B, open <b>Wander</b> at ~45% on Pattern B, press <b>Keep</b>, and alternate A and B in Song view for an instant A/B verse-chorus groove.</div>
+  </article>
+
+  <article class="lesson" id="lesson-6">
+    <div class="lesson-head"><span class="lnum">6</span><h2>Classroom Ensemble &amp; Projector Stage View</h2><span class="ltag">10 min · Group Performance</span></div>
+    <p>Turn one laptop into a shared bandstand: the Mac keeps the sound engine and project, while an iPhone and iPad pair over local Wi-Fi as dedicated performance controllers.</p>
+    <ul>
+      <li><b>16&Prime; Studio Desk (Mac):</b> Docks Pad FX and Live Mix alongside the Patch Bay and Pattern Grid.</li>
+      <li><b>Three-device jam:</b> Pair an iPhone (defaults to <b>Groove</b>: Pattern A–D cues, Beat-4 Fill, Whole Mix XY) and an iPad (<b>Lead</b> scale keyboard + Synth XY, or <b>Pads</b> 8-pad sampler bank + Pad FX XY). First-touch ownership shows <b>P1 / P2</b> badges and dims controls currently held by the other player.</li>
+      <li><b>Relative XY (Abs / Rel):</b> Tap <b>Abs</b> → <b>Rel</b> on any XY pad so touching down drags smoothly from the last filter/FX setting with zero jump.</li>
+      <li><b>Projector Stage View:</b> Open <b>⋯ → Stage view</b> on the Mac to pop out a watch-only dark stage display for a classroom projector—showing the playing pattern, queued next bar, 16-step playhead, active patch cables, and live performer badges.</li>
+    </ul>
+  </article>
+</div>
+
+<footer><span>Patch to Song Classroom</span><a href="index.html">Back to Classroom Hub</a></footer>
+</main>
+</body>
+</html>

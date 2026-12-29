@@ -734,8 +734,8 @@ test.describe('keyboard only and accessibility', () => {
     await tabSequence(p, ['#myProjects', '#take', '#nudge', '#tryDare', '#tryCh']);
     await p.keyboard.press('Escape');
     await expect(p.locator('#tryCh')).toBeHidden();
-    await tabSequence(p, ['#scaleSel', '#n0']);
-    await tabSequence(p, ['#scaleSel', '#appMenu summary'], true);
+    await tabSequence(p, ['#seqMode', '#scaleSel', '#n0']);
+    await tabSequence(p, ['#scaleSel', '#seqMode', '#appMenu summary'], true);
   });
 
   test('all numeric scrubbers, Swing and Accent keep keyboard focus', async ({ page: p }) => {

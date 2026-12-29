@@ -845,6 +845,11 @@ class SongEngine {
         else if (p.oscWave === 6) o = this.fmVoice(p, dt, v[1] > 0.5);
         else o = this.rand();
       }
+      // Noise + Tone mix: equal-power blend of the wave with white noise, so a snare can crack out of a sine.
+      // Missing or 0 draws no random number at all, so every patch made before this sounds bit for bit the same.
+      // Wave 4 is already pure Noise, so it ignores oscNoise rather than drawing twice and losing half its level.
+      const nz = Number.isFinite(p.oscNoise) && p.oscNoise > 0 && p.oscWave !== 4 ? Math.min(1, p.oscNoise) : 0;
+      if (nz > 0) { const n = this.rand(); o = o * Math.sqrt(1 - nz) + n * Math.sqrt(nz); }
       v[4] = o * 0.8;
       // Filter
       sm.cut += (p.filtCut - sm.cut) * 0.002;

@@ -13,7 +13,7 @@ const MODS = [
  { id: 'lfo', name: 'LFO', role: 'modu', up: 1, say: 'Slowly moves a control', scope: 'lfo.out', pick: ['lfoShape', ['Sine', 'Square', 'Ramp', 'Random', 'Pad']],
    params: [['lfoRate', 'Rate', .05, 30, 1, v => S.patch.p.lfoShape === 4 ? (v / 2).toFixed(2) + '×' : hz(v)]], ins: { rate: 'Rate' }, outs: { out: 'Out' } },
  { id: 'osc', name: 'Oscillator', role: 'sound', say: 'Makes the raw tone', scope: 'osc.out', pick: ['oscWave', ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Pad', 'FM']],
-   params: [['oscTune', 'Tune', -24, 24, 0, semi], ['oscMod', 'Wobble', 0, 1, 0, pct]],
+   params: [['oscTune', 'Tune', -24, 24, 0, semi], ['oscMod', 'Wobble', 0, 1, 0, pct], ['oscNoise', 'Noise', 0, 1, 0, pct]],
    more: [['fmRatio', 'Ratio', .25, 16, 1, v => String(+v.toFixed(v < 10 ? 2 : 1))], ['fmAmt', 'Amount', 0, 1, 0, pct], ['fmFall', 'Fall', .02, 4, 1, sec], ['fmTail', 'Tail', 0, 1, 0, pct]], ins: { pitch: 'Pitch', mod: 'Wobble' }, outs: { out: 'Out' } },
  { id: 'filter', name: 'Filter', role: 'sound', say: 'Removes part of the tone', scope: 'filter.out', pick: ['filtMode', ['Low', 'Band', 'High']],
    params: [['filtCut', 'Cutoff', 40, 14000, 1, hz], ['filtRes', 'Peak', 0, 1, 0, pct], ['filtMod', 'Sweep', -1, 1, 0, pct]], ins: { in: 'In', mod: 'Sweep' }, outs: { out: 'Out' } },
@@ -706,10 +706,9 @@ function shiverDescendants() {
   }
 }
 let performSurface;
-/* Cables held in place by a finger or key. Only the engine and the screen see them: they are never in S, so Undo, saves and links can't pick
-   them up. The engine logs each change with its time, so a caught bar still replays them. */
+/* Cables held in place by a finger or key. Only the engine and the screen see them while held (never written into S, Undo, or saves until a bar is caught, when the caught pad's recipe intentionally records what was heard). */
 const taps = new Map(); // pointer or key -> { c: cable, host: the pointer holding the first socket, end: the socket this one touches }
-let mutedCable = null, wildCable = null, wildCursor = 0;
+let mutedCable = null, wildCable = null, wildCursor = 0, wander = null, wanderSeed = 1;
 const WILD_CABLES = [
   { c: 'lfo.out>filter.mod', why: 'LFO sweeps Filter Cutoff', need: p => p.filtMod < 0.25 ? { filtMod: 0.48 } : null },
   { c: 'env.out>osc.mod', why: 'Envelope bends pitch on every hit', need: p => p.oscMod < 0.2 ? { oscMod: 0.45 } : null },
@@ -940,7 +939,7 @@ function view(v) {
   endTaps();
   if (ui.view === 'perform' && v !== ui.view) performSurface.leave();
   if (v === 'perform' && v !== ui.view) performSurface.enter(ui.view);
-  clearAim(); stopProbe(); stopRipplePreview(); if (v !== ui.view) { closeSlicer(); clearMutedCable(); clearWildCable(); }
+  clearAim(); stopProbe(); stopRipplePreview(); if (v !== ui.view) { closeSlicer(); clearMutedCable(); clearWildCable(); cancelWander(); }
   ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song'], ['tPerform', 'perform']]) $(id).setAttribute('aria-pressed', n === v);
   syncStudioDock();
   $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); syncPerfUI(); note();
@@ -1738,7 +1737,7 @@ const jacks = {}, scopes = [], outs = [], mdots = {};
 // These live on a playable screen, so they show as numbers instead of sliders. Drag a number to change only that value.
 const ON_SCREEN = new Set(['envA', 'envD', 'envS', 'envR', 'filtCut', 'filtRes', 'fxTime', 'fxFeed', 'fmRatio', 'fmAmt', 'fmFall', 'fmTail']);
 function showParam(d, r, o) {
-  const v = S.patch.p[d[0]] ?? FM[d[0]], t = d[5](v);
+  const v = S.patch.p[d[0]] ?? FM[d[0]] ?? 0, t = d[5](v);
   r.value = toPos(d, v); o.textContent = t; r.setAttribute('aria-valuetext', t);
 }
 function scrubNumber(box, r) { // 200 px sideways covers the whole range; arrow keys step 1% (Shift = fine)
@@ -1876,10 +1875,16 @@ function buildMods() {
       box.append(vb);
     } else for (const list of [m.params, m.more]) if (list) { const w = el('div', { className: 'params' });
       if (list === m.more) { w.id = 'fmKnobs'; w.hidden = true; }
-      if (list.some(d => ON_SCREEN.has(d[0]))) w.classList.add('compact');
+      if (list.some(d => ON_SCREEN.has(d[0])) || list.length >= 3) w.classList.add('compact');
       for (const d of list) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: 1, id: 'p-' + d[0] });
         if (num) r.setAttribute('aria-label', m.name + ' ' + d[1]);
-        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : d[0] === 'fmRatio' ? nearRatio(toVal(d, r.value)) : toVal(d, r.value); if (wildCable?.p && d[0] in wildCable.p) delete wildCable.p[d[0]]; const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); triggerCause(m.id); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
+        r.oninput = () => {
+          const val = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : d[0] === 'fmRatio' ? nearRatio(toVal(d, r.value)) : toVal(d, r.value);
+          if (d[0] === 'oscNoise' && val <= 0) delete S.patch.p.oscNoise;
+          else S.patch.p[d[0]] = val;
+          if (wildCable?.p && d[0] in wildCable.p) delete wildCable.p[d[0]];
+          const t = d[5](val); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); triggerCause(m.id); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge();
+        };
         r.onchange = () => { if (!ui.ch) commit(); };
         if (num) {
           const box = el('label', { className: 'num', title: 'Drag sideways to change only this, or click and use the arrow keys' }, el('span', { id: 'lbl-' + d[0], textContent: d[1] === 'Amount' ? 'Amt' : d[1] }), o, r);
@@ -2236,11 +2241,13 @@ function wires(ghost) {
   renderWildUI();
 }
 function connect(a, b) {
+  const hadTransient = !!(mutedCable || wildCable);
   clearMutedCable(true);
   clearWildCable(true);
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
   const isNew = !S.patch.cables.includes(c);
   if (isNew) { S.patch.cables.push(c); if (c === 'lfo.out>filter.mod') did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
+  else if (hadTransient) hearTaps();
   arm(null); ui.cable = null; note(); wires(); say(`Connected ${portName(o)} to ${portName(i)}.`);
   if (isNew) {
     const col = COL[modOf(o).role];
@@ -2284,8 +2291,22 @@ function renderWildUI() {
   wp.style.left = Math.max(pw / 2 + 8, Math.min(mw - pw / 2 - 8, mw / 2)) + 'px';
   wp.style.top = by + 'px';
 }
+function reachableMods(cables) {
+  const reach = new Set(['out']);
+  for (let n = 0; n !== reach.size;) {
+    n = reach.size;
+    for (const c of cables) { const [o, i] = c.split('>'); if (reach.has(i.split('.')[0])) reach.add(o.split('.')[0]); }
+  }
+  return reach;
+}
 function tryWildCable() {
-  const pool = WILD_CABLES.filter(w => !S.patch.cables.includes(w.c) && (!w.ok || w.ok(S.patch.cables)));
+  const reach = reachableMods(S.patch.cables);
+  const pool = WILD_CABLES.filter(w => {
+    if (S.patch.cables.includes(w.c)) return false;
+    if (w.ok && !w.ok(S.patch.cables)) return false;
+    const dst = w.c.split('>')[1].split('.')[0];
+    return dst === 'lfo' ? reach.has('lfo') : reach.has(dst);
+  });
   if (!pool.length) { note('Every wild modulation cable is already plugged in! Unplug one to try something new.'); return; }
   const prev = wildCable?.c;
   let pick = pool[wildCursor % pool.length];
@@ -3315,6 +3336,7 @@ function syncGrooveUI() {
   if ($('swingO')) $('swingO').textContent = sw + '%';
   if ($('accBrush')) $('accBrush').setAttribute('aria-pressed', !!ui.accBrush);
   if ($('fxStepBrush')) $('fxStepBrush').setAttribute('aria-pressed', !!ui.fxBrush);
+  syncWanderUI();
 }
 function keepFocus(rebuild) { // rebuilding a list of controls must not drop a keyboard user back to the top of the page
   const was = document.activeElement, path = [];
@@ -3329,6 +3351,7 @@ function patternChrome() {
   keepFocus(() => {
     $('tabs').replaceChildren(el('span', { className: 'patlbl', textContent: 'Edit' }), ...'ABCD'.split('').map((n, i) => {
       const b = btn(n, () => {
+        if (wander && wander.pat !== i) cancelWander();
         ui.editPat = i;
         if (!ui.playing) { ui.playPat = i; ui.editLock = false; }
         else if (ui.mode === 'loop') ui.editLock = i !== ui.playPat;
@@ -3374,8 +3397,8 @@ function drawPattern() {
     rn.onclick = () => hit(r);
     k.push(rn);
     for (let s = 0; s < 16; s++) {
-      const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1), isFx = isOn && !!(S.fxSteps[ui.editPat][r] >> s & 1);
-      const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : '') + (isFx ? ' fxs' : ''), title: 'Tap on/off · Drag up or Shift-click for Accent · Alt-click for FX · Pen: sweep to paint, press to accent' });
+      const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1), isFx = isOn && !!(S.fxSteps[ui.editPat][r] >> s & 1), isW = wander?.pat === ui.editPat && wander.touched.has(r + ':' + s);
+      const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : '') + (isFx ? ' fxs' : '') + (isW ? ' wandered' : ''), title: 'Tap on/off · Drag up or Shift-click for Accent · Alt-click for FX · Pen: sweep to paint, press to accent' });
       b.dataset.r = r; b.dataset.s = s; b.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)}, step ${s + 1}${isAcc ? ', accented' : ''}${isFx ? ', FX send' : ''}`); b.setAttribute('aria-pressed', isOn);
       bindStepGestures(b, r, s);
       k.push(b);
@@ -3613,8 +3636,8 @@ const CHALLENGES = [
 // The FM wave. These knobs are only stored in patches that use it, so every older song keeps the patches it had.
 const FM = { fmRatio: 2, fmAmt: .3, fmFall: 1, fmTail: .2 };
 // An older copy of the app would open these as silent or noisy sounds, so songs and links that use FM say version 2 and it refuses them.
-const formatOf = x => /\\?"oscWave\\?":6\b|seq\.acc>/.test(typeof x === 'string' ? x : JSON.stringify(x)) ? 2 : 1;
-const CLAMP = { oscWave: [0, 6, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], fmRatio: [.25, 16], fmAmt: [0, 1], fmFall: [.02, 4], fmTail: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1], outVol: [0, 1] };
+const formatOf = x => /\\?"oscWave\\?":6\b|seq\.acc>|\\?"p\\?":\{[^}]*\\?"acc\\?":\[/.test(typeof x === 'string' ? x : JSON.stringify(x)) ? 2 : 1;
+const CLAMP = { oscWave: [0, 6, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], oscNoise: [0, 1], fmRatio: [.25, 16], fmAmt: [0, 1], fmFall: [.02, 4], fmTail: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1], outVol: [0, 1] };
 function sanitizePatch(raw) {
   if (!raw || typeof raw !== 'object' || !raw.p || !Array.isArray(raw.cables)) return null;
   const base = mk({});
@@ -3664,6 +3687,9 @@ function puzzleMatches(cur, ok) {
     : k in FM ? reach.has('osc') && b.oscWave === 6 : reach.has(k.startsWith('filt') ? 'filter' : k.slice(0, k.startsWith('fx') ? 2 : 3));
   if (reach.has('seq') && (a.on & 255) !== (b.on & 255)) return false;
   if (melody && a.notes.some((n, i) => b.on >> i & 1 && n !== b.notes[i])) return false;
+  if (reach.has('seq') && used('seq.acc')) {
+    for (let i = 0; i < 8; i++) if ((b.on >> i & 1) && Math.abs((a.acc?.[i] ?? 1) - (b.acc?.[i] ?? 1)) > 0.12) return false;
+  }
   for (const k of ['oscWave', 'oscTune', 'lfoShape', 'filtMode', 'fxMode', 'scale']) if (counts(k) && (a[k] || 0) !== (b[k] || 0)) return false;
   const logK = new Set(['filtCut', 'lfoRate', 'envA', 'envD', 'envR', 'fmFall']);
   for (const [k, [lo, hi, int]] of Object.entries(CLAMP)) {
@@ -3705,7 +3731,7 @@ function applyEar() {
   $('earBtn').setAttribute('aria-pressed', ui.ear);
 }
 function loadChallenge(i, trialIdx) {
-  clearMutedCable(true); clearWildCable(true);
+  clearMutedCable(true); clearWildCable(true); cancelWander(true);
   stopDare(); // first, so your own version is what comes back
   flushSave();
   const ch = CHALLENGES[i];
@@ -3727,7 +3753,7 @@ function loadChallenge(i, trialIdx) {
   guide();
 }
 function exitChallenge(restore) {
-  clearMutedCable(!!restore); clearWildCable(!!restore);
+  clearMutedCable(!!restore); clearWildCable(!!restore); cancelWander(!!restore);
   const snap = ui.chSnap;
   ui.ch = null; ui.chSnap = null;
   if (location.hash.startsWith('#puzzle=')) history.replaceState(null, '', location.pathname + location.search);
@@ -4701,7 +4727,7 @@ function dispatchFxAction(action) {
 }
 
 /* ---------- wiring up ---------- */
-function all() { clearMutedCable(true); clearWildCable(true); if (ui.view === 'perform') performSurface.leave(); controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (fxBayVisible()) renderFxBay(); sync(); }
+function all() { clearMutedCable(true); clearWildCable(true); cancelWander(true); if (ui.view === 'perform') performSurface.leave(); controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (fxBayVisible()) renderFxBay(); sync(); }
 buildMods(); dragJacks(); view('patch');
 const closeMenu = () => { document.querySelectorAll('details.more[open]').forEach(d => { d.open = false; }); };
 addEventListener('pointerdown', e => {
@@ -4761,8 +4787,8 @@ $('capture').onclick = capture; $('undo').onclick = () => travel(past, future); 
 $('take').onclick = () => { closeMenu(); toggleTake(); };
 $('takePill').onclick = toggleTake;
 $('shareSongMenu').onclick = () => { closeMenu(); $('shareSong').click(); };
-$('copyP').onclick = () => { const t = (ui.editPat + 1) % 4; S.pats[t] = [...S.pats[ui.editPat]]; S.acc[t] = [...S.acc[ui.editPat]]; S.fxSteps[t] = [...S.fxSteps[ui.editPat]]; sync('all'); commit(); song(); $('copyP').textContent = 'Copied'; setTimeout(pattern, 900); say(`Pattern ${'ABCD'[t]} is now a copy of ${'ABCD'[ui.editPat]}.`); };
-$('clearP').onclick = () => { S.pats[ui.editPat] = Array(8).fill(0); S.acc[ui.editPat] = Array(8).fill(0); S.fxSteps[ui.editPat] = Array(8).fill(0); sync('all'); commit(); pattern(); song(); syncFxBtn(); };
+$('copyP').onclick = () => { cancelWander(); const t = (ui.editPat + 1) % 4; S.pats[t] = [...S.pats[ui.editPat]]; S.acc[t] = [...S.acc[ui.editPat]]; S.fxSteps[t] = [...S.fxSteps[ui.editPat]]; sync('all'); commit(); song(); $('copyP').textContent = 'Copied'; setTimeout(pattern, 900); say(`Pattern ${'ABCD'[t]} is now a copy of ${'ABCD'[ui.editPat]}.`); };
+$('clearP').onclick = () => { cancelWander(); S.pats[ui.editPat] = Array(8).fill(0); S.acc[ui.editPat] = Array(8).fill(0); S.fxSteps[ui.editPat] = Array(8).fill(0); sync('all'); commit(); pattern(); song(); syncFxBtn(); };
 $('fxStepBrush').onclick = () => { ui.fxBrush = !ui.fxBrush; ui.accBrush = false; syncGrooveUI(); say(ui.fxBrush ? 'FX step brush on. Tap steps to throw just those hits into Pad FX.' : 'FX step brush off.'); };
 $('accBrush').onclick = () => { ui.accBrush = !ui.accBrush; ui.fxBrush = false; syncGrooveUI(); say(ui.accBrush ? 'Accent brush on. Tap steps to accent them.' : 'Accent brush off.'); };
 { // Swing scrubber: drag sideways or focus + arrow keys (5% steps, Shift = 1%)
@@ -5031,6 +5057,7 @@ addEventListener('keydown', e => {
     if (openMenus.length) { openMenus.forEach(d => { d.open = false; }); return; }
     if (sl) { closeSlicer(true); return; }
     if (wildCable) { clearWildCable(false, true); return; }
+    if (wander) { cancelWander(false, true); return; }
     if (ui.fxOpen && !studioDocked()) { closeFxBay(true); return; }
     if (ui.rewind || ui.placing) { closeRewind(); return; }
   }
@@ -5140,6 +5167,7 @@ function patchEdits(p) { // knob moves and re-plugs made while the sound was bei
   for (const e of evs) {
     const q = JSON.parse(e.patch), d = {}, j = JSON.stringify;
     for (const k in q.p) if (j(q.p[k]) !== j(was.p[k])) d[k] = typeof q.p[k] === 'number' ? +q.p[k].toFixed(4) : q.p[k];
+    for (const k in was.p) if (!(k in q.p)) d[k] = null;
     const c = j(q.cables) !== j(was.cables) ? q.cables : 0;
     if (c || Object.keys(d).length) out.push(c ? [e.at, d, c] : [e.at, d]);
     was = q;
@@ -5265,7 +5293,9 @@ function decodeSongUrl(hash) {
         const moves = []; let live = q;
         if (Array.isArray(item.pe)) for (const x of item.pe.slice(0, MAX_EDITS)) {
           if (!Array.isArray(x) || !Number.isFinite(+x[0]) || !x[1] || typeof x[1] !== 'object') continue;
-          const n = sanitizePatch({ p: { ...live.p, ...x[1] }, cables: Array.isArray(x[2]) ? x[2] : live.cables }); if (!n) continue;
+          const mergedP = { ...live.p, ...x[1] };
+          for (const k in x[1]) if (x[1][k] === null) delete mergedP[k];
+          const n = sanitizePatch({ p: mergedP, cables: Array.isArray(x[2]) ? x[2] : live.cables }); if (!n) continue;
           moves.push([+x[0], live = n]);
         }
         // Resolve strictly against import-local sidRemap/localSmp! (Built-in kit drums are made when first asked for, even if that starter slot was edited or switched)
@@ -5483,6 +5513,7 @@ function showDareNudge() {
   patternChrome();
 }
 function startDare(kind = 'nervous') {
+  clearMutedCable(true); clearWildCable(true); cancelWander();
   if (!DARES[kind]) kind = 'nervous';
   if ($('dareNudge')) { $('dareNudge').hidden = true; patternChrome(); }
   if (ui.ch) exitChallenge(false);
@@ -6660,6 +6691,16 @@ function stageSnapshot() {
   if (remotePadFx) remAct.push({ kind: 'fx', label: 'Pad FX · ' + (PAD_FX_META[(S.fx || defaultPadFx()).type]?.name || 'FX') });
   if (performSurface?.remote?.state?.().fill) remAct.push({ kind: 'fill', label: 'Fill' });
   const peerOnline = (!!remoteHost && document.querySelectorAll('#remoteBar .rm-slot-on').length > 0) || remAct.length > 0;
+  const remSlots = remoteHost?.stageStatus?.();
+  const players = remSlots
+    ? [
+        { id: 'mac', name: 'Mac Host', role: 'Desk', online: true, active: macAct },
+        ...remSlots.map(s => ({ id: 'p' + (s.slot + 1), name: 'Player ' + (s.slot + 1), role: s.online ? 'Remote' : 'Offline', online: !!s.online, active: s.active || [] })),
+      ]
+    : [
+        { id: 'mac', name: 'Mac Host', role: 'Desk', online: true, active: macAct },
+        { id: 'p1', name: 'Companion', role: 'Remote', online: remAct.length > 0, active: remAct },
+      ];
   return {
     playing: !!(ui.playing && ui.snap?.playing),
     mode: ui.mode,
@@ -6672,10 +6713,7 @@ function stageSnapshot() {
     preset: ui.presetInfo?.name || 'Custom patch',
     tags: [STAGE_WAVES[p.oscWave || 0] || 'Saw', STAGE_FILT[p.filtMode || 0] || 'Lowpass', fxPatched() ? STAGE_FX[p.fxMode || 0] : 'Dry'],
     cables,
-    players: [
-      { id: 'mac', name: 'Mac Host', role: 'Desk', online: true, active: macAct },
-      { id: 'p1', name: 'Companion', role: 'Remote', online: peerOnline, active: remAct },
-    ],
+    players,
   };
 }
 function pushStage(force = false) {
@@ -6689,7 +6727,95 @@ if (typeof BroadcastChannel !== 'undefined') {
   stageCh = new BroadcastChannel('patch-to-song-stage');
   stageCh.onmessage = e => { if (e.data?.type === 'stage-hello') { stageSeen = performance.now(); pushStage(true); } };
 }
-if ($('stageViewBtn')) $('stageViewBtn').onclick = () => { closeMenu(); window.open('stage.html', 'p2s-stage'); stageSeen = performance.now(); pushStage(true); };
+if ($('stageViewBtn')) $('stageViewBtn').onclick = () => { closeMenu(); window.open('stage.html', 'p2s-stage', 'popup,width=1280,height=720'); stageSeen = performance.now(); pushStage(true); };
+
+/* ---------- Pattern Wander (continuous, downbeat-safe, 0-Undo preview until Keep) ---------- */
+const WANDER_PROTECT = (1 << 0) | (1 << 8); // keep beat 1 and beat 3 anchored
+function applyWander(amt) {
+  if (!wander) return;
+  wander.amt = Math.max(0, Math.min(1, amt));
+  const pat = wander.pat, [bPats, bAcc, bFxs] = wander.base;
+  const nextP = [...bPats], nextA = [...bAcc], nextF = [...bFxs], touched = new Set();
+  let st = (wander.seed * 1664525 + 1013904223) >>> 0;
+  const rnd = () => ((st = (Math.imul(st, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const shiftBudget = Math.round(Math.min(1, wander.amt / 0.4) * 5);
+  const flipBudget = wander.amt > 0.4 ? Math.round(((wander.amt - 0.4) / 0.6) * 6) : 0;
+  const activeRows = [];
+  for (let r = 0; r < 8; r++) if (S.pads[r] && nextP[r]) activeRows.push(r);
+  // Stage 1 (0..0.4): shift unprotected hits by ±1 step while carrying accent and FX marks
+  for (let k = 0; k < shiftBudget && activeRows.length; k++) {
+    const r = activeRows[Math.floor(rnd() * activeRows.length)];
+    const mov = [];
+    for (let s = 0; s < 16; s++) if ((nextP[r] >> s & 1) && !(WANDER_PROTECT >> s & 1)) mov.push(s);
+    if (!mov.length) continue;
+    const from = mov[Math.floor(rnd() * mov.length)];
+    const dir = rnd() < 0.5 ? -1 : 1;
+    const to = (from + dir + 16) % 16;
+    if ((WANDER_PROTECT >> to & 1) || (nextP[r] >> to & 1)) continue;
+    const bitA = nextA[r] >> from & 1, bitF = nextF[r] >> from & 1;
+    nextP[r] = (nextP[r] & ~(1 << from)) | (1 << to);
+    nextA[r] = (nextA[r] & ~(1 << from)) | (bitA << to);
+    nextF[r] = (nextF[r] & ~(1 << from)) | (bitF << to);
+    touched.add(r + ':' + from); touched.add(r + ':' + to);
+  }
+  // Stage 2 (0.4..1): add/remove unprotected hits, never emptying a non-empty row
+  for (let k = 0; k < flipBudget && activeRows.length; k++) {
+    const r = activeRows[Math.floor(rnd() * activeRows.length)];
+    const s = Math.floor(rnd() * 16);
+    if (WANDER_PROTECT >> s & 1) continue;
+    const on = !!(nextP[r] >> s & 1);
+    const count = nextP[r].toString(2).replace(/0/g, '').length;
+    if (on && count <= 1) continue;
+    nextP[r] ^= 1 << s;
+    if (on) { nextA[r] &= ~(1 << s); nextF[r] &= ~(1 << s); }
+    touched.add(r + ':' + s);
+  }
+  S.pats[pat] = nextP; S.acc[pat] = nextA; S.fxSteps[pat] = nextF;
+  wander.touched = touched;
+  sync('all'); drawPattern(); syncWanderUI();
+}
+function syncWanderUI() {
+  const b = $('wanderBtn'), bar = $('wanderBar'), inp = $('wanderAmt'), out = $('wanderO');
+  if (!b || !bar) return;
+  const hidden = !!(ui.sharedSnap || ui.ch);
+  b.hidden = hidden;
+  const on = !!wander && !hidden;
+  b.setAttribute('aria-pressed', String(on));
+  bar.hidden = !on;
+  if (on && inp && out) {
+    const pctVal = Math.round(wander.amt * 100);
+    inp.value = String(pctVal);
+    out.textContent = pctVal + '%';
+  }
+}
+function openWander() {
+  if (ui.sharedSnap || ui.ch) return;
+  if (wander) { cancelWander(false, true); return; }
+  const pat = ui.editPat;
+  wander = { pat, amt: 0.35, seed: wanderSeed++, base: [[...S.pats[pat]], [...S.acc[pat]], [...S.fxSteps[pat]]], touched: new Set() };
+  applyWander(0.35);
+  say('Wandering pattern. Drag the slider, then Keep or Go back.');
+}
+function keepWander() {
+  if (!wander) return;
+  wander = null;
+  commit(); drawPattern(); song(); syncWanderUI();
+  say('Kept wandered pattern.');
+}
+function cancelWander(quiet = false, announce = false) {
+  if (!wander) { syncWanderUI(); return; }
+  const { pat, base: [bPats, bAcc, bFxs] } = wander;
+  wander = null;
+  S.pats[pat] = bPats; S.acc[pat] = bAcc; S.fxSteps[pat] = bFxs;
+  if (!quiet) { sync('all'); drawPattern(); }
+  syncWanderUI();
+  if (announce) say('Restored original pattern.');
+}
+if ($('wanderBtn')) $('wanderBtn').onclick = openWander;
+if ($('wanderAmt')) $('wanderAmt').oninput = e => applyWander(+e.target.value / 100);
+if ($('wanderSeedBtn')) $('wanderSeedBtn').onclick = () => { if (!wander) return; wander.seed = wanderSeed++; applyWander(wander.amt); say('Tried another wander variation.'); };
+if ($('wanderKeep')) $('wanderKeep').onclick = keepWander;
+if ($('wanderBack')) $('wanderBack').onclick = () => cancelWander(false, true);
 
 window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes'));

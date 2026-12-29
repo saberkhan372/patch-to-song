@@ -11,7 +11,7 @@ export function installWifi(surface,play,makeHost=createHost) {
   const hdr = play.closest?.('header');
   const multi = Boolean(hdr) && makeHost === createHost;
   let slots = [];
-  const coord = multi ? createMultiSurface(surface, () => slots.filter(slot => slot.connected).length) : null;
+  const coord = makeHost === createHost ? createMultiSurface(surface, () => slots.filter(slot => slot.connected).length) : null;
   const addBtn = document.createElement('button');
   addBtn.textContent = 'Add 2nd device';
   addBtn.hidden = true;
@@ -97,7 +97,7 @@ export function installWifi(surface,play,makeHost=createHost) {
       }
       updateBar();
     });
-    coord?.attach(slot.host);
+    coord?.attach(slot.host, id);
     return slot;
   });
   function updateBar() {
@@ -217,6 +217,9 @@ export function installWifi(surface,play,makeHost=createHost) {
   }
   addEventListener('pagehide',stop);
   document.addEventListener('visibilitychange',() => { if (document.hidden) stop(); });
-  if (!coord) return slots[0].host;
-  return { ...coord, disconnect:stop, report:reports };
+  if (multi) return { ...coord, disconnect:stop, report:reports };
+  const stageStatus = coord?.stageStatus ?? (() => [0, 1].map(slot => ({
+    slot, online: slots[slot]?.connected ?? false, active: []
+  })));
+  return { ...slots[0].host, ...coord, stageStatus };
 }

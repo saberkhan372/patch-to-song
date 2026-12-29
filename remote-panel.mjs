@@ -1458,7 +1458,7 @@ export function mountRemote(root, send) {
   // --- Wire events ---
   for (const b of [mixXyModeBtn, synthXyModeBtn, padFxXyModeBtn]) {
     b.addEventListener('click', () => {
-      if (destroyed) return;
+      if (destroyed || mixPtr !== null || synthPtr !== null || padFxPtr !== null) return;
       xyRelative = !xyRelative;
       mixAnchor = synthAnchor = padFxAnchor = null;
       render();
@@ -1719,6 +1719,7 @@ export function mountRemote(root, send) {
       if (lastPatchGen !== null && state.patchGen !== lastPatchGen && synthPtr !== null) {
         const pid = synthPtr;
         synthPtr = null;
+        synthAnchor = null;
         if (typeof pid === 'number') {
           try { if (synthXY.hasPointerCapture?.(pid)) synthXY.releasePointerCapture(pid); } catch (_) {}
         }
@@ -1726,9 +1727,22 @@ export function mountRemote(root, send) {
       if (lastFxGen !== null && state.fxGen !== lastFxGen && padFxPtr !== null) {
         const pid = padFxPtr;
         padFxPtr = null;
+        padFxAnchor = null;
         if (typeof pid === 'number') {
           try { if (padFxXY.hasPointerCapture?.(pid)) padFxXY.releasePointerCapture(pid); } catch (_) {}
         }
+      }
+      if (state.busy.mix && mixPtr !== null) {
+        const pid = mixPtr; mixPtr = null; mixAnchor = null;
+        if (typeof pid === 'number') try { if (xyWrap.hasPointerCapture?.(pid)) xyWrap.releasePointerCapture(pid); } catch (_) {}
+      }
+      if (state.busy.synth && synthPtr !== null) {
+        const pid = synthPtr; synthPtr = null; synthAnchor = null;
+        if (typeof pid === 'number') try { if (synthXY.hasPointerCapture?.(pid)) synthXY.releasePointerCapture(pid); } catch (_) {}
+      }
+      if (state.busy.padFx && padFxPtr !== null) {
+        const pid = padFxPtr; padFxPtr = null; padFxAnchor = null;
+        if (typeof pid === 'number') try { if (padFxXY.hasPointerCapture?.(pid)) padFxXY.releasePointerCapture(pid); } catch (_) {}
       }
       lastScale = state.scale;
       lastPatchGen = state.patchGen;
