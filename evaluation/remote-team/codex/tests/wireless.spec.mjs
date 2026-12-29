@@ -117,3 +117,61 @@ test('wrong invitation cannot claim the slot and cancel revokes pending approval
     await expect(mac.getByText('Pair phone',{exact:true})).toBeVisible();
   } finally {await close();}
 });
+
+test('paired iPad defaults to Lead Console, plays keys and reversible Synth XY without mutating patch, and releases on disconnect',async ({browser}) => {
+  const helper = await start({address:'127.0.0.1',port:0,inviteMs:60000});
+  const mac = await browser.newPage();
+  const ipad = await browser.newPage({viewport:{width:1024,height:768},hasTouch:true});
+  const errors = [];
+  for (const p of [mac,ipad]) p.on('pageerror',e => errors.push(e.message));
+  try {
+    await mac.route('https://fonts.googleapis.com/**',route => route.abort());
+    await mac.goto(helper.url);
+    await mac.waitForFunction(() => window.app?.ui.ready);
+    await mac.evaluate(() => {
+      window.engineMsgs = [];
+      const post = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function(m,...args) {
+        if (m?.t === 'key' || m?.t === 'patch') window.engineMsgs.push(m);
+        return post.call(this,m,...args);
+      };
+    });
+    const baseCut = await mac.evaluate(() => window.app.S.patch.p.filtCut);
+    await mac.click('#play');
+    await mac.getByText('Pair phone',{exact:true}).click();
+    await mac.getByText('Show QR code').click();
+    const link = mac.getByText('Test in a second window');
+    await expect(link).toBeVisible();
+    const url = await link.getAttribute('href');
+    await ipad.goto(url);
+    await expect(ipad.locator('.pp-code')).toBeVisible();
+    const code = await ipad.locator('.pp-code').innerText();
+    await mac.getByText('Approve '+code).click();
+
+    await expect(ipad.locator('.p2s-remote')).toHaveAttribute('data-panel-mode','lead');
+    await expect(ipad.locator('.rm-key')).toHaveCount(8);
+    await expect(ipad.locator('.rm-key').first()).toBeEnabled();
+
+    const cdp = await ipad.context().newCDPSession(ipad);
+    const k2 = await ipad.locator('.rm-key[data-key="2"]').boundingBox();
+    const sx = await ipad.locator('.rm-synth-xy').boundingBox();
+    const pts = [
+      {id:1,x:k2.x+k2.width/2,y:k2.y+k2.height/2},
+      {id:2,x:sx.x+sx.width*0.8,y:sx.y+sx.height*0.2}
+    ];
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pts[0]]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pts});
+
+    await mac.waitForFunction(() => window.engineMsgs.some(m => m.t === 'key' && m.deg === 2));
+    await mac.waitForFunction((orig) => window.engineMsgs.some(m => m.t === 'patch' && m.patch?.p?.filtCut !== orig), baseCut);
+    expect(await mac.evaluate(() => window.app.S.patch.p.filtCut)).toBe(baseCut);
+
+    await ipad.close();
+    await mac.waitForFunction(() => window.engineMsgs.filter(m => m.t === 'key').at(-1)?.deg === null);
+    await mac.waitForFunction((orig) => window.engineMsgs.filter(m => m.t === 'patch').at(-1)?.patch?.p?.filtCut === orig, baseCut);
+    expect(errors).toEqual([]);
+  } finally {
+    helper.close();
+    await Promise.all([mac.close(),ipad.close().catch(() => {})]);
+  }
+});

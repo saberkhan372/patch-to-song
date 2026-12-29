@@ -11,6 +11,8 @@ function valid(g) {
     case 'cue': return n === 2 && Number.isInteger(g.pattern) && g.pattern >= 0 && g.pattern <= 3;
     case 'fill': return n === 2 && typeof g.down === 'boolean';
     case 'mix': return g.down === false ? n === 2 : n === 4 && g.down === true && unit(g.x) && unit(g.y);
+    case 'key': return n === 3 && Number.isInteger(g.i) && g.i >= 0 && g.i <= 7 && typeof g.down === 'boolean';
+    case 'synth': return g.down === false ? n === 2 : n === 5 && g.down === true && unit(g.x) && unit(g.y) && Number.isSafeInteger(g.gen) && g.gen >= 0;
     case 'release': return n === 1;
     default: return false;
   }
@@ -19,14 +21,23 @@ function valid(g) {
 function validHolds(h) {
   if (!h || typeof h !== 'object' || Array.isArray(h)) return false;
   const keys = Object.keys(h);
-  return keys.length === 2 && keys.includes('fill') && keys.includes('mix') &&
-    typeof h.fill === 'boolean' && typeof h.mix === 'boolean';
+  return keys.includes('fill') && keys.includes('mix') && keys.every(key => {
+    switch (key) {
+      case 'fill':
+      case 'mix':
+      case 'synth': return typeof h[key] === 'boolean';
+      case 'key': return h.key === null || (Number.isInteger(h.key) && h.key >= 0 && h.key <= 7);
+      case 'gen': return Number.isSafeInteger(h.gen) && h.gen >= 0;
+      default: return false;
+    }
+  });
 }
 
 // The port is the pairing capability. Echo recent host tickets so freshness
 // doesn't depend on matching system clocks.
 export function createHost(surface, changed, now = () => performance.now()) {
   let port, timer, lastSeen, sequence, mix = false, blocked = false, localBar = null;
+  let leadKey = null, synth = false, synthBlocked = false, lastScale = null;
   const tickets = new Map();
   let rtts = [], pending = null, landed = 0, missed = 0, stale = 0, lastEcho;
   function report() {
@@ -44,13 +55,30 @@ export function createHost(surface, changed, now = () => performance.now()) {
     if (mix) surface.mix(false);
     mix = blocked = false;
   }
+  function liftSynth() {
+    if (synth) surface.synth?.(false);
+    synth = synthBlocked = false;
+  }
+  function releaseKey() {
+    if (leadKey === null) return;
+    leadKey = null;
+    surface.key?.(null, false);
+  }
+  function releaseTransient() {
+    surface.fill(false);
+    lift();
+    liftSynth();
+  }
   function release() {
     surface.fill(false);
     lift();
+    releaseKey();
+    liftSynth();
   }
   function reset() {
     pending = null;
     release();
+    lastScale = null;
     tickets.clear();
     localBar = null;
   }
@@ -68,8 +96,12 @@ export function createHost(surface, changed, now = () => performance.now()) {
     if (now() - lastSeen >= HEARTBEAT_MS) return disconnect();
     const state = surface.state();
     let fill = state.fill;
-    if ((mix || fill) && now() - lastSeen >= HOLD_IDLE_MS) {
-      release();
+    if (state.scale !== undefined) {
+      if (lastScale !== null && state.scale !== lastScale && leadKey !== null) releaseKey();
+      lastScale = state.scale;
+    }
+    if ((mix || fill || synth) && now() - lastSeen >= HOLD_IDLE_MS) {
+      releaseTransient();
       fill = false;
     }
     if (!state.playing || state.mode !== 'loop') {
@@ -81,7 +113,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
     const ticket = crypto.randomUUID();
     for (const [key, time] of tickets) if (now() - time >= TICKET_TTL_MS) tickets.delete(key);
     tickets.set(ticket, now());
-    port.postMessage({ ticket, state: { connected: true, ...state, fill, mix } });
+    port.postMessage({ ticket, state: { connected: true, ...state, fill, mix, key: leadKey, synth } });
   }
   function receive({ data }) {
     if (!port || now() - lastSeen >= HEARTBEAT_MS) return disconnect();
@@ -102,6 +134,8 @@ export function createHost(surface, changed, now = () => performance.now()) {
     if (holds !== undefined) {
       if (holds.fill === false && surface.state().fill) surface.fill(false);
       if (holds.mix === false && mix) lift();
+      if (holds.key === null && leadKey !== null) releaseKey();
+      if (holds.synth === false && synth) liftSynth();
     }
     if (g === null) {
       if (lastEcho !== data.ticket) {
@@ -132,6 +166,28 @@ export function createHost(surface, changed, now = () => performance.now()) {
           blocked = !mix;
         }
         break;
+      case 'key':
+        if (g.down) {
+          if (leadKey !== g.i) surface.key?.(g.i, true);
+          leadKey = g.i;
+        } else if (leadKey === g.i) {
+          leadKey = null;
+          surface.key?.(g.i, false);
+        }
+        break;
+      case 'synth':
+        if (!g.down) liftSynth();
+        else {
+          if (state.patchGen !== undefined && g.gen !== state.patchGen) {
+            liftSynth();
+            return;
+          }
+          if (!synthBlocked) {
+            synth = Boolean(surface.synth?.(true, g.x, g.y));
+            synthBlocked = !synth;
+          }
+        }
+        break;
       case 'release': release(); break;
     }
   }
@@ -139,6 +195,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
     reset, disconnect, report, bar,
     localCue() { pending = null; localBar = true; },
     localMix() { if (mix) { lift(); blocked = true; } },
+    localPatch() { if (synth) { liftSynth(); synthBlocked = true; } },
     pair(channel) {
       if (port) return false;
       rtts = [];

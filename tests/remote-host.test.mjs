@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHost } from '../remote-host.mjs';
+import { connect } from '../remote-client.mjs';
 
 const cue = {type:'cue',pattern:2};
 const fillDown = {type:'fill',down:true};
@@ -196,4 +197,180 @@ test('malformed snapshots leave holds, sequence, and liveness untouched', t => {
   assert.deepEqual(remote.holds,{fill:false,mix:false});
   remote.send(3,cue);
   assert.deepEqual(remote.cues,[2]);
+});
+
+const keyDown = i => ({ type: 'key', i, down: true });
+const keyUp = i => ({ type: 'key', i, down: false });
+const synthDown = gen => ({ type: 'synth', down: true, x: .2, y: .8, gen });
+const synthUp = { type: 'synth', down: false };
+const released = { fill: false, mix: false, key: null, synth: false };
+
+function pairLeadHost(t) {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 });
+  const state = { playing: true, mode: 'loop', queued: null, fill: false, scale: 0, patchGen: 2 };
+  const keys = [], synth = [];
+  let message, seq = 0;
+  const port = { postMessage(value) { message = value; }, close() {} };
+  const host = createHost({
+    state: () => Object.freeze({ ...state }),
+    fill(down) { state.fill = down; },
+    mix: down => down,
+    key(i, down) { keys.push([i, down]); },
+    synth(down, ...xy) { synth.push([down, ...xy]); return down; }
+  }, () => {}, Date.now);
+  t.after(() => host.disconnect());
+  assert.ok(host.pair(port));
+  return {
+    host, state, keys, synth,
+    get message() { return message; },
+    send(gesture, holds, ticket = message.ticket) {
+      port.onmessage({ data: { ticket, seq: ++seq, gesture, holds } });
+    },
+    tick: ms => t.mock.timers.tick(ms)
+  };
+}
+
+test('lead keys dedupe, switch and survive transient idle until disconnect', t => {
+  const remote = pairLeadHost(t);
+  remote.send(keyDown(0));
+  remote.send(keyDown(0));
+  remote.send(keyDown(7));
+  remote.send(keyUp(0));
+  remote.send(keyUp(7));
+  remote.send(keyUp(7));
+  remote.send(keyDown(3));
+  const played = [[0, true], [7, true], [7, false], [3, true]];
+  assert.deepEqual(remote.keys, played);
+
+  remote.send(fillDown);
+  remote.send(mixDown);
+  remote.send(synthDown(2));
+  remote.tick(599);
+  assert.deepEqual(
+    { fill: remote.message.state.fill, mix: remote.message.state.mix, key: remote.message.state.key, synth: remote.message.state.synth },
+    { fill: true, mix: true, key: 3, synth: true }
+  );
+  remote.tick(1);
+  assert.deepEqual(remote.synth, [[true, .2, .8], [false]]);
+  assert.equal(remote.message.state.fill, false);
+  assert.equal(remote.message.state.mix, false);
+  assert.equal(remote.message.state.synth, false);
+  assert.equal(remote.message.state.key, 3);
+  remote.tick(899);
+  assert.deepEqual(remote.keys, played);
+  remote.tick(1);
+  assert.deepEqual(remote.message, { connected: false });
+  assert.deepEqual(remote.keys, [...played, [null, false]]);
+});
+
+test('scale changes lift the lead key and heartbeat snapshots only reconcile releases', t => {
+  const remote = pairLeadHost(t);
+  remote.send(null, { ...released, key: 3, synth: true, gen: 2 });
+  assert.deepEqual(remote.keys, []);
+  assert.deepEqual(remote.synth, []);
+
+  remote.send(keyDown(3));
+  remote.state.scale = 1;
+  remote.tick(100);
+  assert.equal(remote.message.state.scale, 1);
+  assert.equal(remote.message.state.key, null);
+  assert.deepEqual(remote.keys, [[3, true], [null, false]]);
+
+  remote.send(keyDown(4));
+  remote.send(synthDown(2));
+  remote.send(null, { ...released, key: 3, synth: true });
+  assert.deepEqual(remote.keys, [[3, true], [null, false], [4, true]]);
+  remote.send(null, released);
+  assert.deepEqual(remote.keys, [[3, true], [null, false], [4, true], [null, false]]);
+  assert.deepEqual(remote.synth, [[true, .2, .8], [false]]);
+});
+
+test('Synth checks patch generation and local preemption lasts until lift', t => {
+  const remote = pairLeadHost(t);
+  remote.send(synthDown(1));
+  assert.deepEqual(remote.synth, []);
+  remote.send(synthDown(2));
+  remote.state.patchGen = 3;
+  remote.send(synthDown(2));
+  assert.deepEqual(remote.synth, [[true, .2, .8], [false]]);
+
+  remote.send(synthDown(3));
+  remote.host.localPatch();
+  const preempted = [[true, .2, .8], [false], [true, .2, .8], [false]];
+  remote.send(synthDown(3));
+  assert.deepEqual(remote.synth, preempted);
+  remote.send(synthUp);
+  remote.send(synthDown(3));
+  assert.deepEqual(remote.synth, [...preempted, [true, .2, .8]]);
+});
+
+test('malformed lead gestures and snapshots leave active Lead controls alone', t => {
+  const remote = pairLeadHost(t);
+  const invalidGestures = [
+    keyDown(-1), keyDown(8), keyDown(1.5), { ...keyDown(1), down: 1 }, { ...keyDown(1), extra: true },
+    synthDown(-1), synthDown(2 ** 53), { ...synthDown(2), x: 1.1 }, { ...synthDown(2), y: NaN },
+    { ...synthUp, gen: 2 }
+  ];
+  for (const gesture of invalidGestures) remote.send(gesture);
+  assert.deepEqual(remote.keys, []);
+  assert.deepEqual(remote.synth, []);
+
+  remote.send(keyDown(1));
+  remote.send(synthDown(2));
+  for (const invalid of [{ key: 8 }, { key: undefined }, { synth: 0 }, { gen: -1 }, { gen: 2 ** 53 }]) {
+    remote.send({ type: 'release' }, { ...released, ...invalid });
+  }
+  assert.deepEqual(remote.keys, [[1, true]]);
+  assert.deepEqual(remote.synth, [[true, .2, .8]]);
+});
+
+test('client snapshots track Lead lifts and clear holds on host state changes', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.addEventListener = () => {};
+  globalThis.document = { addEventListener() {} };
+  t.after(() => {
+    delete globalThis.addEventListener;
+    delete globalThis.document;
+  });
+  const messages = [], updates = [];
+  const port = { postMessage(value) { messages.push(value); }, close() {} };
+  let send;
+  const close = connect(port, {}, (_, emit) => {
+    send = emit;
+    return { update: state => updates.push(state), destroy() {} };
+  });
+  t.after(close);
+  const state = { connected: true, playing: true, mode: 'loop', scale: 0, patchGen: 2 };
+  const update = changes => {
+    Object.assign(state, changes);
+    const ticket = 'ticket-' + updates.length;
+    port.onmessage({ data: { ticket, state: { ...state } } });
+    assert.equal(messages.at(-1).ticket, ticket);
+    assert.equal(messages.at(-1).gesture, null);
+    assert.deepEqual(updates.at(-1), state);
+  };
+  const holds = () => messages.at(-1).holds;
+  update();
+  assert.deepEqual(holds(), released);
+  send(keyDown(1));
+  send(keyDown(3));
+  send(keyUp(1));
+  send(synthDown(2));
+  assert.deepEqual(holds(), { ...released, key: 3, synth: true });
+  update({ scale: 1 });
+  assert.deepEqual(holds(), { ...released, synth: true });
+  send(keyDown(5));
+  update({ patchGen: 3 });
+  assert.deepEqual(holds(), { ...released, key: 5 });
+  send(keyUp(5));
+  assert.deepEqual(holds(), released);
+  send(synthDown(3));
+  send(synthUp);
+  assert.deepEqual(holds(), released);
+  send(fillDown);
+  send(mixDown);
+  send(keyDown(7));
+  send(synthDown(3));
+  update({ playing: false });
+  assert.deepEqual(holds(), released);
 });

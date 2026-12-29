@@ -88,6 +88,14 @@
       queued: null,
       fill: false,
       mix: false,
+      scale: 0,
+      scaleName: 'Minor',
+      notes: ['A', 'C', 'D', 'E', 'G', 'A', 'C', 'D'],
+      patchGen: 0,
+      oscWave: 2,
+      synthY: 'Filter Peak',
+      key: null,
+      synth: false,
     };
 
     let ctrl = null;
@@ -104,7 +112,7 @@
 
     function pushState(patch) {
       if (patch) state = { ...state, ...patch };
-      if (!state.connected) { state.fill = false; state.mix = false; }
+      if (!state.connected) { state.fill = false; state.mix = false; state.key = null; state.synth = false; }
       paintHost();
       ctrl?.update({ ...state });
     }
@@ -124,8 +132,12 @@
         pushState({ fill: !!ev.down });
       } else if (ev.type === 'mix') {
         pushState({ mix: !!ev.down });
+      } else if (ev.type === 'key') {
+        pushState({ key: ev.down ? ev.i : (state.key === ev.i ? null : state.key) });
+      } else if (ev.type === 'synth') {
+        pushState({ synth: !!ev.down });
       } else if (ev.type === 'release') {
-        pushState({ fill: false, mix: false });
+        pushState({ fill: false, mix: false, key: null, synth: false });
       }
     }
 
@@ -136,8 +148,8 @@
     }
 
     hConn.onclick = () => pushState({ connected: !state.connected });
-    hPlay.onclick = () => pushState({ playing: !state.playing, fill: false, mix: false });
-    hMode.onclick = () => pushState({ mode: state.mode === 'loop' ? 'song' : 'loop', fill: false, mix: false });
+    hPlay.onclick = () => pushState({ playing: !state.playing, fill: false, mix: false, key: null, synth: false });
+    hMode.onclick = () => pushState({ mode: state.mode === 'loop' ? 'song' : 'loop', fill: false, mix: false, key: null, synth: false });
     hAutoAck.onclick = () => { autoAck = !autoAck; paintHost(); };
     document.getElementById('hBar').onclick = () => {
       if (state.queued != null) pushState({ current: state.queued, queued: null });

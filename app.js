@@ -652,6 +652,7 @@ function travel(a, b) { if (ui.sharedSnap || ui.ch || !a.length) return; stopPro
 
 /* ---------- audio ---------- */
 let ctx, node, speaker, send = () => {}, starting;
+let patchGen = 0, lastPatchJson = JSON.stringify(S.patch), remoteSynth = null, remoteSynthTimer = 0, lastRemoteSynthAt = 0;
 const sent = new Set();
 let lastShiver = 0;
 function shiverDescendants() {
@@ -670,11 +671,32 @@ function shiverDescendants() {
   }
 }
 let performSurface;
+function applyRemoteSynthOverlay() {
+  if (remoteSynth && !performSurface.hasDraft?.()) {
+    send({ t: 'patch', patch: { ...S.patch, p: { ...S.patch.p, ...remoteSynth } } });
+  }
+}
+function clearRemoteSynth(restore = true) {
+  clearTimeout(remoteSynthTimer);
+  remoteSynthTimer = 0;
+  remoteSynth = null;
+  if (restore && !performSurface.hasDraft?.()) send({ t: 'patch', patch: S.patch });
+}
+function bumpPatchGen() {
+  patchGen++;
+  clearRemoteSynth(false);
+  remoteHost?.localPatch();
+}
 function sync(what) {
   ui.dirty = 1;
   scheduleDareEval();
   for (const id of usedSampleIds()) if (node && !sent.has(id) && smp[id]) { send({ t: 'sample', id, ...smp[id] }); sent.add(id); } // ctx exists before the engine can listen, so wait for node
   if (!what || what === 'patch') {
+    const curPatchJson = JSON.stringify(S.patch);
+    if (curPatchJson !== lastPatchJson) {
+      lastPatchJson = curPatchJson;
+      bumpPatchGen();
+    }
     send({ t: 'patch', patch: S.patch });
     if (what === 'patch' && !ui.openingAnc) {
       if (ui.tapeReady && !ui.loomActive) dropTape();
@@ -686,6 +708,7 @@ function sync(what) {
     tune();
   }
   performSurface?.overlay(what);
+  if (remoteSynth && !performSurface?.hasDraft?.()) applyRemoteSynthOverlay();
 }
 /* Song parts in another key. Each living pad is played again from its recipe at the new pitch, one at a time so nothing stalls.
    These copies live only in memory: saves and links keep the recipe and the key. */
@@ -4682,6 +4705,14 @@ $('importProjectFile').onchange = async e => {
 let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } keepPrevious('before reset'); clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); stopDare(); ui.nudgeBars = 0; ui.nudgeDismissed = false; if ($('dareNudge')) $('dareNudge').hidden = true; ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); if (backups.length) save(); };
 
 const KEYS = 'asdfghjk', held = new Set();
+let remoteLeadKey = null, lastSentKey = null;
+function sendActiveKey(forceRetrigger = false) {
+  const next = [...held].pop() ?? remoteLeadKey ?? null;
+  if (next !== lastSentKey || (forceRetrigger && next !== null)) {
+    lastSentKey = next;
+    send({ t: 'key', deg: next });
+  }
+}
 let kbFocus = false;
 let lastPointer = -1e9; const pointed = () => { lastPointer = performance.now(); };
 addEventListener('pointerdown', () => { kbFocus = false; pointed(); }, true); addEventListener('pointerup', pointed, true);
@@ -4691,7 +4722,14 @@ addEventListener('keydown', e => { if (e.key === 'Tab') kbFocus = true; }, true)
 function labelKeys() { [...$('keys').children].forEach((b, i) => { b.firstChild.data = noteName(i); b.setAttribute('aria-label', 'Play ' + noteName(i)); }); }
 async function key(i, on) {
   if (ui.view === 'perform') queueMicrotask(performSurface.paintKeys);
-  const b = $('keys').children[i]; b.classList.toggle('on', on); if (on) { held.add(i); await audio(); if (held.has(i)) send({ t: 'key', deg: i }); } else if (held.delete(i)) { const r = [...held].pop(); send({ t: 'key', deg: r ?? null }); } }
+  const b = $('keys').children[i];
+  b.classList.toggle('on', on);
+  if (on) {
+    held.add(i);
+    await audio();
+    if (held.has(i)) sendActiveKey(true);
+  } else if (held.delete(i)) sendActiveKey(false);
+}
 for (let i = 0; i < 8; i++) { const b = el('button', {}, '', el('small', { textContent: KEYS[i].toUpperCase() }));
   b.onpointerdown = e => { b.setPointerCapture(e.pointerId); key(i, true); }; b.onpointerup = b.onpointercancel = () => key(i, false); b.oncontextmenu = e => e.preventDefault(); b.onkeydown = e => { if (e.key === 'Enter' && !e.repeat) key(i, true); }; b.onkeyup = e => { if (e.key === 'Enter') key(i, false); }; $('keys').append(b); }
 addEventListener('keydown', e => {
@@ -5535,8 +5573,10 @@ performSurface = (() => {
     perfFilterOn = ui.perfHold = false;
     const d = draft; draft = null;
     if (!d || !restore) return;
-    if (d.kind === 'patch') send({ t: 'patch', patch: S.patch });
-    else send({ t: 'set', v: { pads: S.pads } });
+    if (d.kind === 'patch') {
+      bumpPatchGen();
+      send({ t: 'patch', patch: S.patch });
+    } else send({ t: 'set', v: { pads: S.pads } });
     if (d.kind === 'drum') send({ t: 'unsample', ids: [drumId] });
     if (d.kind === 'send' && fxBayVisible()) syncFxSends();
   }
@@ -5546,6 +5586,7 @@ performSurface = (() => {
     // A kept voice goes straight to the engine. A transient restore would
     // put an inaudible extra patch change into a later Catch recipe.
     discard(d.kind !== 'patch');
+    if (d.kind === 'patch') bumpPatchGen();
     if (d.kind === 'trim' && Math.abs(d.params.start - d.source.start) < 1e-9 && Math.abs(d.params.end - d.source.end) < 1e-9) {
       render(); hint('Same slice. Slide down to shorten it, then sideways to move it.'); return;
     }
@@ -5584,6 +5625,7 @@ performSurface = (() => {
         if (perfFilterOn) send({ t: 'perf', on: true, ...params });
       });
     } else {
+      if (kind === 'patch' && !draft) bumpPatchGen();
       const d = draft = { song: S, source: padsMode ? pad() : S.patch, index: ui.pad, kind, params,
         voice: draft?.voice, name: draft?.name };
       clearTimeout(timer);
@@ -5747,6 +5789,7 @@ performSurface = (() => {
     const name = sound.value;
     discard(!name); target.value = 'sound';
     if (name && PRESETS[name]) {
+      bumpPatchGen();
       const patch = clone(PRESETS[name]);
       if (S.patch.p.scale) patch.p.scale = S.patch.p.scale;
       draft = { kind: 'patch', source: S.patch, song: S, voice: patch, name };
@@ -5805,7 +5848,13 @@ performSurface = (() => {
     state: () => ({
       playing: !!(ui.playing && ui.snap?.playing && !ui.rec && !ui.take && !document.hidden),
       mode: ui.mode, bpm: S.bpm, current: ui.playPat, queued: ui.queued ?? null,
-      fill: fillBy === 'remote'
+      fill: fillBy === 'remote',
+      scale: S.patch.p.scale || 0,
+      scaleName: SCALE_NAMES[S.patch.p.scale || 0],
+      notes: Array.from({ length: 8 }, (_, i) => noteName(i)),
+      patchGen,
+      oscWave: S.patch.p.oscWave || 0,
+      synthY: (S.patch.p.oscWave || 0) === 6 ? 'FM Bite' : 'Filter Peak'
     }),
     cue: i => launchPat(i, true),
     fill(down) {
@@ -5816,9 +5865,44 @@ performSurface = (() => {
       if (perfFilterOn) return false;
       send(down ? { t: 'perf', on: true, ...wholeMix(x, y) } : { t: 'perf', on: false });
       return down;
+    },
+    key(i, down) {
+      if (down) {
+        const changed = remoteLeadKey !== i;
+        remoteLeadKey = i;
+        audio().then(() => {
+          if (remoteLeadKey === i && held.size === 0) sendActiveKey(changed);
+        });
+      } else if (i == null || remoteLeadKey === i) {
+        remoteLeadKey = null;
+        sendActiveKey(false);
+      }
+    },
+    synth(down, x, y) {
+      if (!down) {
+        clearRemoteSynth(true);
+        return false;
+      }
+      if (performSurface.hasDraft()) return false;
+      const filtCut = Math.round(40 * Math.pow(350, x));
+      const params = (S.patch.p.oscWave || 0) === 6
+        ? { filtCut, fmAmt: Math.round(y * 100) / 100 }
+        : { filtCut, filtRes: Math.round(y * 92) / 100 };
+      remoteSynth = params;
+      if (!remoteSynthTimer) {
+        const wait = Math.max(0, Math.ceil(lastRemoteSynthAt + 16 - performance.now()));
+        const timer = remoteSynthTimer = setTimeout(() => audio().then(() => {
+          if (remoteSynthTimer !== timer) return;
+          remoteSynthTimer = 0;
+          if (!remoteSynth || performSurface.hasDraft()) return;
+          lastRemoteSynthAt = performance.now();
+          applyRemoteSynthOverlay();
+        }), wait);
+      }
+      return true;
     }
   };
-  return { remote, syncFillUI, syncFill: () => { if (fillBy !== null) send({ t: 'fill', on: true }); }, enter, leave, render, overlay, releaseDesk, releaseNotes, paintKeys, previewSend, sendEdited };
+  return { remote, syncFillUI, syncFill: () => { if (fillBy !== null) send({ t: 'fill', on: true }); }, enter, leave, render, overlay, releaseDesk, releaseNotes, paintKeys, previewSend, sendEdited, hasDraft: () => !!draft };
 })();
 let perfTime = 0;
 function sampleTerrainSlice(snap, playing) {

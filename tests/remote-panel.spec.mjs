@@ -439,53 +439,124 @@ for (const [width, height, wideFont] of VIEWPORTS) {
         content: `.p2s-remote{font-family:Verdana,Geneva,sans-serif!important;font-size:16px!important;letter-spacing:.05em!important}`,
       });
     }
-    const audit = await page.evaluate(() => {
-      const root = document.querySelector('.p2s-remote');
-      const rr = root.getBoundingClientRect();
-      const els = [...root.querySelectorAll('.rm-cue, .rm-fill, .rm-xy-wrap, .rm-rel')];
-      const rects = els.map((e) => {
-        const r = e.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return {
-          name: e.dataset.pattern != null ? 'pat-' + e.dataset.pattern : e.dataset.control || e.className,
-          w: Math.round(r.width),
-          h: Math.round(r.height),
-          out: r.left < rr.left - 1 || r.right > rr.right + 1 || r.top < rr.top - 1 || r.bottom > rr.bottom + 1,
-          hit: !!hit && (e === hit || e.contains(hit)),
-          r,
-        };
-      });
-      let overlaps = 0;
-      for (let i = 0; i < rects.length; i++) {
-        for (let j = i + 1; j < rects.length; j++) {
-          const a = rects[i].r, b = rects[j].r;
-          if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) overlaps++;
+    const isTablet = width >= 720 && height >= 520;
+    expect(await page.locator('.p2s-remote').getAttribute('data-panel-mode')).toBe(isTablet ? 'lead' : 'groove');
+
+    const auditSelectors = async (selectorList) =>
+      page.evaluate((sel) => {
+        const root = document.querySelector('.p2s-remote');
+        const rr = root.getBoundingClientRect();
+        const els = [...root.querySelectorAll(sel)];
+        const rects = els.map((e) => {
+          const r = e.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return {
+            name: e.dataset.pattern != null ? 'pat-' + e.dataset.pattern : e.dataset.key != null ? 'key-' + e.dataset.key : e.dataset.control || e.className,
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+            out: r.left < rr.left - 1 || r.right > rr.right + 1 || r.top < rr.top - 1 || r.bottom > rr.bottom + 1,
+            hit: !!hit && (e === hit || e.contains(hit)),
+            r,
+          };
+        });
+        let overlaps = 0;
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i].r, b = rects[j].r;
+            if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) overlaps++;
+          }
         }
-      }
-      return {
-        scrollX: document.documentElement.scrollWidth - innerWidth,
-        scrollY: document.documentElement.scrollHeight - innerHeight,
-        outCount: rects.filter((x) => x.out).length,
-        blocked: rects.filter((x) => !x.hit && x.name !== 'rm-rel').map((x) => x.name),
-        minCueW: Math.min(...rects.filter((x) => x.name.startsWith('pat-')).map((x) => x.w)),
-        minCueH: Math.min(...rects.filter((x) => x.name.startsWith('pat-')).map((x) => x.h)),
-        fillH: rects.find((x) => x.name === 'fill').h,
-        xyH: rects.find((x) => x.name === 'mix').h,
-        overlaps,
-      };
-    });
+        return {
+          scrollX: document.documentElement.scrollWidth - innerWidth,
+          scrollY: document.documentElement.scrollHeight - innerHeight,
+          outCount: rects.filter((x) => x.out).length,
+          blocked: rects.filter((x) => !x.hit && x.name !== 'rm-rel').map((x) => x.name),
+          rects,
+          overlaps,
+        };
+      }, selectorList);
+
+    if (isTablet) {
+      const leadAudit = await auditSelectors('.rm-key, .rm-latch, .rm-synth-xy, .rm-rel');
+      expect(leadAudit.scrollX).toBeLessThanOrEqual(1);
+      expect(leadAudit.scrollY).toBeLessThanOrEqual(1);
+      expect(leadAudit.outCount).toBe(0);
+      expect(leadAudit.blocked).toEqual([]);
+      expect(leadAudit.overlaps).toBe(0);
+      expect(Math.min(...leadAudit.rects.filter((x) => x.name.startsWith('key-')).map((x) => x.w))).toBeGreaterThanOrEqual(60);
+      expect(Math.min(...leadAudit.rects.filter((x) => x.name.startsWith('key-')).map((x) => x.h))).toBeGreaterThanOrEqual(56);
+      expect(leadAudit.rects.find((x) => x.name === 'synth').h).toBeGreaterThanOrEqual(128);
+      await page.locator('.rm-mode-btn[data-mode="groove"]').click();
+      expect(await page.locator('.p2s-remote').getAttribute('data-panel-mode')).toBe('groove');
+    }
+
+    const audit = await auditSelectors('.rm-cue, .rm-fill, .rm-xy-wrap, .rm-rel');
     expect(audit.scrollX).toBeLessThanOrEqual(1);
     expect(audit.scrollY).toBeLessThanOrEqual(1);
     expect(audit.outCount).toBe(0);
     expect(audit.blocked).toEqual([]);
     expect(audit.overlaps).toBe(0);
-    expect(audit.minCueW).toBeGreaterThanOrEqual(44);
-    expect(audit.minCueH).toBeGreaterThanOrEqual(40);
-    expect(audit.fillH).toBeGreaterThanOrEqual(44);
-    expect(audit.xyH).toBeGreaterThanOrEqual(92);
+    expect(Math.min(...audit.rects.filter((x) => x.name.startsWith('pat-')).map((x) => x.w))).toBeGreaterThanOrEqual(44);
+    expect(Math.min(...audit.rects.filter((x) => x.name.startsWith('pat-')).map((x) => x.h))).toBeGreaterThanOrEqual(40);
+    expect(audit.rects.find((x) => x.name === 'fill').h).toBeGreaterThanOrEqual(44);
+    expect(audit.rects.find((x) => x.name === 'mix').h).toBeGreaterThanOrEqual(92);
     expect(errors).toEqual([]);
   });
 }
+
+test('iPad Lead Console plays keys, glides, latches, sweeps Synth XY with patchGen, and syncs scale/patch edits', async ({ page, remoteURL }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const errors = await openPanel(page, remoteURL);
+  await page.evaluate(() => remoteHarness.update({
+    connected: true, playing: true, mode: 'loop', bpm: 118, current: 0, queued: null,
+    scale: 1, scaleName: 'Major', notes: ['A', 'B', 'C#', 'E', 'F#', 'A', 'B', 'C#'],
+    patchGen: 4, oscWave: 6, synthY: 'FM Bite', key: null, synth: false,
+  }));
+
+  await expect(page.locator('.p2s-remote')).toHaveAttribute('data-panel-mode', 'lead');
+  await expect(page.locator('.rm-scale-pill')).toHaveText('Major');
+  await expect(page.locator('.rm-key[data-key="2"] .rm-key-note')).toHaveText('C#');
+  await expect(page.locator('.rm-lead-synth-card .rm-ax-top')).toHaveText('Sharp FM');
+
+  // Simultaneous key press + glissando + Synth XY sweep
+  const k0 = await page.locator('.rm-key[data-key="0"]').boundingBox();
+  const k3 = await page.locator('.rm-key[data-key="3"]').boundingBox();
+  const sx = await page.locator('.rm-synth-xy').boundingBox();
+  await ptr(page, '.rm-key[data-key="0"]', 'pointerdown', { pointerId: 1, clientX: k0.x + k0.width / 2, clientY: k0.y + k0.height / 2 });
+  await ptr(page, '.rm-synth-xy', 'pointerdown', { pointerId: 2, clientX: sx.x + sx.width * 0.7, clientY: sx.y + sx.height * 0.25 });
+  await ptr(page, 'window', 'pointermove', { pointerId: 1, clientX: k3.x + k3.width / 2, clientY: k3.y + k3.height / 2 });
+  await ptr(page, 'window', 'pointerup', { pointerId: 2, clientX: sx.x + sx.width * 0.7, clientY: sx.y + sx.height * 0.25 });
+  await ptr(page, 'window', 'pointerup', { pointerId: 1, clientX: k3.x + k3.width / 2, clientY: k3.y + k3.height / 2 });
+
+  const trace1 = await page.evaluate(() => remoteHarness.getTrace());
+  expect(trace1[0]).toEqual({ type: 'key', i: 0, down: true });
+  expect(trace1[1]).toMatchObject({ type: 'synth', down: true, gen: 4 });
+  expect(trace1[2]).toEqual({ type: 'key', i: 3, down: true });
+  expect(trace1[3]).toEqual({ type: 'synth', down: false });
+  expect(trace1[4]).toEqual({ type: 'key', i: 3, down: false });
+
+  // Latch holds key after lift, and Mac scale change clears latch cleanly without emitting
+  await page.evaluate(() => remoteHarness.clearTrace());
+  await page.locator('.rm-latch').click();
+  await ptr(page, '.rm-key[data-key="1"]', 'pointerdown', { pointerId: 5, clientX: k0.x + k0.width * 1.5, clientY: k0.y + k0.height / 2 });
+  await ptr(page, 'window', 'pointerup', { pointerId: 5, clientX: k0.x + k0.width * 1.5, clientY: k0.y + k0.height / 2 });
+  await expect(page.locator('.rm-key[data-key="1"]')).toHaveClass(/is-latched/);
+  expect(await page.evaluate(() => remoteHarness.getTrace())).toEqual([{ type: 'key', i: 1, down: true }]);
+
+  await page.evaluate(() => remoteHarness.clearTrace());
+  await page.evaluate(() => remoteHarness.update({ scale: 0, scaleName: 'Minor', notes: ['A', 'C', 'D', 'E', 'G', 'A', 'C', 'D'], key: null }));
+  await expect(page.locator('.rm-key[data-key="1"]')).not.toHaveClass(/is-latched/);
+  expect(await page.evaluate(() => remoteHarness.getTrace())).toEqual([]);
+
+  // Switching from Lead to Groove while holding a latched note emits release
+  await ptr(page, '.rm-key[data-key="0"]', 'pointerdown', { pointerId: 6, clientX: k0.x + k0.width / 2, clientY: k0.y + k0.height / 2 });
+  await ptr(page, 'window', 'pointerup', { pointerId: 6, clientX: k0.x + k0.width / 2, clientY: k0.y + k0.height / 2 });
+  await page.evaluate(() => remoteHarness.clearTrace());
+  await page.locator('.rm-mode-btn[data-mode="groove"]').click();
+  expect(await page.evaluate(() => remoteHarness.getTrace())).toEqual([{ type: 'release' }]);
+  await expect(page.locator('.p2s-remote')).toHaveAttribute('data-panel-mode', 'groove');
+  expect(errors).toEqual([]);
+});
 
 test('capture visual artifacts and representative event traces', async ({ page, remoteURL }) => {
   test.skip(process.env.CAPTURE_ARTIFACTS !== '1', 'Set CAPTURE_ARTIFACTS=1 to regenerate screenshots & traces');
