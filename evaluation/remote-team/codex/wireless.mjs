@@ -13,20 +13,24 @@ const hostFiles = new Set(['index.html','app.js','engine.js','project-file.js','
   'instrument.svg','apple-touch-icon.png','manifest.webmanifest']);
 const phoneFiles = new Set(['phone.html','phone.mjs','pairing-panel.mjs','remote-client.mjs','remote-panel.mjs','port.mjs']);
 hostFiles.add('port.mjs');
+const codexDir = new URL('./', import.meta.url);
+const repoRoot = new URL('../../../', import.meta.url);
 const mime = {html:'text/html',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'};
 const send = (ws, data) => { if (ws.readyState === 1) ws.send(JSON.stringify(data)); };
 
-async function endpoint(address, port, files, accept, home) {
+async function endpoint(address, port, files, accept, home, dirs) {
   const sockets = new WebSocketServer({noServer:true, maxPayload:2048, perMessageDeflate:false});
   let authority;
   const server = createServer(async (req,res) => {
     const file = req.url.split('?')[0].slice(1) || home;
     if (req.headers.host !== authority || req.method !== 'GET' || !files.has(file)) return res.writeHead(404).end();
-    try {
-      const body = await readFile(new URL(file,import.meta.url));
-      res.writeHead(200,{'Content-Type':mime[file.split('.').pop()], 'Cache-Control':'no-store',
-        'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff'}).end(body);
-    } catch { res.writeHead(404).end(); }
+    let body;
+    for (const dir of dirs) {
+      try { body = await readFile(new URL(file, dir)); break; } catch {}
+    }
+    if (!body) return res.writeHead(404).end();
+    res.writeHead(200,{'Content-Type':mime[file.split('.').pop()], 'Cache-Control':'no-store',
+      'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff'}).end(body);
   });
   server.on('upgrade',(req,socket,head) => {
     if (req.url !== '/link' || req.headers.host !== authority || req.headers.origin !== 'http://' + authority ||
@@ -66,6 +70,7 @@ export async function start({address,port=8043,inviteMs=60000,speakers=false} = 
   const shared = ['trial.js','clock.mjs','speaker.mjs','pairing-panel.mjs','port.mjs'];
   const localFiles = speakers ? new Set([...shared,'speaker.html','measure.html','pair.mjs','remote-host.mjs']) : hostFiles;
   const clientFiles = speakers ? new Set([...shared,'speaker-phone.html','phone.mjs','remote-panel.mjs','remote-client.mjs']) : phoneFiles;
+  const dirs = speakers ? [codexDir, repoRoot] : [repoRoot];
   let active;
   const local = await endpoint('127.0.0.1',port,localFiles,async mac => {
     if (active || !address) {
@@ -124,7 +129,7 @@ export async function start({address,port=8043,inviteMs=60000,speakers=false} = 
             send(phone,{code,remaining:deadlineAt-Date.now()});
           } else if (approved && m.frame) send(mac,{frame:m.frame});
         });
-      },speakers ? 'speaker-phone.html' : 'phone.html');
+      },speakers ? 'speaker-phone.html' : 'phone.html', dirs);
       if (ended) return remote.close();
       const url = remote.origin + '/#' + token;
       const qr = new QRCode(-1,0);
@@ -136,7 +141,7 @@ export async function start({address,port=8043,inviteMs=60000,speakers=false} = 
       send(mac,{error:'Could not open Wi-Fi. Check the network and restart the helper.'});
       end();
     }
-  },speakers ? 'speaker.html' : 'index.html');
+  },speakers ? 'speaker.html' : 'index.html', dirs);
   return {url:local.origin+(speakers ? '/' : '/?remote=wifi'),close() { active?.(); local.close(); }};
 }
 

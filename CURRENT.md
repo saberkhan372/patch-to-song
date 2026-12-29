@@ -1,6 +1,6 @@
 # Resume on a new computer
 
-Use branch `dev/remote-sync`. The root application stays at the production baseline 6d2da5c. Work on the integrated prototype in [evaluation/remote-team/codex](evaluation/remote-team/codex). The sibling [Claude](evaluation/remote-team/claude/HANDOFF-2.md) and [Antigravity](evaluation/remote-team/antigravity/HANDOFF-2.md) snapshots preserve the original experiments. Their assignment notes are historical.
+Use branch `dev/remote-sync`. The root application is the single source of truth for the app, 16" Studio Desk, and static wireless Remote modules (`remote-host.mjs`, `remote-client.mjs`, `remote-panel.mjs`, `pair.mjs`, `pairing-panel.mjs`, `port.mjs`, `phone.html`, `phone.mjs`). The Node LAN relay (`evaluation/remote-team/codex/wireless.mjs`) serves the root app directly for `npm run remote`, while keeping the deferred two-speaker trial assets in [evaluation/remote-team/codex](evaluation/remote-team/codex). The sibling [Claude](evaluation/remote-team/claude/HANDOFF-2.md) and [Antigravity](evaluation/remote-team/antigravity/HANDOFF-2.md) snapshots preserve the original experiments. Their assignment notes are historical.
 
 ## Start on a Mac
 

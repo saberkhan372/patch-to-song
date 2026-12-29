@@ -16,6 +16,13 @@ function valid(g) {
   }
 }
 
+function validHolds(h) {
+  if (!h || typeof h !== 'object' || Array.isArray(h)) return false;
+  const keys = Object.keys(h);
+  return keys.length === 2 && keys.includes('fill') && keys.includes('mix') &&
+    typeof h.fill === 'boolean' && typeof h.mix === 'boolean';
+}
+
 // The port is the pairing capability. Echo recent host tickets so freshness
 // doesn't depend on matching system clocks.
 export function createHost(surface, changed, now = () => performance.now()) {
@@ -60,20 +67,21 @@ export function createHost(surface, changed, now = () => performance.now()) {
   function publish() {
     if (now() - lastSeen >= HEARTBEAT_MS) return disconnect();
     const state = surface.state();
-    if ((mix || state.fill) && now() - lastSeen >= HOLD_IDLE_MS) {
+    let fill = state.fill;
+    if ((mix || fill) && now() - lastSeen >= HOLD_IDLE_MS) {
       release();
-      state.fill = false;
+      fill = false;
     }
     if (!state.playing || state.mode !== 'loop') {
       release();
       pending = null;
-      state.fill = false;
+      fill = false;
     }
     if (state.queued === null) localBar = null;
     const ticket = crypto.randomUUID();
     for (const [key, time] of tickets) if (now() - time >= TICKET_TTL_MS) tickets.delete(key);
     tickets.set(ticket, now());
-    port.postMessage({ ticket, state: { connected: true, ...state, mix } });
+    port.postMessage({ ticket, state: { connected: true, ...state, fill, mix } });
   }
   function receive({ data }) {
     if (!port || now() - lastSeen >= HEARTBEAT_MS) return disconnect();
@@ -87,8 +95,14 @@ export function createHost(surface, changed, now = () => performance.now()) {
     }
     const g = data.gesture;
     if (g !== null && !valid(g)) return;
+    const holds = data.holds;
+    if (holds !== undefined && !validHolds(holds)) return;
     sequence = data.seq;
     lastSeen = receivedAt;
+    if (holds !== undefined) {
+      if (holds.fill === false && surface.state().fill) surface.fill(false);
+      if (holds.mix === false && mix) lift();
+    }
     if (g === null) {
       if (lastEcho !== data.ticket) {
         lastEcho = data.ticket;

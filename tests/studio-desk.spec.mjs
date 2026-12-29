@@ -15,6 +15,8 @@ test('Studio desk docks Pad FX and releases Live Mix and Fill when undocked', as
 
   await expect(desk).toBeVisible();
   await expect(p.locator('#studioFxSlot > #fxBay')).toBeVisible();
+  await expect(p.locator('#fxBtn')).not.toHaveAttribute('aria-expanded');
+  await expect(p.locator('#deskXY')).toHaveAttribute('aria-describedby', 'deskMixVal');
   await p.click('#pfxT1');
   expect(await p.evaluate(() => window.app.S.fx.type)).toBe(1);
   await p.evaluate(() => window.app.dispatchFxAction({ type: 'setPadSend', pad: 1, send: 0.75 }));
@@ -43,8 +45,11 @@ test('Studio desk docks Pad FX and releases Live Mix and Fill when undocked', as
   await expect(mix).toHaveText('Bypassed');
 
   await hold.click();
+  await p.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(hold).toHaveAttribute('aria-pressed', 'true');
   await p.locator('#deskXY').press('ArrowUp');
   await expect(mix).toHaveText(/Hz · Peak \d+%/);
+  await expect(p.locator('#say')).toHaveText(/Live Mix .*Hz · Peak \d+%/);
   await p.keyboard.press('Escape');
   await expect(mix).toHaveText('Bypassed');
   await expect(hold).toHaveAttribute('aria-pressed', 'false');
@@ -74,6 +79,7 @@ test('Studio desk docks Pad FX and releases Live Mix and Fill when undocked', as
   const drawer = p.locator('#deckWrap > #fxBay');
   await expect(drawer).toBeAttached();
   await expect(drawer).toBeHidden();
+  await expect(p.locator('#fxBtn')).toHaveAttribute('aria-expanded', 'false');
   await expect(mix).toHaveText('Bypassed');
   await expect(hold).toHaveAttribute('aria-pressed', 'false');
   await expect(fill).toHaveAttribute('aria-pressed', 'false');

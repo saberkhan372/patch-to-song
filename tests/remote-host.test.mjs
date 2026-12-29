@@ -12,7 +12,7 @@ function pairHost(t) {
   const cues = [];
   const port = {postMessage: value => message = value, close() {}};
   const host = createHost({
-    state: () => ({playing:true,mode:'loop',queued:null,fill}),
+    state: () => Object.freeze({playing:true,mode:'loop',queued:null,fill}),
     cue: pattern => cues.push(pattern),
     fill: down => { fill = down; },
     mix: down => { mix = down; return down; }
@@ -23,8 +23,10 @@ function pairHost(t) {
     host, cues,
     get message() { return message; },
     get holds() { return {fill,mix}; },
-    send(seq, gesture, ticket = message.ticket) {
-      port.onmessage({data:{ticket,seq,gesture}});
+    send(seq, gesture, ticket = message.ticket, holds) {
+      const data = {ticket,seq,gesture};
+      if (holds !== undefined) data.holds = holds;
+      port.onmessage({data});
     },
     tick: ms => t.mock.timers.tick(ms)
   };
@@ -141,6 +143,57 @@ test('a ticket expires at 1500ms even while the session is active', t => {
   remote.tick(1);
   remote.send(3,null,ticket);
   assert.equal(remote.host.report().stale,1);
+  remote.send(3,cue);
+  assert.deepEqual(remote.cues,[2]);
+});
+
+test('a fresh heartbeat releases holds after their lifts arrive on an expired ticket', t => {
+  const remote = pairHost(t);
+  const {ticket} = remote.message;
+  remote.tick(1400);
+  remote.send(1,fillDown);
+  remote.send(2,mixDown);
+  remote.tick(100);
+
+  const released = {fill:false,mix:false};
+  remote.send(3,{type:'fill',down:false},ticket,{fill:false,mix:true});
+  remote.send(4,{type:'mix',down:false},ticket,released);
+  assert.equal(remote.host.report().stale,2);
+  assert.deepEqual(remote.holds,{fill:true,mix:true});
+
+  remote.send(5,null,remote.message.ticket,released);
+  assert.deepEqual(remote.holds,released);
+});
+
+test('a heartbeat snapshot cannot start holds or restore preempted Mix', t => {
+  const remote = pairHost(t);
+  const held = {fill:true,mix:true};
+  remote.send(1,null,remote.message.ticket,held);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+
+  remote.send(2,fillDown);
+  remote.send(3,mixDown);
+  assert.deepEqual(remote.holds,held);
+  remote.host.localMix();
+  remote.tick(100);
+  remote.send(4,null,remote.message.ticket,held);
+  assert.deepEqual(remote.holds,{fill:true,mix:false});
+  remote.send(5,mixDown,remote.message.ticket,held);
+  assert.deepEqual(remote.holds,{fill:true,mix:false});
+});
+
+test('malformed snapshots leave holds, sequence, and liveness untouched', t => {
+  const remote = pairHost(t);
+  remote.send(1,fillDown);
+  remote.send(2,mixDown);
+  remote.tick(500);
+  remote.send(3,null,remote.message.ticket,{fill:1,mix:false});
+  remote.send(4,{type:'release'},remote.message.ticket,{fill:false,mix:false,extra:true});
+  assert.deepEqual(remote.holds,{fill:true,mix:true});
+  assert.equal(remote.host.report().samples,0);
+
+  remote.tick(100);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
   remote.send(3,cue);
   assert.deepEqual(remote.cues,[2]);
 });
