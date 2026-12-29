@@ -794,7 +794,7 @@ async function play(mode) {
   const run = ++ui.run; lastPat = -1;
   ui.playing = true; transport(); pattern(); await audio(); if (ui.mode === 'song') await tune(); if (!ui.playing || ui.run !== run) return;
   sync(); if (ui.mode === 'loop') send({ t: 'queue', pat: ui.playPat }), send({ t: 'set', v: { cur: ui.playPat } });
-  send({ t: 'play', mode: ui.mode, run });
+  send({ t: 'play', mode: ui.mode, run }); performSurface.syncFill();
   // Play clears the engine queue. Restore a pattern picked while audio was loading.
   if (ui.mode === 'loop' && ui.queued != null) send({ t: 'queue', pat: ui.queued });
   if (ui.mode === 'loop') did('play');
@@ -5273,6 +5273,7 @@ function syncPerfUI() {
   if ($('pmLoop')) $('pmLoop').setAttribute('aria-pressed', ui.perfMode === 'loop');
   if ($('pmSong')) $('pmSong').setAttribute('aria-pressed', ui.perfMode === 'song');
   if ($('perfHold')) $('perfHold').setAttribute('aria-pressed', ui.perfHold);
+  if ($('perfFill')) $('perfFill').disabled = !ui.playing;
   const cue = $('perfCue');
   if (cue) {
     cue.hidden = ui.perfMode === 'song';
@@ -5399,6 +5400,7 @@ performSurface = (() => {
   const useMix = () => padsMode || target.value === 'mix' || ui.perfMode === 'song' || !ui.live || ui.capSrc === 'all';
   function render() {
     if (!active()) return;
+    if (!ui.playing) endFill();
     if (draft && (draft.song !== S || draft.source !== (padsMode ? pad() : S.patch))) discard();
     const mixMode = target.value === 'mix';
     if (!mixMode && padsMode && !pad()) target.value = 'sound';
@@ -5557,10 +5559,39 @@ performSurface = (() => {
     pointers.clear(); latched = null; latch = false;
     for (const i of [...held]) key(i, false);
   }
-  function leave() { releaseNotes(); discard(); }
+  // Fill lasts only while it is held. The engine reads the pattern differently on beat 4; nothing in S changes.
+  const fillBtn = $('perfFill');
+  let fillBy = null, fillHint = '';
+  function startFill(by) {
+    if (fillBy !== null || !ui.playing || !active()) return;
+    fillBy = by; send({ t: 'fill', on: true });
+    fillBtn.setAttribute('aria-pressed', 'true');
+    const part = ui.mode === 'song' ? S.song[ui.snap?.block] : null, rows = S.pats[part ? part.pat : ui.playPat], mute = part ? part.mute : 0;
+    fillHint = $('perfHint').textContent;
+    hint(SongEngine.fillSlices(rows, mute, S.pads).length ? 'Fill runs your slices backward on beat 4. Let go to return.'
+      : rows.some((r, i) => r && S.pads[i] && !(mute >> i & 1)) ? 'Fill rolls beat 4. Let go to return. Chop a pad to fill with its slices.'
+      : 'This pattern has no steps to fill.');
+  }
+  function endFill() {
+    if (fillBy === null) return;
+    fillBy = null; send({ t: 'fill', on: false });
+    fillBtn.setAttribute('aria-pressed', 'false');
+    if ($('perfHint').textContent.startsWith('Fill ') || $('perfHint').textContent.startsWith('This pattern has no')) hint(fillHint);
+  }
+  fillBtn.onpointerdown = e => { if (e.button > 0 || fillBtn.disabled) return; fillBtn.setPointerCapture(e.pointerId); startFill(e.pointerId); };
+  fillBtn.onpointerup = fillBtn.onpointercancel = fillBtn.onlostpointercapture = e => { if (fillBy === e.pointerId) endFill(); };
+  fillBtn.oncontextmenu = e => e.preventDefault();
+  const fillKey = e => e.key === 'Enter' || (e.key === ' ' && kbFocus);
+  fillBtn.onkeydown = e => { if (fillKey(e)) { e.preventDefault(); startFill('key'); } };
+  fillBtn.onkeyup = e => { if (fillBy === 'key' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); endFill(); } };
+  fillBtn.onblur = () => { if (fillBy === 'key') endFill(); };
+  fillBtn.onclick = e => { if (!e.detail && typeof fillBy !== 'number') fillBy === null ? startFill('tap') : endFill(); }; // screen readers and switches cannot hold
+  document.addEventListener('visibilitychange', () => { if (document.hidden) endFill(); });
+  function leave(keepFill) { releaseNotes(); discard(); if (keepFill !== true) endFill(); }
   function choosePads(on) {
     if (padsMode === on) return;
-    leave(); padsMode = on;
+    leave(true); // the other hand may be holding Fill
+    padsMode = on;
     if (on && !pad()) ui.pad = Math.max(0, S.pads.findIndex(Boolean));
     if (target.value !== 'mix') target.value = 'sound';
     render();
@@ -5657,7 +5688,7 @@ performSurface = (() => {
   }
   $('pmLoop').onclick = () => mode('loop');
   $('pmSong').onclick = () => mode('song');
-  addEventListener('blur', () => { if (active()) { releaseNotes(); if (perfFilterOn) discard(); render(); } });
+  addEventListener('blur', () => { if (active()) { releaseNotes(); endFill(); if (perfFilterOn) discard(); render(); } });
   addEventListener('keydown', e => {
     if (active() && e.key === 'Escape' && !ui.fxOpen && !projectDialog.open) { leave(); render(); }
   });
@@ -5671,7 +5702,7 @@ performSurface = (() => {
     if (previewSend(i) != null) discard();
     if (instrument() === 'send' && ui.pad === i) render();
   }
-  return { enter, leave, render, overlay, releaseNotes, paintKeys, previewSend, sendEdited };
+  return { syncFill: () => { if (fillBy !== null) send({ t: 'fill', on: true }); }, enter, leave, render, overlay, releaseNotes, paintKeys, previewSend, sendEdited };
 })();
 let perfTime = 0;
 function sampleTerrainSlice(snap, playing) {

@@ -716,6 +716,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #perfBar{flex-wrap:nowrap}
 #perfBar button{padding:0 10px}
 #perfCue button{min-width:38px}
+#perfBar #perfFill{touch-action:none;min-width:56px}#perfFill[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
 #perfBar #perfCatch{background:var(--sound);color:var(--ink);border-color:var(--sound-edge)}
 @media(max-width:1000px){
  #perfBar{padding:4px;gap:4px}#perfBar button,.perfHead button{padding:0 7px;font-size:13px}
@@ -739,6 +740,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  #performHands{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1fr;flex:3 0 363px}
  #perfBar{justify-content:space-between}#perfBar #perfNext{display:none}
  #perfBar #perfCue{flex:1}#perfCue button{min-width:26px;flex:1}
+ #perfBar #perfFill{min-width:44px;flex:1 0 44px}#perfCover span{display:none}
  #perfBar #perfCatch{order:1}#perfFx,#perfCover,#perfRec,#perfCatch{flex:auto}
  #perfBar #perfMode{min-width:37%}#perfMode button{flex:1}
  #perfBar #perfCue:not([hidden]){min-width:52%}
@@ -749,6 +751,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  #stageWrap{display:none}#performHands{flex:1 0 170px}
  #perfBar{flex-wrap:nowrap}#perfBar button{font-size:12px;padding:0 4px}
  #perfBar #perfCover{display:none}
+ #perfBar #perfFill{min-width:44px}
  #perfInfo{min-height:28px}
  #perfXYWrap{min-height:99px}
 }
@@ -782,6 +785,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  #perfCue button{min-width:25px}
  .perfHead button,.perfHead select{font-size:12px}
 }
+@media(max-width:400px) and (orientation:portrait){#perfBar #perfCover{display:none}} /* Song has it too. Fill needs the room */
 @media(max-width:360px) and (orientation:portrait){
  #perform{gap:4px}
  #performHands{flex-basis:310px;gap:5px}
@@ -866,11 +870,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
    <div id="perfBar">
     <div class="seg" id="perfMode" role="group" aria-label="Performance playback mode"><button id="pmLoop" aria-pressed="true">Loop</button><button id="pmSong" aria-pressed="false">Song</button></div>
     <div id="perfCue" role="group" aria-label="Launch pattern"></div>
+    <button id="perfFill" aria-pressed="false" disabled title="Hold through beat 4 for a fill. Let go to return to your pattern.">Fill</button>
     <span id="perfNext" class="grow"></span>
     <button id="perfCatch">Catch</button>
     <button id="perfFx" aria-controls="fxBay" aria-expanded="false">Pad FX</button>
     <button id="perfRec" aria-pressed="false">Record audio</button>
-    <button id="perfCover" title="Export 1080×1080 graphic-score album artwork">Cover PNG</button>
+    <button id="perfCover" title="Export 1080×1080 graphic-score album artwork" aria-label="Cover PNG">Cover<span> PNG</span></button>
    </div>
    <div id="performHands">
     <div class="perfPanel">
