@@ -15,6 +15,7 @@ class SongEngine {
     this.p = null; this.bpm = 100; this.tr = 0; // tr: semitones added when a recipe is regrown in another key
     this.phase = 0; this.lfoPhase = 0; this.hold = 0;
     this.oscPos = 0; this.oscGateWas = false; this.oscNorm = 1;
+    this.fm = null; // FM voice (wave 6): modulator phase, strike envelope, smoothed amount. Exists only while that wave is on
     this.lfoEnv = null; this.lfoSliceDur = 1;
     this.env = 0; this.envUp = false; this.gateWas = false;
     this.ic1 = 0; this.ic2 = 0;
@@ -104,7 +105,7 @@ class SongEngine {
       sr: this.sr, bpm: this.bpm, swing: this.swing, mode: this.mode, cur: this.cur, patchOn: this.patchOn,
       playing: this.playing, step: this.step, toNext: this.toNext, bar: this.bar,
       phase: this.phase, lfoPhase: this.lfoPhase, hold: this.hold,
-      oscPos: this.oscPos, oscGateWas: this.oscGateWas,
+      oscPos: this.oscPos, oscGateWas: this.oscGateWas, ...(this.fm ? { fm: { ...this.fm } } : {}),
       env: this.env, envUp: this.envUp, gateWas: this.gateWas,
       ic1: this.ic1, ic2: this.ic2,
       sm: { ...this.sm }, rng: this.rng,
@@ -175,7 +176,7 @@ class SongEngine {
         else {
           const freshHand = !this.playing && (this.keyMark < 0 || this.quiet > this.sr / 2);
           this.quiet = 0; // record from this exact sample, even after a silence, so a replay lines up
-          this.key = m.deg; this.keyPitch = degToOct(m.deg, this.p && this.p.scale); this.gateWas = false;
+          this.key = m.deg; this.keyPitch = degToOct(m.deg, this.p && this.p.scale); this.gateWas = false; if (this.fm) this.fm.gate = false;
           if (freshHand) { this.keyMark = this.total; this.mark('hand'); this.saveSnap(); }
         }
         this.logEv({ t: 'key', deg: m.deg });
@@ -424,6 +425,7 @@ class SongEngine {
       ic1: st.ic1, ic2: st.ic2, rng: st.rng,
       key: st.key, keyPitch: st.keyPitch, sinceKey: st.sinceKey
     });
+    e.fm = st.fm ? { ...st.fm } : null;
     e.sm = { fxT: 0.28, ...st.sm };
     e.v.set(st.v.slice(0, e.v.length));
     e.pats = [Array(8).fill(0), Array(8).fill(0), Array(8).fill(0), Array(8).fill(0)];
@@ -439,7 +441,7 @@ class SongEngine {
       const preLen = Math.round(preBars * 16 * e.stepLen());
       const sw = Math.max(0, Math.min(100, e.swing || 0)) / 100 / 3;
       const hasPitch = e.ins[0].includes(0);
-      if ((e.p.oscWave || 0) < 4 && !e.ins[1].length) {
+      if (((e.p.oscWave || 0) < 4 || e.p.oscWave === 6) && !e.ins[1].length) {
         let totalCycles = 0, lastOct = saved.v[0] || 0;
         for (let s = 0; s < 16; s++) {
           const stepNum = saved.step + 1 + s, st8 = (stepNum >> 1) & 7;
@@ -449,6 +451,7 @@ class SongEngine {
           totalCycles += Math.min(0.45, 110 * Math.pow(2, oct) / e.sr) * dur;
         }
         e.phase = (((saved.phase - preBars * totalCycles) % 1) + 1) % 1;
+        if (e.fm) e.fm.ph = (((saved.fm.ph - preBars * totalCycles * SongEngine.fmRatio(e.p)) % 1) + 1) % 1;
       }
       if (!e.ins[2].length) {
         const lr = (e.p.lfoShape === 4 && e.lfoEnv) ? Math.min(30, (e.p.lfoRate / 2) / e.lfoSliceDur) : Math.min(60, e.p.lfoRate || 0);
@@ -465,6 +468,7 @@ class SongEngine {
         ic1: saved.ic1, ic2: saved.ic2, rng: saved.rng,
         key: saved.key, keyPitch: saved.keyPitch, sinceKey: saved.sinceKey
       });
+      e.fm = saved.fm ? { ...saved.fm } : null;
       e.sm = { ...saved.sm };
       e.v.set(saved.v.slice(0, e.v.length));
     }
@@ -480,7 +484,7 @@ class SongEngine {
           e.prepSources();
         } else if (ev.t === 'key') {
           if (ev.deg == null) { e.key = null; e.sinceKey = 0; }
-          else { e.key = ev.deg; e.keyPitch = degToOct(ev.deg, e.p.scale); e.gateWas = false; }
+          else { e.key = ev.deg; e.keyPitch = degToOct(ev.deg, e.p.scale); e.gateWas = false; if (e.fm) e.fm.gate = false; }
         }
       }
       const nextAt = ei < evs.length ? Math.min(recipe.len, evs[ei].at) : recipe.len;
@@ -710,6 +714,24 @@ class SongEngine {
     this.emit({ t: 'captured', id, d, sr: this.sr, short, ...hp, recipe });
   }
   sum(k) { const a = this.ins[k]; let s = 0; for (let i = 0; i < a.length; i++) s += this.v[a[i]]; return s; }
+  static fmRatio(p) { return Math.max(0.25, Math.min(16, p.fmRatio ?? 2)); }
+  // Two operators: a second sine bends the phase of the first. ratio is its speed next to the note, and amt how far it bends.
+  // Each strike opens the bend fully, then it falls to tail. That is separate from the Envelope, which still shapes loudness.
+  fmVoice(p, dt, gate) {
+    const ratio = SongEngine.fmRatio(p), amt = p.fmAmt ?? 0.3, tail = p.fmTail ?? 0.2;
+    // On whole and half ratios the two sines must line up, or the same knobs would give a different tone each time
+    const lock = f => { const w = this.phase * ratio; let best = f.ph, d = 2; for (let k = 0; k < 2; k++) { const x = (w + k * (ratio % 1)) % 1, y = Math.abs(((x - f.ph) % 1 + 1.5) % 1 - 0.5); if (y < d) { d = y; best = x; } } f.ph = best; };
+    let f = this.fm;
+    if (!f) { f = this.fm = { ph: 0, env: tail, up: false, gate: false, amt }; lock(f); }
+    if (gate && !f.gate) { f.up = true; if (Number.isInteger(Math.round(ratio * 200) / 100)) lock(f); }
+    f.gate = gate;
+    if (f.up) { f.env += (1.05 - f.env) * (1 - Math.exp(-1 / (0.0012 * this.sr))); if (f.env >= 1) { f.env = 1; f.up = false; } }
+    else f.env += (tail - f.env) * (1 - Math.exp(-4 / ((p.fmFall ?? 1) * this.sr)));
+    f.amt += (amt - f.amt) * (1 - Math.exp(-1 / (0.011 * this.sr)));
+    f.ph += dt * ratio; f.ph -= Math.floor(f.ph);
+    const room = Math.max(0, 0.62 * (0.5 / dt - 1) / ratio - 1.5); // partials that fit below the top of the range: bend less on high notes, so none fold back down
+    return Math.sin(6.283185307 * this.phase + Math.min(8 * f.amt * f.amt * f.env, room) * Math.sin(6.283185307 * f.ph));
+  }
   render(out, n) {
     const p = this.p, sr = this.sr, v = this.v, sm = this.sm;
     if (!p) { out.fill(0); return; }
@@ -758,6 +780,7 @@ class SongEngine {
       // Oscillator (wave 5 = Pad Sample source, pitched + FM-able + auto level-matched)
       const oct = Math.max(-6, Math.min(7, this.sum(0) + (p.oscTune + this.tr) / 12 + this.sum(1) * p.oscMod * 4));
       let o;
+      if (p.oscWave !== 6) this.fm = null;
       if (p.oscWave === 5) {
         if (p.oscSrc && this.samples[p.oscSrc.sid]) {
           const s = this.samples[p.oscSrc.sid], d = s.d, nS = d.length, src = p.oscSrc;
@@ -789,6 +812,7 @@ class SongEngine {
         else if (p.oscWave === 1) o = 1 - 4 * Math.abs(ph - 0.5);
         else if (p.oscWave === 2) o = 2 * ph - 1 - blep(ph, dt);
         else if (p.oscWave === 3) o = (ph < 0.5 ? 1 : -1) + blep(ph, dt) - blep((ph + 0.5) % 1, dt);
+        else if (p.oscWave === 6) o = this.fmVoice(p, dt, v[1] > 0.5);
         else o = this.rand();
       }
       v[4] = o * 0.8;

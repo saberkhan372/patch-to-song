@@ -686,7 +686,7 @@ function loadLinks() {
     ${cut('const BASE =', 'function ratchetTeeth')}
     ${cut('function aidOf', 'function padParentAids')}
     let S = fresh();
-    ${cut('const CLAMP =', 'function startMakePuzzle')}
+    ${cut('const FM =', 'function startMakePuzzle')}
     ${cut('const MAX_SONG_HASH', 'function renderSharedBar')}
     return { get S() { return S; }, smp, pad, clone, mkPart, encodeSongPayload, decodeSongUrl, encodePuzzle, decodePuzzle, puzzleMatches };
   `)(SongEngine, OUTS, INS);
@@ -1148,4 +1148,34 @@ test('Ripple and the loop check reach the last pad of an 8-pad family, in either
     const at = n => app.S.pads.find(p => p.name === 'Gen ' + n).aid;
     assert.equal(f.findDescendants(at(0)).length, 7); assert.equal(f.wouldCycle(at(0), at(7)), true); assert.equal(f.wouldCycle(at(7), at(0)), false);
   }
+});
+
+test('FM sounds travel in links exactly, say version 2, and leave every other link at version 1', () => {
+  const fm = { oscWave: 6, fmRatio: 3.52, fmAmt: .5, fmFall: 1.5, fmTail: .3, envR: 1.2, filtCut: 14000, filtRes: 0 };
+  const p = gated(fm), c = catchBar(p); assert.ok(c.recipe.st.fm);
+  const r = viaLink(c); assert.ok(relRms(c.d, r.d) < .002, `${relRms(c.d, r.d)}`);
+  assert.equal(JSON.parse(Buffer.from(r.enc.code, 'base64url')).v, 2); assert.equal(r.q.patch.p.fmRatio, 3.52); assert.deepEqual(Object.keys(r.q.recipe.st.fm).sort(), ['amt', 'env', 'gate', 'ph', 'up']);
+  const moved = catchWith(p, (e, i) => { if (i === Math.round(bar * 1.4 / 128) * 128) { const q = structuredClone(p); q.p.fmAmt = .9; q.p.fmRatio = 2; e.msg({ t: 'patch', patch: q }); } });
+  assert.ok(relRms(moved.d, viaLink(moved).d) < .005, `${relRms(moved.d, viaLink(moved).d)}`);
+  const enter = catchWith(gated({}), (e, i) => { if (i === Math.round(bar * 1.4 / 128) * 128) e.msg({ t: 'patch', patch: p }); }), en = viaLink(enter);
+  assert.ok(relRms(enter.d, en.d) < .02); assert.equal(JSON.parse(Buffer.from(en.enc.code, 'base64url')).v, 2, 'FM reached only by a later knob move still counts');
+  const saw = viaLink(catchBar(gated({}))); const o = JSON.parse(Buffer.from(saw.enc.code, 'base64url')); assert.equal(o.v, 1); assert.doesNotMatch(JSON.stringify(o), /"fm/);
+});
+
+test('damaged FM values in a link are held in range and never go bad', () => {
+  const app = loadLinks(), c = catchBar(gated({ oscWave: 6, fmRatio: 2 })); app.smp.s1 = { d: c.d, sr }; app.S.pads[3] = app.pad('S', 's1', JSON.parse(c.patch), false, c.recipe);
+  const o = JSON.parse(Buffer.from(app.encodeSongPayload().code, 'base64url')), it = o.pads.find(x => x?.k === 'r');
+  for (const [fm, p] of [[[9, -4, 1, 1, 1e9], { fmRatio: 1e9, fmAmt: -5 }], ['x', { fmFall: 'x', fmTail: null }], [[1], {}], [null, { fmRatio: 0 }]]) {
+    const z = structuredClone(o), t = z.pads[o.pads.indexOf(it)]; t.fm = fm; Object.assign(t.patch.p, p);
+    const out = app.decodeSongUrl('#song=' + Buffer.from(JSON.stringify(z)).toString('base64url')); const q = out.data.pads.find(x => x?.name === 'S');
+    assert.ok(q && out.localSmp[q.sid].d.every(x => Number.isFinite(x) && Math.abs(x) < 4)); assert.ok(q.patch.p.fmRatio >= .25 && q.patch.p.fmRatio <= 16);
+  }
+});
+
+test('FM puzzles: the FM knobs count only while the FM wave is on, and Ratio has to be close', () => {
+  const app = loadLinks(), a = gated({ oscWave: 6, fmRatio: 2, fmAmt: .5, fmFall: 1, fmTail: .2 }), w = (over) => { const q = structuredClone(a); Object.assign(q.p, over); return q; };
+  assert.equal(app.puzzleMatches(w({ fmRatio: 2.02, fmAmt: .55 }), a), true);
+  for (const over of [{ fmRatio: 2.2 }, { fmAmt: .8 }, { fmFall: 3 }, { fmTail: .7 }, { oscWave: 0 }]) assert.equal(app.puzzleMatches(w(over), a), false, JSON.stringify(over));
+  assert.equal(app.puzzleMatches(w({ oscWave: 2, fmRatio: 9 }), w({ oscWave: 2 })), true);
+  const back = app.decodePuzzle('#puzzle=' + app.encodePuzzle({ v: 1, ok: a, bad: w({ fmRatio: 5 }) })); assert.equal(back.bad.p.fmRatio, 5);
 });

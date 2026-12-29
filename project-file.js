@@ -4,7 +4,7 @@
    re-rendered, so audio comes back sample for sample and any unzip tool can get the sounds out without this app. */
 const ProjectFile = (() => {
 const { OUTS: outs, INS: ins } = typeof module !== 'undefined' ? require('./engine.js') : { OUTS, INS };
-const FORMAT = 'patch-to-song', VERSION = 1, EXT = '.patchsong', MIME = 'application/octet-stream';
+const FORMAT = 'patch-to-song', VERSION = 2, EXT = '.patchsong', MIME = 'application/octet-stream';
 const LIMITS = {
   bytes: 128 * 2 ** 20, // whole file. Eight full 30 s tapes at 48 kHz are 46 MB
   json: 32 * 2 ** 20, // project.json. A catch made while sweeping a knob keeps every move
@@ -40,7 +40,7 @@ const flag = (v, at) => v == null || v === true || v === false || v === 0 || v =
 const id = (v, at) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v) && !(v in {}) ? v : bad(at, 'is not a sound id'); // ids become object keys
 
 // Knob ranges. Same as CLAMP in app.js, which a test checks. Those without a ! can be missing from older songs.
-const KNOBS = { oscWave: [0, 5, 1, '!'], oscTune: [-24, 24, 1, '!'], oscMod: [0, 1, 0, '!'], lfoRate: [.05, 30, 0, '!'], lfoShape: [0, 4, 1, '!'], envA: [.001, 2, 0, '!'], envD: [.02, 3, 0, '!'], envS: [0, 1, 0, '!'], envR: [.02, 4, 0, '!'], filtMode: [0, 2, 1], filtCut: [40, 14000, 0, '!'], filtRes: [0, 1, 0, '!'], filtMod: [-1, 1, 0, '!'], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1, 0, '!'], outVol: [0, 1, 0, '!'] };
+const KNOBS = { oscWave: [0, 6, 1, '!'], oscTune: [-24, 24, 1, '!'], oscMod: [0, 1, 0, '!'], fmRatio: [.25, 16], fmAmt: [0, 1], fmFall: [.02, 4], fmTail: [0, 1], lfoRate: [.05, 30, 0, '!'], lfoShape: [0, 4, 1, '!'], envA: [.001, 2, 0, '!'], envD: [.02, 3, 0, '!'], envS: [0, 1, 0, '!'], envR: [.02, 4, 0, '!'], filtMode: [0, 2, 1], filtCut: [40, 14000, 0, '!'], filtRes: [0, 1, 0, '!'], filtMod: [-1, 1, 0, '!'], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1, 0, '!'], outVol: [0, 1, 0, '!'] };
 function span(v, at) {
   if (!(num(v.end, at + '.end', 0, 1) > num(v.start, at + '.start', 0, 1))) bad(at, 'ends before it starts');
 }
@@ -72,6 +72,9 @@ function recipe(r, at, seen) { // everything regrow() reads. A wild tempo or len
   for (const k of ['oscPos', 'keyPitch', 'sinceKey']) maybe(st[k], num, here + '.' + k, -1e12, 1e12);
   for (const x of list(st.v, here + '.v', 1, 64)) num(x, here + '.v');
   for (const k in obj(st.sm, here + '.sm')) num(st.sm[k], here + '.sm.' + k);
+  if (st.fm != null) { // the FM wave's own memory
+    const fm = obj(st.fm, here + '.fm'); num(fm.ph, here + '.fm.ph', 0, 1); num(fm.env, here + '.fm.env', 0, 1); num(fm.amt, here + '.fm.amt', 0, 1); flag(fm.up, here + '.fm.up'); flag(fm.gate, here + '.fm.gate');
+  }
   list(r.evs ?? [], at + '.evs', 0, LIMITS.events).forEach((e, i) => {
     const ev = at + '.evs[' + i + ']'; num(obj(e, ev).at, ev + '.at', 0, 1e9);
     if (e.t === 'key') maybe(e.deg, int, ev + '.deg', 0, 10);
@@ -195,7 +198,9 @@ function encodeProject(data, meta = {}) {
   const missing = [...seen].filter(k => !Object.hasOwn(smp, k));
   const size = samples.reduce((n, x) => n + x.frames * 4 + 256, 0);
   if (samples.length > LIMITS.samples || size > LIMITS.bytes) fail('too-big', samples.length + ' sounds, ' + size + ' bytes');
-  const json = new TextEncoder().encode(JSON.stringify({ format: FORMAT, version: VERSION, name: cleanName(meta.name), ...(meta.savedAt ? { savedAt: new Date(meta.savedAt).toISOString() } : {}), samples, missing, song: s }));
+  // Files say version 2 only when a sound uses the FM wave, so older copies of the app still open everything else
+  const version = /\\?"oscWave\\?":6\b/.test(JSON.stringify(s)) ? 2 : 1;
+  const json = new TextEncoder().encode(JSON.stringify({ format: FORMAT, version, name: cleanName(meta.name), ...(meta.savedAt ? { savedAt: new Date(meta.savedAt).toISOString() } : {}), samples, missing, song: s }));
   if (json.length > LIMITS.json || size + json.length > LIMITS.bytes) fail('too-big', 'the song data is ' + json.length + ' bytes');
   for (const x of samples) audio.push([x.file, toWav(smp[x.id])]);
   return zip([['project.json', json], ...audio]);
