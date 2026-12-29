@@ -94,10 +94,10 @@ const REFERENCE_9 = {
   'Bare parts': 0.24830413,
 };
 
-test('all 24 presets are grouped, explained in 1 sentence, distinct, and level-balanced', () => {
+test('all 38 presets are grouped, explained in 1 sentence, distinct, and level-balanced', () => {
   const groupedNames = PRESET_GROUPS.flatMap(g => g.items);
   const presetNames = Object.keys(PRESETS);
-  assert.equal(presetNames.length, 24, 'Expected 21 existing presets and three FM presets');
+  assert.equal(presetNames.length, 38, 'Expected 24 earlier presets, six in Lead Lab and eight in Drum Lab');
   assert.deepEqual([...groupedNames].sort(), [...presetNames].sort());
 
   const rendered = new Map();
@@ -120,7 +120,8 @@ test('all 24 presets are grouped, explained in 1 sentence, distinct, and level-b
         `Original preset ${name} RMS drifted: got ${m.rms}, expected ${REFERENCE_9[name]}`,
       );
     } else {
-      assert.ok(m.rms >= 0.06 && m.rms <= 0.14, `New preset ${name} RMS out of balanced range: ${m.rms}`);
+      const floor = meta.family === 'Drum Lab' ? 0.04 : 0.06; // short hits have gaps between them
+      assert.ok(m.rms >= floor && m.rms <= 0.14, `New preset ${name} RMS out of balanced range: ${m.rms}`);
       assert.ok(m.peak < 0.6, `New preset ${name} peak too hot: ${m.peak}`);
     }
 
