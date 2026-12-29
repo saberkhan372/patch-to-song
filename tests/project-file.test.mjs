@@ -208,7 +208,7 @@ test('things that are not projects', () => {
 });
 
 test('a newer version is named as such before anything else is judged', () => {
-  rejects(edit(encodeProject(starter()), (m) => { m.version = 2; m.song = { who: 'knows' }; }), 'newer-version', /2/);
+  rejects(edit(encodeProject(starter()), (m) => { m.version = 3; m.song = { who: 'knows' }; }), 'newer-version', /3/);
   for (const v of [0, -1, 1.5, '1', null]) rejects(edit(encodeProject(starter()), (m) => { m.version = v; }), 'damaged', /version/);
 });
 
@@ -274,7 +274,7 @@ test('song values that would crash or hang the app later', () => {
   const set = (path, v) => (m) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((o, k) => o[k], m.song)[last] = v; };
   const file = encodeProject(family());
   for (const [path, v] of [
-    ['v', 2], ['bpm', 0], ['bpm', 1e9], ['bpm', '100'], ['swing', -5], ['patch', null], ['patch.p.envA', null], ['patch.p.filtCut', 1e9], ['patch.p.oscWave', 6], ['patch.p.oscWave', 1.5], ['patch.p.notes', [0]], ['patch.cables', ['osc.out>nowhere']], ['patch.cables', 'x'],
+    ['v', 2], ['bpm', 0], ['bpm', 1e9], ['bpm', '100'], ['swing', -5], ['patch', null], ['patch.p.envA', null], ['patch.p.filtCut', 1e9], ['patch.p.oscWave', 7], ['patch.p.fmAmt', 1.1], ['patch.p.fmRatio', 0], ['patch.p.fmFall', 7], ['patch.p.fmTail', -1], ['patch.p.oscWave', 1.5], ['patch.p.notes', [0]], ['patch.cables', ['osc.out>nowhere']], ['patch.cables', 'x'],
     ['pads', []], ['pads.4', 'x'], ['pads.4.sid', '__proto__'], ['pads.4.sid', '<img>'], ['pads.4.sid', 7], ['pads.4.start', 0.5], ['pads.4.end', 2], ['pads.4.end', 0], ['pads.4.gain', 1e6], ['pads.4.semi', 900], ['pads.4.rev', 'yes'], ['pads.4.name', 'x'.repeat(9999)], ['pads.4.drum', { kit: 0, role: 9 }],
     ['pads.4.recipe.len', 1e12], ['pads.4.recipe.len', 0], ['pads.4.recipe.st.step', -2], ['pats.0.0', 65536], ['pats.0.0', -1], ['pads.4.recipe.sr', 1e7], ['pads.4.recipe.st', null], ['pads.4.recipe.st.bpm', 1e-9], ['pads.4.recipe.st.v', null], ['pads.4.recipe.st.toNext', null], ['pads.4.recipe.patch', null], ['pads.4.recipe.evs', [{ at: null, t: 'key', deg: 1 }]], ['pads.4.recipe.evs', [{ at: 1, t: 'patch', patch: '{' }]], ['pads.4.recipe.evs', Array(30000).fill({ at: 1, t: 'key', deg: 1 })],
     ['pads.4.patch.p.lfoSrc.end', 0], ['pats', [[1]]], ['pats.0.0', 1e9], ['pats.0.0', 0.5], ['acc', 'x'], ['song', 'x'], ['song.0.pat', 9], ['song.0.bars', 1e9], ['song.0', null], ['deps', []], ['deps.fam-bass.sid', 'other'], ['deps.fam-bass.recipe.len', 1e12],
@@ -311,4 +311,17 @@ test('encoding refuses what decoding would refuse', () => {
 test('the codec cannot reach the page or storage', () => {
   const src = readFileSync(new URL('../project-file.js', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
   assert.doesNotMatch(src, /\b(document|window|globalThis|self|indexedDB|localStorage|navigator|fetch|setTimeout|Date\.now|Math\.random)\b/);
+});
+
+test('FM sounds round-trip bit for bit in a version 2 file; everything else stays version 1', () => {
+  const s = clone(box.fresh()), e = new SongEngine(44100); let got; e.emit = (m) => { if (m.t === 'captured') got = m; };
+  const p = box.mk({ oscWave: 6, fmRatio: 3.52, fmAmt: .5, fmFall: 2, fmTail: .4 }); e.msg({ t: 'patch', patch: p }); e.msg({ t: 'set', v: { bpm: 120, pats: s.pats, song: [], pads: [], patchOn: true } }); e.msg({ t: 'play', mode: 'loop' });
+  const b = new Float32Array(128); for (let i = 0; i < 180000; i += 128) e.render(b, 128); e.msg({ t: 'capture', src: 'patch', beats: 4, id: 'patch' });
+  box.smp['fm-one'] = { d: got.d, sr: 44100 }; s.pads[3] = box.pad('Bell', 'fm-one', p, false, got.recipe);
+  const song = saved(s), file = encodeProject(song), back = decodeProject(file);
+  assert.equal(back.meta.version, 2); assert.deepEqual(clone(back.data.s), clone(song.s)); assert.deepEqual(back.data.smp['fm-one'].d, got.d);
+  assert.deepEqual(SongEngine.regrow(back.data.s.pads[3].recipe, {}).d, SongEngine.regrow(got.recipe, {}).d);
+  for (const x of [starter(), demo(), family()]) assert.equal(decodeProject(encodeProject(x)).meta.version, 1);
+  for (const [k, v] of [['ph', 2], ['env', 'x'], ['amt', null], ['up', 3]]) rejects(edit(file, (m) => { m.song.pads[3].recipe.st.fm[k] = v; }), 'invalid', /fm/, k);
+  delete box.smp['fm-one'];
 });

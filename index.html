@@ -253,6 +253,7 @@ label.p output{color:var(--ink);font-weight:700;font-variant-numeric:tabular-num
 #m-filter .num,#m-fx .num{flex:0 0 58px}#m-filter .num+.num,#m-fx .num+.num{flex-basis:46px}
 #m-env .num{flex:1 1 auto;padding-inline:3px}
 .params.compact label.p{font-size:var(--t4)}.params.compact label.p output{font-size:var(--t3)}
+#fmKnobs .num{flex:1 1 0;min-width:0;padding-inline:3px}#fmKnobs[hidden]{display:none}#m-osc .waves svg{max-width:100%}
 .num output{color:var(--ink);font-size:var(--t3);font-weight:700;font-variant-numeric:tabular-nums}
 .num input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
 .num:hover{border-color:var(--soft)}
@@ -618,8 +619,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #rowTop{flex:0 1 196px;min-height:172px;grid-template-columns:1.5fr 1.25fr .95fr}
   #rowBot{flex:0 1 224px;min-height:204px}
   #patchBay{flex:1 1 56px;min-height:40px}
-  #m-filter .params.compact,#m-fx .params.compact{flex-wrap:wrap;gap:2px 4px}
-  #m-filter .num,#m-fx .num,#m-filter .num+.num,#m-fx .num+.num{flex:1 1 40%;min-height:30px}
+  #m-filter .params.compact,#m-fx .params.compact,#fmKnobs{flex-wrap:wrap;gap:2px 4px}
+  #m-filter .num,#m-fx .num,#m-filter .num+.num,#m-fx .num+.num,#fmKnobs .num{flex:1 1 40%;min-height:30px}
   #m-filter .params.compact label.p,#m-fx .params.compact label.p{flex:1 0 100%}
 }
 @media(max-width:760px){
@@ -660,6 +661,121 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #projectList button{display:grid;text-align:left;gap:3px;padding:9px 12px;background:var(--bg);overflow-wrap:anywhere}
 #projectList small{color:var(--soft)}
 #appMenu .menu{max-height:calc(100dvh - 155px);overflow-y:auto}
+/* Perform and Pocket share one instrument. Only the orientation changes. */
+[data-view=perform] #handBar,[data-view=perform] #padsWrap,[data-view=perform] #tapeBar{display:none}
+[data-view=perform] #deck{display:none}
+[data-view=perform] #deck.placing{display:flex}
+[data-view=perform] #deck.placing #padsWrap{display:block}
+[data-view=perform] #tapeSlot:has(#placeBar:not([hidden]),#sharedBar:not([hidden]),#rippleBar:not([hidden]),#note:not([hidden])){min-height:52px}
+#perform{flex:1 0 auto;gap:10px;min-height:415px}
+#perform [hidden]{display:none!important}
+#stageWrap{min-height:68px;flex:1 0 75px;max-height:30vh}
+#performHands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;flex:3 0 227px}
+.perfPanel{display:flex;flex-direction:column;min-width:0;gap:10px;padding:12px;border-radius:var(--r-panel);background:var(--plate);border:1.5px solid var(--line);box-shadow:0 2px var(--lip)}
+.perfHead{display:flex;gap:7px;align-items:center;min-height:44px}
+.perfHead h2{margin-right:auto;font-size:20px;letter-spacing:-.03em}
+.perfHead button,.perfHead select,#perfBar button{min-height:40px;font-weight:650}
+.perfHead .seg,.perfHead button,.perfHead h2{flex-shrink:0;white-space:nowrap}
+#perfVoice{min-width:0;max-width:40%;text-overflow:ellipsis;margin-left:4px}
+@media(max-width:875px){
+ #perfVoice{padding-left:6px;padding-right:20px;background-position:right 5px center;font-size:13px}
+ #holdNote span{display:none}
+}
+#shapeTarget{min-width:0;max-width:46%;text-overflow:ellipsis}
+#shapeKeep{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#playGrid{display:grid;flex:1;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:9px}
+#playGrid button{display:flex;position:relative;justify-content:center;align-items:center;min-height:52px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:var(--sound);color:var(--ink);border:1px solid var(--sound-edge);box-shadow:inset 0 1px #ffffff50,0 3px var(--sound-lip);padding:4px;font-weight:700;font-size:clamp(20px,2vw,34px)}
+#playGrid button:disabled{background:var(--well);border-color:var(--lip);box-shadow:none}
+#playGrid small{position:absolute;left:7px;top:6px;font-size:12px;color:var(--ink)}
+#playGrid.padMode button{font-size:clamp(12px,1.4vw,19px);line-height:1.05;overflow-wrap:anywhere}
+#playGrid.padMode button.selected{outline:3px solid var(--ink);outline-offset:1px}
+#playGrid button.sounding{background:var(--time);transform:translateY(2px);box-shadow:0 1px var(--time-edge)}
+#perfXYWrap{flex:1;max-width:none;display:block;min-height:116px;position:relative;background:var(--screen);border-radius:8px}
+#perfXY{position:absolute;inset:0;height:100%;width:100%;background:radial-gradient(#524955 1px,transparent 1px) center/20px 20px}
+#perfXYWrap span{position:absolute;background:var(--screen);border-radius:3px;padding:3px 6px;color:var(--plate);font-weight:650;pointer-events:none;font-size:14px}
+#axisTop,#axisBottom{left:50%;transform:translateX(-50%)}#axisTop{top:4px}#axisBottom{bottom:4px}
+#axisLeft,#axisRight{top:50%;transform:translateY(-50%)}#axisLeft{left:4px}#axisRight{right:4px}
+#perfInfo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;min-height:44px}
+#perfHint{margin:0;font-weight:600}#shapeValues{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:650;color:#234a63}
+#perfNext{font-size:var(--t3);font-weight:650}
+#perfBar{flex-wrap:nowrap}
+#perfBar button{padding:0 10px}
+#perfCue button{min-width:38px}
+#perfBar #perfCatch{background:var(--sound);color:var(--ink);border-color:var(--sound-edge)}
+@media(max-width:1000px){
+ #perfBar{padding:4px;gap:4px}#perfBar button,.perfHead button{padding:0 7px;font-size:13px}
+ .perfHead{gap:4px}.perfHead h2{font-size:16px}.perfHead select{font-size:14px}
+ .perfPanel{padding:7px}#performHands{gap:8px}#perfNext{font-size:0}
+}
+@media(max-width:760px),(max-height:520px){
+ [data-view=perform] #dareBtn,[data-view=perform] #earBtn,[data-view=perform] header h1,[data-view=perform] #takePill,[data-view=perform] .tempo{display:none}
+ #perform{gap:6px;min-height:0}
+ #perfBar{flex-wrap:wrap;gap:5px}
+ #stageWrap{flex-basis:54px;min-height:50px;max-height:13svh}
+ #stageHud{top:5px;left:9px;right:9px}#stagePart{font-size:14px}
+ #playGrid{gap:6px}#playGrid small{display:none}#playGrid button{min-height:46px}
+ #perfInfo{flex-wrap:wrap;gap:3px;min-height:0;font-size:13px;padding:2px 4px}
+ #shapeValues{font-size:12px}#perfXYWrap span{font-size:12px}
+ .perfPanel{gap:5px;padding:6px 6px 9px}
+ #perfBar button,.perfHead button{min-height:36px;padding:0 6px}
+ #perfCue{gap:4px}#perfCue button{min-width:34px}
+}
+@media(max-width:650px) and (orientation:portrait){
+ #performHands{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1fr;flex:3 0 363px}
+ #perfBar{justify-content:space-between}#perfBar #perfNext{display:none}
+ #perfBar #perfCue{flex:1}#perfCue button{min-width:26px;flex:1}
+ #perfBar #perfCatch{order:1}#perfFx,#perfCover,#perfRec,#perfCatch{flex:auto}
+ #perfBar #perfMode{min-width:37%}#perfMode button{flex:1}
+ #perfBar #perfCue:not([hidden]){min-width:52%}
+ #stageMeta{font-size:10px}
+ #perfInfo{align-content:start;min-height:52px}#shapeValues{order:-1;width:100%}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #stageWrap{display:none}#performHands{flex:1 0 170px}
+ #perfBar{flex-wrap:nowrap}#perfBar button{font-size:12px;padding:0 4px}
+ #perfBar #perfCover{display:none}
+ #perfInfo{min-height:28px}
+ #perfXYWrap{min-height:99px}
+}
+@media(max-width:360px),(max-height:610px) and (max-width:650px){
+ #stageWrap{display:none}
+ .perfHead h2{font-size:14px}
+ #performHands{flex-basis:322px}
+ #perfXYWrap{min-height:98px}
+}
+#perfHint{max-width:68ch}
+#perfInfo{align-content:center}
+#perfCatch{white-space:nowrap}
+#playGrid button span{max-width:100%}
+#shapeTarget{flex-shrink:1}
+@media (max-width:540px){
+ [data-view=perform] #viewSeg{order:3;flex:auto}
+ [data-view=perform] #viewSeg button{flex:1}
+ #perfBar button{font-size:12px;padding:0 5px}
+ #perfBar{gap:4px}
+ #perfBar #perfMode{min-width:38%}
+ #perfBar #perfCue:not([hidden]){min-width:55%}
+ #perfInfo{font-size:12px}
+}
+@media (max-width:350px){
+ #perfBar button{font-size:11px;padding:0 3px}
+ #perfBar #perfMode{min-width:35%}
+ .perfHead button,.perfHead select{font-size:12px}
+}
+@media (max-width:620px) and (orientation:landscape){
+ #perfBar button{font-size:11px;padding:0 2px}
+ #perfCue button{min-width:25px}
+ .perfHead button,.perfHead select{font-size:12px}
+}
+@media(max-width:360px) and (orientation:portrait){
+ #perform{gap:4px}
+ #performHands{flex-basis:310px;gap:5px}
+ .perfHead{min-height:35px}
+ #perfBar button,.perfHead button,.perfHead select{min-height:33px;height:33px}
+ #perfBar button{padding-inline:2px}
+ #perfBar{gap:3px}
+ #perfInfo{min-height:42px}
+}
 </style></head><body>
 <div id="penTip" aria-hidden="true" hidden></div><div id="penAim" aria-hidden="true" hidden></div>
 <header class="row">
@@ -735,11 +851,34 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
    <div id="perfBar">
     <div class="seg" id="perfMode" role="group" aria-label="Performance playback mode"><button id="pmLoop" aria-pressed="true">Loop</button><button id="pmSong" aria-pressed="false">Song</button></div>
     <div id="perfCue" role="group" aria-label="Launch pattern"></div>
-    <div id="perfXYWrap"><canvas id="perfXY" aria-label="Live master filter XY pad: drag sideways for Cutoff, up and down for Peak resonance"></canvas><button id="perfHold" aria-pressed="false" title="Hold live filter position on release">Hold</button></div>
-    <span class="grow"></span>
-    <button id="perfRec" aria-pressed="false">Rec take</button>
+    <span id="perfNext" class="grow"></span>
+    <button id="perfCatch">Catch</button>
+    <button id="perfFx" aria-controls="fxBay" aria-expanded="false">Pad FX</button>
+    <button id="perfRec" aria-pressed="false">Record audio</button>
     <button id="perfCover" title="Export 1080×1080 graphic-score album artwork">Cover PNG</button>
    </div>
+   <div id="performHands">
+    <div class="perfPanel">
+     <div class="perfHead"><h2>Play</h2>
+      <select id="perfVoice" aria-label="Preview a sound" title="Try a sound. Keep replaces your patch. Reset returns to it."><option value="">My patch</option></select>
+      <div class="seg" role="group" aria-label="Play surface"><button id="playNotes" aria-pressed="true">Keys</button><button id="playPads" aria-pressed="false">Pads</button></div>
+      <button id="holdNote" aria-label="Hold note" aria-pressed="false">Hold<span> note</span></button>
+     </div>
+     <div id="playGrid" role="group" aria-label="Live keys"></div>
+    </div>
+    <div class="perfPanel">
+     <div class="perfHead"><h2>Shape</h2>
+      <select id="shapeTarget" aria-label="Shape target"><option value="sound">Live patch</option><option value="send">Pad FX</option><option value="mix">Whole mix</option></select>
+      <button id="perfHold" aria-pressed="false" hidden>Hold filter</button>
+      <button id="shapeReset">Reset</button><button id="shapeKeep">Keep</button>
+     </div>
+     <div id="perfXYWrap">
+      <canvas id="perfXY" tabindex="0" aria-label="Shape sound" aria-describedby="shapeValues"></canvas>
+      <span id="axisTop"></span><span id="axisBottom"></span><span id="axisLeft"></span><span id="axisRight"></span>
+     </div>
+    </div>
+   </div>
+   <div id="perfInfo"><p id="perfHint" role="status"></p><output id="shapeValues" aria-live="off"></output></div>
   </section>
  </div>
  <div id="right">

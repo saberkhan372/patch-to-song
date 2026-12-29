@@ -772,7 +772,12 @@ test.describe('keyboard only and accessibility', () => {
 
   test('numeric scrubbers have accessible names', async ({ page: p }) => {
     const sliders = p.locator('#mods .num input');
-    await expect(sliders).toHaveCount(8);
+    await expect(sliders.filter({visible:true})).toHaveCount(8);
+    await p.selectOption('#preset','Tine keys');
+    await expect(sliders.filter({visible:true})).toHaveCount(12);
+    for (const [id, name] of Object.entries({fmRatio:'Ratio',fmAmt:'Amount',fmFall:'Fall',fmTail:'Tail'})) {
+      await expect(p.locator('#p-'+id)).toHaveAccessibleName('Oscillator '+name);
+    }
     const unnamed = await p
       .locator('#mods')
       .getByRole('slider', { name: '', exact: true })

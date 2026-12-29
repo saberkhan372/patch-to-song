@@ -94,10 +94,10 @@ const REFERENCE_9 = {
   'Bare parts': 0.24830413,
 };
 
-test('all 21 presets are grouped, explained in 1 sentence, distinct, and level-balanced', () => {
+test('all 24 presets are grouped, explained in 1 sentence, distinct, and level-balanced', () => {
   const groupedNames = PRESET_GROUPS.flatMap(g => g.items);
   const presetNames = Object.keys(PRESETS);
-  assert.equal(presetNames.length, 21, 'Expected 9 original + 12 new presets');
+  assert.equal(presetNames.length, 24, 'Expected 21 existing presets and three FM presets');
   assert.deepEqual([...groupedNames].sort(), [...presetNames].sort());
 
   const rendered = new Map();

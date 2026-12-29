@@ -12,8 +12,9 @@ const MODS = [
    params: [['envA', 'Attack', .001, 2, 1, sec], ['envD', 'Decay', .02, 3, 1, sec], ['envS', 'Sustain', 0, 1, 0, pct], ['envR', 'Release', .02, 4, 1, sec]], ins: { gate: 'Gate' }, outs: { out: 'Out' } },
  { id: 'lfo', name: 'LFO', role: 'modu', up: 1, say: 'Slowly moves a control', scope: 'lfo.out', pick: ['lfoShape', ['Sine', 'Square', 'Ramp', 'Random', 'Pad']],
    params: [['lfoRate', 'Rate', .05, 30, 1, v => S.patch.p.lfoShape === 4 ? (v / 2).toFixed(2) + '×' : hz(v)]], ins: { rate: 'Rate' }, outs: { out: 'Out' } },
- { id: 'osc', name: 'Oscillator', role: 'sound', say: 'Makes the raw tone', scope: 'osc.out', pick: ['oscWave', ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Pad']],
-   params: [['oscTune', 'Tune', -24, 24, 0, semi], ['oscMod', 'Wobble', 0, 1, 0, pct]], ins: { pitch: 'Pitch', mod: 'Wobble' }, outs: { out: 'Out' } },
+ { id: 'osc', name: 'Oscillator', role: 'sound', say: 'Makes the raw tone', scope: 'osc.out', pick: ['oscWave', ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Pad', 'FM']],
+   params: [['oscTune', 'Tune', -24, 24, 0, semi], ['oscMod', 'Wobble', 0, 1, 0, pct]],
+   more: [['fmRatio', 'Ratio', .25, 16, 1, v => String(+v.toFixed(v < 10 ? 2 : 1))], ['fmAmt', 'Amount', 0, 1, 0, pct], ['fmFall', 'Fall', .02, 4, 1, sec], ['fmTail', 'Tail', 0, 1, 0, pct]], ins: { pitch: 'Pitch', mod: 'Wobble' }, outs: { out: 'Out' } },
  { id: 'filter', name: 'Filter', role: 'sound', say: 'Removes part of the tone', scope: 'filter.out', pick: ['filtMode', ['Low', 'Band', 'High']],
    params: [['filtCut', 'Cutoff', 40, 14000, 1, hz], ['filtRes', 'Peak', 0, 1, 0, pct], ['filtMod', 'Sweep', -1, 1, 0, pct]], ins: { in: 'In', mod: 'Sweep' }, outs: { out: 'Out' } },
  { id: 'fx', name: 'Space', role: 'sound', say: 'Echo, room, or warm analog grit', scope: 'fx.out', pick: ['fxMode', ['Echo', 'Room', 'Grit']],
@@ -21,7 +22,7 @@ const MODS = [
  { id: 'amp', name: 'Amp', role: 'sound', strip: 1, say: 'Opens and shuts the sound', params: [['ampLevel', 'Level', 0, 1, 0, pct]], ins: { in: 'In', mod: 'Level' }, outs: { out: 'Out' } },
  { id: 'out', name: 'Out', role: 'sound', strip: 1, meter: 1, say: 'What you hear', params: [['outVol', 'Vol', 0, 1, 0, pct]], ins: { in: 'In' } },
 ];
-const ICON = { Sine: 'M1 8C5-3 8-3 12 8S19 19 23 8', Triangle: 'M1 8L6.500 2L17.500 14L23 8', Saw: 'M1 14L12 2V14L23 2V14', Square: 'M1 14V2H12V14H23V2', Ramp: 'M1 2L12 14V2L23 14V2', Noise: 'M1 9L4 3L7 13L10 5L13 11L16 2L19 14L23 7', Random: 'M1 10H6V3H12V13H17V6H23', Pad: 'M2 12L5 5L8 10L11 2L15 12L18 6L22 12' };
+const ICON = { FM: 'M1 8C2 3 4 3 5 8S8 13 9 8S10 3 11 8S12 13 13 8S14 3 15 8S18 13 19 8S22 3 23 8', Sine: 'M1 8C5-3 8-3 12 8S19 19 23 8', Triangle: 'M1 8L6.500 2L17.500 14L23 8', Saw: 'M1 14L12 2V14L23 2V14', Square: 'M1 14V2H12V14H23V2', Ramp: 'M1 2L12 14V2L23 14V2', Noise: 'M1 9L4 3L7 13L10 5L13 11L16 2L19 14L23 7', Random: 'M1 10H6V3H12V13H17V6H23', Pad: 'M2 12L5 5L8 10L11 2L15 12L18 6L22 12' };
 const modOf = port => MODS.find(m => m.id === port.split('.')[0]);
 const portName = port => { const m = modOf(port), k = port.split('.')[1]; return m.name + ' ' + ((OUTS.includes(port) ? m.outs : m.ins)[k]); };
 // time = steps, gates, playheads · modu = modulation · sound = audio. The rest are neutral screen tones.
@@ -41,10 +42,13 @@ const PRESETS = {
  'Sub 808': mk({ notes: [0, 0, 0, 2, 3, 0, 0, 1], on: 0b01001011, oscWave: 0, oscTune: -12, oscMod: .14, envA: .004, envD: .52, envS: .65, envR: .38, filtCut: 560, filtRes: .12, filtMod: 0, ampLevel: .72, outVol: .76 }, ['env.out>osc.mod']),
  'Wobble bass': mk({ notes: [0, 0, 0, 0, 2, 2, 3, 1], on: 0b11111111, oscWave: 3, oscTune: -12, lfoShape: 0, lfoRate: 3.33, envA: .008, envD: .5, envS: .82, envR: .2, filtCut: 360, filtRes: .58, filtMod: .52, ampLevel: .42, outVol: .60 }, ['lfo.out>filter.mod']),
  'Growl': mk({ oscWave: 3, oscTune: -12, lfoRate: 7, filtCut: 450, filtMod: .45, filtRes: .6, envS: .7, fxMode: 2, fxTime: .72, fxFeed: .62, fxMix: .55 }, ['lfo.out>filter.mod'], FX_BASE),
+ 'Reed bass': mk({ notes: [0, 0, 3, 0, 2, 0, 4, 1], on: 0b11011011, oscWave: 6, oscTune: 0, oscMod: 0, fmRatio: 1, fmAmt: .38, fmFall: .65, fmTail: .72, envA: .008, envD: 2, envS: .78, envR: .17, filtCut: 14000, filtRes: 0, filtMod: 0, ampLevel: .8, outVol: .55 }),
  // Keys & Plucks
  'Plucked kalimba': mk({ notes: [0, 3, 5, 7, 5, 3, 2, 5], on: 0b11111111, oscWave: 1, oscTune: 12, envA: .001, envD: .30, envS: .05, envR: .24, filtMode: 0, filtCut: 1100, filtRes: .42, filtMod: .42, fxMode: 1, fxTime: .40, fxFeed: .52, fxMix: .36, ampLevel: 1.0, outVol: .92 }, ['env.out>filter.mod'], FX_BASE),
  'Tremolo keys': mk({ notes: [0, 2, 4, 2, 5, 4, 2, 0], on: 255, oscWave: 1, oscTune: 0, lfoShape: 0, lfoRate: 5.5, envA: .012, envD: .45, envS: .68, envR: .28, filtCut: 1650, filtRes: .18, filtMod: 0, fxMode: 1, fxTime: .42, fxFeed: .5, fxMix: .34, ampLevel: .66, outVol: .74 }, ['lfo.out>amp.mod'], FX_BASE),
  'Glass bell': mk({ notes: [5, 8, 7, 10, 5, 8, 6, 9], on: 0b01011011, oscWave: 1, oscTune: 12, envD: 1.2, envS: 0, envR: 1.2, filtCut: 2500, filtMod: .2, oscMod: .02, fxMode: 0, fxTime: .34, fxFeed: .52, fxMix: .42 }, ['env.out>filter.mod'], FX_BASE),
+ 'Tine keys': mk({ notes: [0, 3, 5, 7, 6, 5, 2, 3], on: 0b01110111, oscWave: 6, oscTune: 12, oscMod: 0, fmRatio: 2, fmAmt: .36, fmFall: 1.1, fmTail: .16, envA: .008, envD: 2.2, envS: .28, envR: .6, filtCut: 14000, filtRes: 0, filtMod: 0, ampLevel: .8, outVol: .45 }),
+ 'Glass bell FM': mk({ notes: [0, 4, 2, 5, 3, 7, 5, 4], on: 0b01001001, oscWave: 6, oscTune: 24, oscMod: 0, fmRatio: 3.52, fmAmt: .45, fmFall: 2.8, fmTail: .44, envA: .008, envD: 3, envS: .37, envR: 2.1, filtCut: 14000, filtRes: 0, filtMod: 0, fxMode: 1, fxTime: .5, fxFeed: .5, fxMix: .25, ampLevel: .8, outVol: .5 }, [], FX_BASE),
  'Dub echo': mk({ notes: [0, 3, 5, 0, 7, 5, 3, 2], on: 0b01010011, oscWave: 2, oscTune: 0, envA: .003, envD: .16, envS: 0, envR: .12, filtCut: 1100, filtRes: .45, filtMod: .3, lfoRate: .55, fxMode: 0, fxTime: .42, fxFeed: .68, fxMix: .55 }, ['env.out>filter.mod', 'lfo.out>fx.mod'], FX_BASE),
  // Leads
  'Warm lead': mk({ notes: [0, 2, 3, 5, 7, 5, 3, 2], on: 0b11011110, oscWave: 2, oscTune: 12, oscMod: .035, lfoShape: 0, lfoRate: 5.2, envA: .025, envD: .42, envS: .65, envR: .35, filtCut: 1500, filtRes: .28, filtMod: .22, fxMode: 0, fxTime: .36, fxFeed: .44, fxMix: .30, ampLevel: .82, outVol: .82 }, ['lfo.out>osc.mod', 'env.out>filter.mod'], FX_BASE),
@@ -64,8 +68,8 @@ const PRESETS = {
  'Bare parts': { ...mk({}), cables: ['osc.out>out.in'] },
 };
 const PRESET_GROUPS = [
- { label: 'Bass', items: ['Rubber bass', 'Acid 303', 'Sub 808', 'Wobble bass', 'Growl'] },
- { label: 'Keys & Plucks', items: ['Plucked kalimba', 'Tremolo keys', 'Glass bell', 'Dub echo'] },
+ { label: 'Bass', items: ['Rubber bass', 'Acid 303', 'Sub 808', 'Wobble bass', 'Growl', 'Reed bass'] },
+ { label: 'Keys & Plucks', items: ['Plucked kalimba', 'Tremolo keys', 'Glass bell', 'Tine keys', 'Glass bell FM', 'Dub echo'] },
  { label: 'Leads', items: ['Warm lead', 'Hollow flute'] },
  { label: 'Pads & Textures', items: ['Breathing pad', 'Shimmer mist', 'Tape drift'] },
  { label: 'Experimental', items: ['Robot chatter', 'Laser zap', 'Radio storm'] },
@@ -77,9 +81,12 @@ const PRESET_META = {
  'Sub 808': { family: 'Bass', why: 'Envelope Out nudges Oscillator Wobble on a deep Sine wave for a punchy sub-bass thump.' },
  'Wobble bass': { family: 'Bass', why: 'LFO Out drives Filter Sweep steadily so the dark Square bass wobbles in rhythm.' },
  'Growl': { family: 'Bass', why: 'A fast LFO sweeps a resonant Filter before Space Grit saturates the low Square bass.' },
+ 'Reed bass': { family: 'Bass', why: 'In the FM Oscillator a 1:1 Ratio with a high Tail keeps the buzz going for as long as the note holds.' },
  'Plucked kalimba': { family: 'Keys & Plucks', why: 'Envelope Out pings Filter Sweep with near-zero Sustain, turning a Triangle wave into a woody pluck.' },
  'Tremolo keys': { family: 'Keys & Plucks', why: 'LFO Out joins Envelope Out at Amp Level, pulsing the warm Triangle tone in a vintage tremolo.' },
  'Glass bell': { family: 'Keys & Plucks', why: 'A long decaying Envelope opens Filter Sweep on a high Triangle tone feeding Space Echo.' },
+ 'Tine keys': { family: 'Keys & Plucks', why: 'In the FM Oscillator a 2:1 Ratio gives each note a bright strike that Fall quickly softens.' },
+ 'Glass bell FM': { family: 'Keys & Plucks', why: 'In the FM Oscillator an uneven 3.52:1 Ratio puts extra tones between the usual ones, so it rings like metal.' },
  'Dub echo': { family: 'Keys & Plucks', why: 'LFO Out plugs into Space Mod to bend Echo delay time while Envelope plucks the Filter.' },
  'Warm lead': { family: 'Leads', why: 'LFO Out adds gentle vibrato at Oscillator Wobble while Envelope brightens Filter Sweep into Echo.' },
  'Hollow flute': { family: 'Leads', why: 'A Band-pass Filter softens a Square wave while LFO Out adds breathy vibrato at Oscillator Wobble.' },
@@ -660,6 +667,7 @@ function shiverDescendants() {
     setTimeout(() => b.classList.remove('shiver'), 240);
   }
 }
+let performSurface;
 function sync(what) {
   ui.dirty = 1;
   scheduleDareEval();
@@ -675,6 +683,7 @@ function sync(what) {
     send({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx: S.fx, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song, patchOn: ui.live && !ui.rec } });
     tune();
   }
+  performSurface?.overlay(what);
 }
 /* Song parts in another key. Each living pad is played again from its recipe at the new pitch, one at a time so nothing stalls.
    These copies live only in memory: saves and links keep the recipe and the key. */
@@ -789,6 +798,7 @@ async function play(mode) {
   if (ui.mode === 'loop') did('play');
 }
 function stop(capped) {
+  if (ui.view === 'perform') performSurface.releaseNotes();
   const isCap = capped === true;
   ui.playing = false; ui.queued = null; stopProbe(); stopLoom(); send({ t: 'stop' });
   if (ui.rec) { const r = ui.rec; ui.rec = null; $('rec').textContent = 'Record pattern changes'; $('rec').classList.remove('on');
@@ -798,6 +808,8 @@ function stop(capped) {
   transport(); pattern();
 }
 function view(v) {
+  if (ui.view === 'perform' && v !== ui.view) performSurface.leave();
+  if (v === 'perform' && v !== ui.view) performSurface.enter(ui.view);
   clearAim(); stopProbe(); stopRipplePreview(); if (v !== ui.view) closeSlicer();
   ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song'], ['tPerform', 'perform']]) $(id).setAttribute('aria-pressed', n === v);
   $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); syncPerfUI(); note();
@@ -1164,7 +1176,7 @@ function openPadPatch(p) {
 }
 /* One Catch. It takes whatever you are holding: a picked bar, the tape under your fingers, or the live sound. */
 const HOLD_MS = 8000; // matches holdFade in index.html
-let holdTimer = 0;
+let holdTimer = 0, catchRetry = 0;
 function holding() {
   if (ui.rewind && past30 && pick >= 0) return 'bar';
   return ui.loomActive || ui.tapeReady ? 'tape' : 'live';
@@ -1187,7 +1199,8 @@ function easeTape() { // after letting go, Catch keeps the tape for a moment, th
   if (ui.tapeReady && !ui.loomActive && !(ui.rewind && loomBuf?.big)) holdTimer = setTimeout(dropTape, HOLD_MS);
   renderCatch();
 }
-async function capture() {
+async function capture(forceMix = false) {
+  clearTimeout(catchRetry); ui.capRetried = false;
   const h = holding(); ui.goal = target();
   if (h === 'bar') {
     const c = clipAt(pick), r = past30;
@@ -1196,19 +1209,25 @@ async function capture() {
     return;
   }
   await audio();
-  const src = h === 'tape' ? 'loom' : (ui.live ? ui.capSrc : 'all');
+  const src = h === 'tape' ? 'loom' : (ui.live && forceMix !== true ? ui.capSrc : 'all');
   send({ t: 'capture', src, beats: ui.capLen, id: src });
 }
 function landed(m, forceIdx) {
   if (!m.d) {
     if (m.id === 'loom') { if (!ui.loomActive) dropTape(); note('That moment has rolled off the tape. Grab it again, then Catch.'); }
     else if (ui.playing && !ui.capRetried) {
+      // The source displayed at Catch time can differ from the rack default.
+      // Retain that source for a single retry, even if the user changes views.
+      const src = m.id, beats = ui.capLen, run = ui.run, song = S;
       ui.capRetried = true;
-      setTimeout(() => { ui.capRetried = false; if (ui.playing) { const src = ui.live ? ui.capSrc : 'all'; send({ t: 'capture', src, beats: ui.capLen, id: src }); } }, 280);
-    } else note(ui.playing ? 'Let a beat play first, then press Catch.' : 'Nothing to catch yet. Press Play or hold a key, then Catch.');
+      catchRetry = setTimeout(() => {
+        if (ui.playing && run === ui.run && song === S) send({ t: 'capture', src, beats, id: src });
+        else ui.capRetried = false;
+      }, 280);
+    } else note(ui.playing ? 'Nothing audible yet. Play a sound and try Catch again.' : 'Nothing to catch yet. Press Play or hold a key, then Catch.');
     return;
   }
-  ui.capRetried = false;
+  clearTimeout(catchRetry); ui.capRetried = false;
   if (forceIdx == null && (ui.goal < 0 || S.pads[ui.goal])) { // no empty pad: choose one to replace
     ui.placing = { clip: m, confirmIdx: -1 };
     $('deck').classList.add('placing');
@@ -1586,10 +1605,10 @@ addEventListener('resize', () => { if (ui.fxOpen) fitFxBay(); if (ui.rewind) dra
 /* ---------- drawing the patch ---------- */
 const jacks = {}, scopes = [], outs = [], mdots = {};
 // These live on a playable screen, so they show as numbers instead of sliders. Drag a number to change only that value.
-const ON_SCREEN = new Set(['envA', 'envD', 'envS', 'envR', 'filtCut', 'filtRes', 'fxTime', 'fxFeed']);
+const ON_SCREEN = new Set(['envA', 'envD', 'envS', 'envR', 'filtCut', 'filtRes', 'fxTime', 'fxFeed', 'fmRatio', 'fmAmt', 'fmFall', 'fmTail']);
 function showParam(d, r, o) {
-  const t = d[5](S.patch.p[d[0]]);
-  r.value = toPos(d, S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t);
+  const v = S.patch.p[d[0]] ?? FM[d[0]], t = d[5](v);
+  r.value = toPos(d, v); o.textContent = t; r.setAttribute('aria-valuetext', t);
 }
 function scrubNumber(box, r) { // 200 px sideways covers the whole range; arrow keys step 1% (Shift = fine)
   let from = null;
@@ -1607,6 +1626,7 @@ function scrubNumber(box, r) { // 200 px sideways covers the whole range; arrow 
 }
 const MOD_MAP = { oscTune: 'osc.mod', ampLevel: 'amp.mod', lfoRate: 'lfo.rate' };
 const toPos = ([, , lo, hi, log], v) => log ? Math.log(v / lo) / Math.log(hi / lo) * 1000 : (v - lo) / (hi - lo) * 1000;
+const nearRatio = v => { const n = Math.round(v * 2) / 2; return Math.abs(v / n - 1) < .012 ? n : +v.toFixed(2); }; // whole and half ratios are the in-tune ones, so they are easy to land on
 const toVal = ([, , lo, hi, log], x) => log ? lo * Math.pow(hi / lo, x / 1000) : lo + (hi - lo) * x / 1000;
 function bindPadTo(kind, idx) {
   const p = S.pads[idx]; if (!p || !smp[p.sid]) { note('Select a pad with a sound first.'); return; }
@@ -1679,7 +1699,7 @@ function buildMods() {
       else c.setAttribute('aria-hidden', 'true');
       scopes.push([c, idx]); box.append(c);
     }
-    if (m.pick) { const [k, names] = m.pick, w = el('div', { className: 'waves' }); names.forEach((n, i) => { const b = el('button', { title: n === 'Pad' ? (k === 'oscWave' ? 'Use selected pad as Oscillator wave' : 'Use selected pad’s rhythm as LFO shape') : n }); b.setAttribute('aria-label', n); if (ICON[n]) b.innerHTML = `<svg viewBox="0 0 24 16"><path d="${ICON[n]}"/></svg>`; else b.textContent = n; b.dataset.k = k; b.dataset.i = i;
+    if (m.pick) { const [k, names] = m.pick, w = el('div', { className: 'waves' }); names.forEach((n, i) => { const b = el('button', { title: n === 'FM' ? 'FM: a second sine bends the first one, for bells, keys and reeds' : n === 'Pad' ? (k === 'oscWave' ? 'Use selected pad as Oscillator wave' : 'Use selected pad’s rhythm as LFO shape') : n }); b.setAttribute('aria-label', n); if (ICON[n]) b.innerHTML = `<svg viewBox="0 0 24 16"><path d="${ICON[n]}"/></svg>`; else b.textContent = n; b.dataset.k = k; b.dataset.i = i;
       b.onclick = () => {
         if (k === 'oscWave' && i === 5) {
           if (!S.patch.p.oscSrc || !smp[S.patch.p.oscSrc.sid]) { const idx = S.pads[ui.pad] ? ui.pad : S.pads.findIndex(Boolean); if (idx < 0) return note('Catch a sound to a pad first.'); bindPadTo('osc', idx); return; }
@@ -1706,14 +1726,15 @@ function buildMods() {
         vb.append(mc);
       }
       box.append(vb);
-    } else if (m.params) { const w = el('div', { className: 'params' });
-      if (m.params.some(d => ON_SCREEN.has(d[0]))) w.classList.add('compact');
-      for (const d of m.params) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: 1, id: 'p-' + d[0] });
+    } else for (const list of [m.params, m.more]) if (list) { const w = el('div', { className: 'params' });
+      if (list === m.more) { w.id = 'fmKnobs'; w.hidden = true; }
+      if (list.some(d => ON_SCREEN.has(d[0]))) w.classList.add('compact');
+      for (const d of list) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: 1, id: 'p-' + d[0] });
         if (num) r.setAttribute('aria-label', m.name + ' ' + d[1]);
-        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : toVal(d, r.value); const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); triggerCause(m.id); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
+        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : d[0] === 'fmRatio' ? nearRatio(toVal(d, r.value)) : toVal(d, r.value); const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); triggerCause(m.id); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         if (num) {
-          const box = el('label', { className: 'num', title: 'Drag sideways to change only this, or click and use the arrow keys' }, el('span', { id: 'lbl-' + d[0], textContent: d[1] }), o, r);
+          const box = el('label', { className: 'num', title: 'Drag sideways to change only this, or click and use the arrow keys' }, el('span', { id: 'lbl-' + d[0], textContent: d[1] === 'Amount' ? 'Amt' : d[1] }), o, r);
           scrubNumber(box, r); w.append(box); outs.push([d, r, o]); continue;
         }
         const wrap = el('span', { className: 'sl' }, r);
@@ -1742,6 +1763,8 @@ const FX_LABELS = [['Time', 'Repeat'], ['Size', 'Decay'], ['Tone', 'Drive']];
 function controls() {
   const p = S.patch.p;
   if (p.fxMode == null) p.fxMode = 0; if (p.fxTime == null) p.fxTime = .28; if (p.fxFeed == null) p.fxFeed = .45; if (p.fxMix == null) p.fxMix = .45;
+  if (p.oscWave === 6) for (const k in FM) p[k] ??= FM[k];
+  $('fmKnobs').hidden = p.oscWave !== 6; $('m-osc').classList.toggle('fm', p.oscWave === 6);
   for (const [d, r, o] of outs) showParam(d, r, o);
   const fl = FX_LABELS[p.fxMode || 0] || FX_LABELS[0];
   if ($('lbl-fxTime')) $('lbl-fxTime').textContent = fl[0];
@@ -1789,8 +1812,8 @@ function voicePalette(w = vis.warmth, e = vis.edge, sp = vis.space) {
 }
 function computePatchPhysics(pObj = S.patch) {
   const p = pObj.p, cs = pObj.cables || [];
-  const waveWarm = [0.92, 0.78, 0.44, 0.24, 0.08, 0.52][p.oscWave || 0] ?? 0.5;
-  const waveEdge = [0.06, 0.16, 0.52, 0.74, 0.92, 0.42][p.oscWave || 0] ?? 0.3;
+  const waveWarm = [0.92, 0.78, 0.44, 0.24, 0.08, 0.52, 0.8 - 0.6 * (p.fmAmt ?? FM.fmAmt)][p.oscWave || 0] ?? 0.5;
+  const waveEdge = [0.06, 0.16, 0.52, 0.74, 0.92, 0.42, 0.1 + 0.7 * (p.fmAmt ?? FM.fmAmt)][p.oscWave || 0] ?? 0.3;
   const cutNorm = Math.max(0, Math.min(1, Math.log(Math.max(40, p.filtCut || 600) / 40) / Math.log(14000 / 40)));
   const modeWarm = [0.22, -0.06, -0.34][p.filtMode || 0] || 0;
   const tuneWarm = Math.max(-0.22, Math.min(0.24, -(p.oscTune || 0) / 56));
@@ -2267,7 +2290,9 @@ const padDnaCache = new WeakMap();
 function padAcousticDNA(p) {
   if (!p) return { warmth: 0.5, edge: 0.25, space: 0.1 };
   const s = smp[p.sid];
-  if (s && padDnaCache.has(s) && p._dnaRev === p.rev) return padDnaCache.get(s);
+  // Drawing a pad must not add cache fields to its saved state or Undo history.
+  const cached = padDnaCache.get(p);
+  if (cached && cached.sample === s && cached.rev === p.rev) return cached.value;
   let warmth = 0.5, edge = 0.25, space = 0.1;
   if (p.patch) {
     const ph = computePatchPhysics(p.patch);
@@ -2284,7 +2309,7 @@ function padAcousticDNA(p) {
     warmth = p.patch ? warmth * 0.65 + (1 - bright) * 0.35 : (1 - bright);
     edge = p.patch ? edge * 0.65 + bright * 0.35 : bright;
     const res = { warmth, edge, space };
-    p._dnaRev = p.rev; padDnaCache.set(s, res);
+    padDnaCache.set(p, { sample: s, rev: p.rev, value: res });
     return res;
   }
   return { warmth, edge, space };
@@ -2387,7 +2412,7 @@ function pads() {
   }));
   requestAnimationFrame(() => { for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); drawFamilyCords(); });
   document.querySelectorAll('#grid .rname').forEach((b, idx) => b.classList.toggle('sel', idx === ui.pad));
-  renderHandSteps(); renderSlicer(); if (ui.fxOpen) syncFxSends();
+  renderHandSteps(); renderSlicer(); if (ui.fxOpen) syncFxSends(); performSurface?.render();
 }
 function drumControls(p) {
   const spec = drumSpecOf(p);
@@ -2835,6 +2860,7 @@ function hoverAim(e) {
     for (const [id, j] of Object.entries(jacks)) j.classList.toggle('aim', fits(jack.dataset.j, id));
     return;
   }
+  if (c.id === 'perfXY' && $('shapeTarget').value !== 'mix') return;
   const r = c.getBoundingClientRect(), mix = c.id === 'perfXY';
   const x = Math.max(0, Math.min(1, (e.clientX - r.left - 8) / (r.width - 16)));
   const y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - 8) / (r.height - 16)));
@@ -3255,7 +3281,11 @@ const CHALLENGES = [
      { id: 'Nothing', say: 'Nothing changed! Good catch — trust your ears, not the bar flip.', apply: () => {} },
    ] },
 ];
-const CLAMP = { oscWave: [0, 5, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1], outVol: [0, 1] };
+// The FM wave. These knobs are only stored in patches that use it, so every older song keeps the patches it had.
+const FM = { fmRatio: 2, fmAmt: .3, fmFall: 1, fmTail: .2 };
+// An older copy of the app would open these as silent or noisy sounds, so songs and links that use FM say version 2 and it refuses them.
+const formatOf = x => /\\?"oscWave\\?":6\b/.test(typeof x === 'string' ? x : JSON.stringify(x)) ? 2 : 1;
+const CLAMP = { oscWave: [0, 6, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], fmRatio: [.25, 16], fmAmt: [0, 1], fmFall: [.02, 4], fmTail: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1], outVol: [0, 1] };
 function sanitizePatch(raw) {
   if (!raw || typeof raw !== 'object' || !raw.p || !Array.isArray(raw.cables)) return null;
   const base = mk({});
@@ -3263,7 +3293,7 @@ function sanitizePatch(raw) {
   if (Array.isArray(raw.p.notes) && raw.p.notes.length === 8) p.notes = raw.p.notes.map(x => Math.max(0, Math.min(10, Math.round(+x || 0))));
   if (typeof raw.p.on === 'number') p.on = (raw.p.on | 0) & 255;
   for (const [k, [lo, hi, int]] of Object.entries(CLAMP)) {
-    const v = +raw.p[k]; if (Number.isFinite(v)) p[k] = Math.max(lo, Math.min(hi, int ? Math.round(v) : v));
+    const v = raw.p[k] == null && k in FM ? NaN : +raw.p[k]; if (Number.isFinite(v)) p[k] = Math.max(lo, Math.min(hi, int ? Math.round(v) : v));
   }
   const cleanSrc = s => s && typeof s === 'object' && typeof s.sid === 'string' ? {
     sid: s.sid.slice(0, 32), aid: String(s.aid || s.sid).slice(0, 32), name: String(s.name || 'Pad').slice(0, 16),
@@ -3276,7 +3306,7 @@ function sanitizePatch(raw) {
   return { p, cables };
 }
 function encodePuzzle(obj) {
-  const s = JSON.stringify(obj); if (s.length > 1800) return null;
+  const s = JSON.stringify({ ...obj, v: formatOf(obj) }); if (s.length > 1800) return null;
   return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 function decodePuzzle(hash) {
@@ -3285,7 +3315,7 @@ function decodePuzzle(hash) {
     let raw = hash.slice(8).replace(/-/g, '+').replace(/_/g, '/');
     raw += '='.repeat((4 - raw.length % 4) % 4);
     const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
-    if (!obj || obj.v !== 1) return null;
+    if (!obj || ![1, 2].includes(obj.v)) return null;
     const ok = sanitizePatch(obj.ok), bad = sanitizePatch(obj.bad);
     if (!ok || !bad) return null;
     for (const q of [ok, bad]) for (const k of ['oscSrc', 'lfoSrc']) if (q.p[k] && !smp[q.p[k].sid]) delete q.p[k]; // sounds do not travel in a puzzle link
@@ -3301,14 +3331,15 @@ function puzzleMatches(cur, ok) {
   const reach = new Set(['out']); for (let n = 0; n !== reach.size;) { n = reach.size; for (const c of ok.cables) { const [o, i] = c.split('>'); if (reach.has(i.split('.')[0])) reach.add(o.split('.')[0]); } }
   const used = port => ok.cables.some(c => c.split('>').includes(port)), melody = reach.has('seq') && used('seq.pitch');
   const counts = k => k === 'scale' ? melody : k === 'oscMod' ? reach.has('osc') && used('osc.mod') : k === 'filtMod' ? reach.has('filter') && used('filter.mod')
-    : reach.has(k.startsWith('filt') ? 'filter' : k.slice(0, k.startsWith('fx') ? 2 : 3));
+    : k in FM ? reach.has('osc') && b.oscWave === 6 : reach.has(k.startsWith('filt') ? 'filter' : k.slice(0, k.startsWith('fx') ? 2 : 3));
   if (reach.has('seq') && (a.on & 255) !== (b.on & 255)) return false;
   if (melody && a.notes.some((n, i) => b.on >> i & 1 && n !== b.notes[i])) return false;
   for (const k of ['oscWave', 'oscTune', 'lfoShape', 'filtMode', 'fxMode', 'scale']) if (counts(k) && (a[k] || 0) !== (b[k] || 0)) return false;
-  const logK = new Set(['filtCut', 'lfoRate', 'envA', 'envD', 'envR']);
+  const logK = new Set(['filtCut', 'lfoRate', 'envA', 'envD', 'envR', 'fmFall']);
   for (const [k, [lo, hi, int]] of Object.entries(CLAMP)) {
     if (int || !counts(k)) continue;
-    const va = a[k] ?? 0, vb = b[k] ?? 0;
+    const va = a[k] ?? FM[k] ?? 0, vb = b[k] ?? FM[k] ?? 0;
+    if (k === 'fmRatio') { if (Math.abs(va / vb - 1) > .03) return false; continue; } // the ratio is a kind of tuning, so it has to be close
     if (k === 'outVol') { if (Math.abs(va - vb) > .25) return false; continue; } // loudness is taste, silence is not
     if (/^env[ADR]$/.test(k) && Math.abs(va - vb) < .01) continue; // nobody hears 10 ms
     if (logK.has(k)) { if (Math.abs(Math.log(Math.max(1e-4, va) / Math.max(1e-4, vb))) > 0.25) return false; }
@@ -3949,7 +3980,7 @@ function drawPeelPreviewOnScope(c, i) {
   return true;
 }
 function rest(i, w, h) { // what each module does, drawn from its settings while nothing plays
-  const p = S.patch.p, out = [], n = 160, kind = i === 2 ? ['Sine', 'Square', 'Ramp', 'Random', 'Pad'][p.lfoShape] : ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Pad'][p.oscWave];
+  const p = S.patch.p, out = [], n = 160, kind = i === 2 ? ['Sine', 'Square', 'Ramp', 'Random', 'Pad'][p.lfoShape] : ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Pad', 'FM'][p.oscWave];
   const mid = v => h / 2 - v * (h / 2 - 5), low = v => h - 5 - v * (h - 10);
   if (kind === 'Pad') {
     const src = i === 2 ? p.lfoSrc : p.oscSrc, s = src && smp[src.sid];
@@ -3964,8 +3995,9 @@ function rest(i, w, h) { // what each module does, drawn from its settings while
       return out;
     }
   }
+  const amt = p.fmAmt ?? FM.fmAmt, bend = 8 * amt * amt;
   for (let x = 0; x <= n; x++) { const t = x / n, f = t * 2 % 1; let y;
-    if (i > 5) y = 0; else y = { Sine: Math.sin(f * 6.283), Triangle: 1 - 4 * Math.abs((f + .25) % 1 - .5), Saw: 2 * f - 1, Square: f < .5 ? 1 : -1, Ramp: 1 - 2 * f, Noise: Math.sin(x * x * 12.9), Random: Math.sin(Math.floor(t * 8) * 78.2), Pad: Math.sin(f * 6.283) * .5 }[kind];
+    if (i > 5) y = 0; else if (kind === 'FM') y = Math.sin(t * 12.566 + bend * Math.sin(t * 12.566 * (p.fmRatio ?? FM.fmRatio))); else y = { Sine: Math.sin(f * 6.283), Triangle: 1 - 4 * Math.abs((f + .25) % 1 - .5), Saw: 2 * f - 1, Square: f < .5 ? 1 : -1, Ramp: 1 - 2 * f, Noise: Math.sin(x * x * 12.9), Random: Math.sin(Math.floor(t * 8) * 78.2), Pad: Math.sin(f * 6.283) * .5 }[kind];
     out.push([t * w, mid(y * .8)]); }
   return out;
 }
@@ -4135,6 +4167,7 @@ function frame() {
 /* ---------- Collapsible Pad FX Send Bus & Perform-ready action API ---------- */
 function syncFxBtn() {
   const b = $('fxBtn'); if (!b) return;
+  $('perfFx').setAttribute('aria-expanded', !!ui.fxOpen);
   const f = S.fx || defaultPadFx();
   const hasSend = f.on && S.pads.some(p => p && p.send > 0);
   b.classList.toggle('hot', hasSend);
@@ -4147,7 +4180,7 @@ function closeFxBay(refocus) {
   ui.fxOpen = false;
   $('fxBay').hidden = true;
   syncFxBtn();
-  if (refocus || hadFocus) $('fxBtn')?.focus({ preventScroll: true });
+  if (refocus || hadFocus) $(ui.view === 'perform' ? 'perfFx' : 'fxBtn')?.focus({ preventScroll: true });
 }
 function fitFxBay() { // never taller than the room above the deck
   $('fxBay').style.maxHeight = Math.max(120, $('deckWrap').getBoundingClientRect().top - 8) + 'px';
@@ -4194,9 +4227,12 @@ function makeFxNum(id, label, val, stepN, fmt, onVal, onCommit, disabled = false
   };
   return box;
 }
+function audibleSend(p, i) {
+  return performSurface?.previewSend(i) ?? p?.send ?? 0;
+}
 function makeFxSendControl(p, i) {
   const lbl = p ? p.name : 'Pad ' + (i + 1);
-  return makeFxNum('pfxS' + i, lbl, p ? (p.send || 0) : 0, 10, pct,
+  return makeFxNum('pfxS' + i, lbl, audibleSend(p, i), 10, pct,
     v => dispatchFxAction({ type: 'setPadSend', pad: i, send: v, commitNow: false }),
     v => dispatchFxAction({ type: 'setPadSend', pad: i, send: v, commitNow: true }),
     !p);
@@ -4224,7 +4260,7 @@ function syncFxSends() { // update open send controls in place so active drags a
     if (inp.getAttribute('aria-label') !== lbl) inp.setAttribute('aria-label', lbl);
     box.title = hasPad ? `Drag sideways or use arrow keys to adjust ${lbl}` : lbl;
     if (hasPad && !box.dataset.dragging) {
-      const v = Math.max(0, Math.min(1, p.send || 0)), rv = String(Math.round(v * 1000));
+      const v = Math.max(0, Math.min(1, audibleSend(p, i))), rv = String(Math.round(v * 1000));
       if (inp.value !== rv) inp.value = rv;
       const out = box.querySelector('output');
       if (out) out.textContent = pct(v);
@@ -4272,6 +4308,7 @@ function dispatchFxAction(action) {
     const p = S.pads[i];
     if (!p || !Number.isFinite(+action.send)) return false;
     p.send = Math.max(0, Math.min(1, +action.send));
+    if (ui.view === 'perform') performSurface.sendEdited(i);
     changed = true;
     if (i === ui.pad && $('e-send')) {
       $('e-send').value = p.send;
@@ -4287,7 +4324,7 @@ function dispatchFxAction(action) {
 }
 
 /* ---------- wiring up ---------- */
-function all() { controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (ui.fxOpen) renderFxBay(); sync(); }
+function all() { if (ui.view === 'perform') performSurface.leave(); controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (ui.fxOpen) renderFxBay(); sync(); }
 buildMods(); dragJacks(); view('patch');
 const closeMenu = () => { document.querySelectorAll('details.more[open]').forEach(d => { d.open = false; }); };
 addEventListener('pointerdown', e => {
@@ -4312,7 +4349,7 @@ $('preset').onchange = e => {
   flash(...MODS.map(m => 'm-' + m.id));
   say(why ? `Loaded ${n}. ${why}` : `Loaded ${n}.`);
 };
-$('nudge').onclick = () => { closeMenu(); const a = [...outs].filter(([d]) => !['outVol', 'ampLevel', 'oscTune'].includes(d[0])).sort(() => Math.random() - .5).slice(0, 3);
+$('nudge').onclick = () => { closeMenu(); const a = [...outs].filter(([d]) => !['outVol', 'ampLevel', 'oscTune'].includes(d[0]) && (S.patch.p.oscWave === 6 || !(d[0] in FM))).sort(() => Math.random() - .5).slice(0, 3);
   for (const [d, r] of a) S.patch.p[d[0]] = toVal(d, Math.max(0, Math.min(1000, +r.value + (Math.random() - .5) * 500))); const i = Math.floor(Math.random() * 8); S.patch.p.notes[i] = Math.floor(Math.random() * 11);
   sync('patch'); commit(); controls(); note(); flash('m-seq', ...a.map(x => x[1].closest('.mod').id)); say(`Changed ${a.map(x => x[0][1]).join(', ')} and note ${i + 1}.`); };
 $('tryCh').onclick = () => { closeMenu(); loadChallenge(ui.ch && ui.ch.i != null ? (ui.ch.i + 1) % CHALLENGES.length : 0); };
@@ -4337,8 +4374,6 @@ $('tryDare').onclick = () => { closeMenu(); startDare(ui.dare ? ui.dare.kind : '
 $('coverBtn').onclick = exportCoverArt;
 $('perfCover').onclick = exportCoverArt;
 $('perfRec').onclick = toggleTake;
-$('pmLoop').onclick = () => { ui.perfMode = 'loop'; if (ui.playing) { stop(); play('loop'); } transport(); };
-$('pmSong').onclick = () => { ui.perfMode = 'song'; if (ui.playing) { stop(); play('song'); } transport(); };
 $('mKeys').onclick = () => setHandMode('keys'); $('mSteps').onclick = () => setHandMode('steps');
 $('live').onclick = () => { ui.live = !ui.live; sync('all'); transport(); };
 $('bpm').oninput = e => { S.bpm = +e.target.value; $('bpmO').textContent = S.bpm; sync('all'); song(); };
@@ -4457,6 +4492,7 @@ $('myProjects').onclick = async () => {
   if (ui.sharedSnap || ui.ch || ui.take || ui.rec || ui.dare || ui.placing || ui.editingAnc || ui.rewind || sl)
     return note('Finish the current recording, preview or edit before opening projects.');
   closeFxBay();
+  if (ui.view === 'perform') { performSurface.leave(); performSurface.render(); }
   if (ui.playing) stop();
   const dialog = projectDialog;
   dialog.showModal();
@@ -4587,7 +4623,9 @@ addEventListener('focusin', () => { if (performance.now() - lastPointer > 500) k
 addEventListener('change', e => { if (!kbFocus && e.target.tagName === 'SELECT') e.target.blur(); }); // after picking from a menu, A-K play notes again
 addEventListener('keydown', e => { if (e.key === 'Tab') kbFocus = true; }, true);
 function labelKeys() { [...$('keys').children].forEach((b, i) => { b.firstChild.data = noteName(i); b.setAttribute('aria-label', 'Play ' + noteName(i)); }); }
-async function key(i, on) { const b = $('keys').children[i]; b.classList.toggle('on', on); if (on) { held.add(i); await audio(); if (held.has(i)) send({ t: 'key', deg: i }); } else if (held.delete(i)) { const r = [...held].pop(); send({ t: 'key', deg: r ?? null }); } }
+async function key(i, on) {
+  if (ui.view === 'perform') queueMicrotask(performSurface.paintKeys);
+  const b = $('keys').children[i]; b.classList.toggle('on', on); if (on) { held.add(i); await audio(); if (held.has(i)) send({ t: 'key', deg: i }); } else if (held.delete(i)) { const r = [...held].pop(); send({ t: 'key', deg: r ?? null }); } }
 for (let i = 0; i < 8; i++) { const b = el('button', {}, '', el('small', { textContent: KEYS[i].toUpperCase() }));
   b.onpointerdown = e => { b.setPointerCapture(e.pointerId); key(i, true); }; b.onpointerup = b.onpointercancel = () => key(i, false); b.oncontextmenu = e => e.preventDefault(); b.onkeydown = e => { if (e.key === 'Enter' && !e.repeat) key(i, true); }; b.onkeyup = e => { if (e.key === 'Enter') key(i, false); }; $('keys').append(b); }
 addEventListener('keydown', e => {
@@ -4621,7 +4659,7 @@ function encodeWav(parts, sr) {
 function resetTakeBtn() {
   const b = $('take'); b.disabled = false; b.classList.remove('on'); b.textContent = 'Rec take (WAV)'; b.setAttribute('aria-pressed', 'false');
   const p = $('takePill'); if (p) { p.hidden = true; p.disabled = false; p.textContent = '● Stop 0:00'; }
-  const pr = $('perfRec'); if (pr) { pr.disabled = false; pr.classList.remove('on'); pr.textContent = 'Rec take'; pr.setAttribute('aria-pressed', 'false'); }
+  const pr = $('perfRec'); if (pr) { pr.disabled = false; pr.classList.remove('on'); pr.textContent = 'Record audio'; pr.setAttribute('aria-pressed', 'false'); }
 }
 function cancelTake() {
   if (!ui.take) return;
@@ -4721,7 +4759,8 @@ function encodeRecipeItem(p, base) {
   const stStep = rSt.step ?? -1, stBar = rSt.bar ?? 0;
   const ss = [+(rSt.env || 0).toFixed(6), rSt.envUp ? 1 : 0, rSt.gateWas ? 1 : 0, +(rSt.toNext || 0).toFixed(6), +(rSt.sm?.fxT ?? .28).toFixed(6), +(rSt.hold || 0).toFixed(6), +(rSt.ic1 || 0).toFixed(6), +(rSt.ic2 || 0).toFixed(6), +(rSt.oscPos || 0).toFixed(4), rSt.oscGateWas ? 1 : 0];
   const sv = (rSt.v || []).map(x => +(x || 0).toFixed(6));
-  return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, ...(pe.length ? { pe } : {}), da: p.recipe.drumAmp || 0, ...(p.drum ? { dm: [p.drum.kit || 0, p.drum.role || 0] } : {}) };
+  const f = rSt.fm, fm = f ? { fm: [+(f.ph || 0).toFixed(9), +(f.env || 0).toFixed(9), f.up ? 1 : 0, f.gate ? 1 : 0, +(f.amt || 0).toFixed(9)] } : {};
+  return { ...base, k: 'r', ...fm, sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, ...(pe.length ? { pe } : {}), da: p.recipe.drumAmp || 0, ...(p.drum ? { dm: [p.drum.kit || 0, p.drum.role || 0] } : {}) };
 }
 function encodeSongPayload() {
   const skipped = [], shareableSids = new Set();
@@ -4766,6 +4805,7 @@ function encodeSongPayload() {
   const hasAcc = S.acc && S.acc.some(row => row.some(Boolean));
   const fx = cleanPadFx(S.fx), hasFx = S.pads.some((p, i) => p && canShare[i] && p.send > 0) || !fx.on || fx.type !== 0 || Math.abs(fx.time - .5) > 1e-3 || Math.abs(fx.feed - .45) > 1e-3 || Math.abs(fx.wet - .65) > 1e-3;
   const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), ...(S.kit ? { dk: S.kit } : {}), ...(hasFx ? { pfx: [fx.on ? 1 : 0, fx.type, +fx.time.toFixed(3), +fx.feed.toFixed(3), +fx.wet.toFixed(3)] } : {}), ...(depsOut.length ? { deps: depsOut } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.mv ? [b.tr || 0, b.mv] : b.tr ? [b.tr] : [])]), skipped };
+  payload.v = formatOf(payload);
   const s = JSON.stringify(payload);
   const code = btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   if (code.length + 6 > MAX_SONG_HASH) return { err: 'Song recipe is too large for a URL link — use Save as WAV instead.' };
@@ -4780,7 +4820,7 @@ function decodeSongUrl(hash) {
     let raw = hash.slice(6).replace(/-/g, '+').replace(/_/g, '/');
     raw += '='.repeat((4 - raw.length % 4) % 4);
     const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
-    if (!obj || obj.v !== 1 || !Array.isArray(obj.pads) || !Array.isArray(obj.pats) || !Array.isArray(obj.song)) return null;
+    if (!obj || ![1, 2].includes(obj.v) || !Array.isArray(obj.pads) || !Array.isArray(obj.pats) || !Array.isArray(obj.song)) return null;
     const bpm = Math.max(60, Math.min(160, Math.round(+obj.bpm || 100)));
     const newPads = Array(8).fill(null);
     const localSmp = {}; // strictly import-local asset table (never leaks recipient's old smp!)
@@ -4867,6 +4907,10 @@ function decodeSongUrl(hash) {
           if (ss.length >= 10 && Number.isFinite(+ss[8])) { e.oscPos = Math.max(0, +ss[8]); e.oscGateWas = !!ss[9]; }
         }
         if (Array.isArray(item.sv)) for (let vi = 0; vi < Math.min(e.v.length, item.sv.length); vi++) if (Number.isFinite(+item.sv[vi])) e.v[vi] = Math.max(-4, Math.min(4, +item.sv[vi]));
+        if (q.p.oscWave === 6 && Array.isArray(item.fm) && item.fm.slice(0, 5).every(Number.isFinite)) {
+          const [ph, env, up, gate, amt] = item.fm, unit = x => Math.max(0, Math.min(1, x || 0));
+          e.fm = { ph: ((ph % 1) + 1) % 1, env: unit(env), up: !!up, gate: !!gate, amt: unit(amt) };
+        }
         const st = e.snapshot();
         const evs = Array.isArray(item.ke) ? item.ke.slice(0, MAX_KEYS).filter(x => Array.isArray(x) && Number.isFinite(+x[0])).map(([at, deg]) => ({ at: Math.max(0, Math.min(len, Math.round(+at))), t: 'key', deg: deg == null ? null : Math.max(0, Math.min(10, Math.round(+deg))) })) : [];
         for (const [at, n] of moves) evs.push({ at: Math.max(0, Math.min(len, Math.round(at))), t: 'patch', patch: JSON.stringify(n) });
@@ -4926,6 +4970,7 @@ function renderSharedBar() {
     el('div', { className: 'row' },
       btn('Keep this song', () => {
         const prev = ui.sharedSnap; ui.sharedSnap = null;
+        if (ui.view === 'perform') { performSurface.leave(); performSurface.render(); }
         past = [...prev.past, prev.last]; if (past.length > 100) past.shift(); future = [];
         keepPrevious('before shared song', prev.last);
         last = JSON.stringify(S); save(); hist(); renderSharedBar();
@@ -5205,7 +5250,7 @@ function renderDareBar() {
 }
 
 /* ---------- Perform Stage & Reversible Live Master XY Filter ---------- */
-let perfTrail = [], perfXYDown = false, perfX = 0.72, perfY = 0.25, perfFilterOn = false;
+let perfXYDown = false, perfX = 0.72, perfY = 0.25, perfFilterOn = false;
 const perfSlices = [], perfGhosts = []; // 3D perspective receding acoustic strata + fading filter sculpture traces
 let perfLastSlice = 0, perfLastGhost = 0;
 function syncPerfUI() {
@@ -5225,64 +5270,393 @@ function syncPerfUI() {
     }));
   }
   if ($('stageMeta')) $('stageMeta').textContent = `${S.bpm} BPM · ${SCALE_NAMES[S.patch.p.scale || 0]}${S.swing ? ` · Swing ${S.swing}%` : ''}`;
-  drawPerfXY();
+  performSurface?.render();
 }
 function drawPerfXY() {
-  const c = $('perfXY'); if (!c || !c.clientWidth) return;
+  const c = $('perfXY'); if (!c?.clientWidth) return;
   const [g, w, h] = fit(c);
-  const x = 8 + perfX * (w - 16), y = h - 8 - perfY * (h - 16);
-  const pal = voicePalette();
-  // Subtle filter response silhouette inside the XY pad
-  g.beginPath();
-  for (let i = 0; i <= 48; i++) {
-    const t = i / 48, cut = 60 * Math.pow(200, perfX), q = 60 * Math.pow(200, t) / cut;
-    const k = 2 - 1.75 * (0.08 + perfY * 0.82), m = Math.hypot(1 - q * q, k * q);
-    const py = h - 4 - Math.min(1, 0.56 / m) * (h - 10);
-    i ? g.lineTo(t * w, py) : g.moveTo(0, py);
-  }
-  g.strokeStyle = perfFilterOn ? 'rgba(245,166,35,0.45)' : rgbStr(pal.mainRgb, 0.28); g.lineWidth = 1.4; g.stroke();
-  g.strokeStyle = perfFilterOn ? '#F5A62344' : '#352F3C'; g.lineWidth = 1;
+  const x = 12 + perfX * (w - 24), y = h - 12 - perfY * (h - 24);
+  g.strokeStyle = '#5EB9F099';
   g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
-  for (let i = 0; i < perfTrail.length; i++) {
-    const pt = perfTrail[i], a = (i + 1) / perfTrail.length * 0.48;
-    g.beginPath(); g.arc(pt[0] * w, pt[1] * h, 2.5 + i * 0.28, 0, 6.283); g.fillStyle = `rgba(245,166,35,${a.toFixed(2)})`; g.fill();
-  }
-  g.beginPath(); g.arc(x, y, 7, 0, 6.283); g.fillStyle = perfFilterOn ? '#F5A623' : pal.main; g.fill();
+  g.beginPath(); g.arc(x, y, 11, 0, 2 * Math.PI); g.fillStyle = perfFilterOn ? COL.time : COL.modu; g.fill();
   g.lineWidth = 2; g.strokeStyle = '#F7F2EB'; g.stroke();
-  g.fillStyle = perfFilterOn ? '#F4C83B' : '#CBC3D6'; g.font = '700 10px "Familjen Grotesk",system-ui,sans-serif';
-  const hz = Math.round(60 * Math.pow(200, perfX));
-  g.fillText(perfFilterOn ? `MIX FILTER · ${hz >= 1000 ? (hz / 1000).toFixed(1) + 'k' : hz + 'Hz'}` : 'MIX FILTER × PEAK', 6, 12);
 }
-{ // Attach live master performance XY pad (audible in BOTH Loop AND Song modes; never alters pad recipes!)
-  const c = $('perfXY');
-  if (c) {
-    const apply = e => {
-      const r = c.getBoundingClientRect();
-      perfX = Math.max(0, Math.min(1, (e.clientX - r.x - 8) / Math.max(1, r.width - 16)));
-      perfY = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - 8) / Math.max(1, r.height - 16)));
-      perfFilterOn = true;
-      const cut = 60 * Math.pow(200, perfX), res = 0.08 + perfY * 0.82;
-      send({ t: 'perf', on: true, cut, res });
-      perfTrail.push([(e.clientX - r.x) / Math.max(1, r.width), (e.clientY - r.y) / Math.max(1, r.height)]);
-      if (perfTrail.length > 14) perfTrail.shift();
-      drawPerfXY();
-    };
-    c.onpointerdown = e => { e.preventDefault(); c.setPointerCapture(e.pointerId); perfXYDown = true; audio(); apply(e); };
-    c.onpointermove = e => { if (perfXYDown) apply(e); };
-    const end = () => {
-      if (!perfXYDown) return;
-      perfXYDown = false; perfTrail = [];
-      if (!ui.perfHold) { perfFilterOn = false; send({ t: 'perf', on: false }); }
-      drawPerfXY();
-    };
-    c.onpointerup = c.onpointercancel = c.onlostpointercapture = end;
+// One performance surface at every screen size. Drafts exist only in the
+// engine's playback configuration. Neither S nor the save cache sees them.
+performSurface = (() => {
+  const canvas = $('perfXY'), target = $('shapeTarget'), grid = $('playGrid');
+  const drumId = '_performDrum';
+  const clip = x => Math.max(0, Math.min(1, x));
+  const mix = (r, x) => r[0] + x * (r[1] - r[0]);
+  const fraction = (r, v) => clip((v - r[0]) / (r[1] - r[0]));
+  const pointers = new Map();
+  let padsMode = false, latch = false, latched = null, draft = null;
+  let pointer = null, timer = 0, lastPreview = 0, startX = 0, taught = false;
+  const active = () => ui.view === 'perform';
+  const pad = () => S.pads[ui.pad];
+  const instrument = () => target.value !== 'sound' ? target.value
+    : !padsMode ? 'patch' : drumSpecOf(pad()) ? 'drum' : 'trim';
+  const sound = $('perfVoice');
+  // One preset catalogue for Patch and Perform. Audition the whole patch,
+  // including its cables, while leaving the song and its undo stack intact.
+  for (const group of $('preset').querySelectorAll('optgroup')) sound.append(group.cloneNode(true));
+  const voice = () => draft?.voice || S.patch;
+  const fm = () => voice().p.oscWave === 6;
+  const sweep = () => voice().cables.some(c => c.endsWith('>filter.mod'));
+  const axes = () => ({
+    mix: ['Dark','Bright','Low peak','High peak'],
+    patch: fm() ? ['Soft','Bright','Short release','Long release'] : ['Low cutoff','High cutoff',...(sweep() ? ['− Sweep','+ Sweep'] : ['Low peak','High peak'])],
+    drum: ['Dark','Bright','Short','Long'],
+    trim: ['Early','Late','Narrow','Wide'],
+    send: ['Dry','Send','Quiet','Loud']
+  })[instrument()];
+  const hint = s => { if ($('perfHint').textContent !== s) $('perfHint').textContent = s; };
+  const editable = () => !(ui.sharedSnap || ui.ch || ui.dare || ui.editingAnc || ui.placing);
+  function initial() {
+    const p = pad(), q = voice().p;
+    switch (instrument()) {
+      case 'patch': return fm() ? [q.fmAmt ?? .3, Math.sqrt(clip((q.envR - .02) / 3.98))]
+        : [Math.log(q.filtCut / 40) / Math.log(350), sweep() ? (q.filtMod + 1) / 2 : q.filtRes];
+      case 'drum': {
+        const spec = drumSpecOf(p);
+        return [fraction(spec.tone, p.patch.p.filtCut), fraction(spec.decay, p.patch.p.envD)];
+      }
+      case 'send': return [p?.send || 0, (p?.gain || 0) / 1.5];
+      case 'trim': return [0, 1];
+      default: return [.72, .25];
+    }
   }
-  if ($('perfHold')) $('perfHold').onclick = () => {
-    ui.perfHold = !ui.perfHold;
-    if (!ui.perfHold && !perfXYDown && perfFilterOn) { perfFilterOn = false; send({ t: 'perf', on: false }); }
-    syncPerfUI();
+  function map(x, y) {
+    const p = pad();
+    switch (instrument()) {
+      case 'patch': return fm() ? { fmAmt: x, envR: .02 + 3.98 * y * y }
+        : { filtCut: Math.round(40 * 350 ** x), ...(sweep() ? { filtMod: y * 2 - 1 } : { filtRes: y }) };
+      case 'drum': {
+        const s = drumSpecOf(p);
+        return { tone: Math.round(mix(s.tone, x)), decay: mix(s.decay, y) };
+      }
+      case 'trim': {
+        // Keep a chopped pad inside its own slice, including reversed slices.
+        if (!p) return {};
+        const span = p.end - p.start, sample = smp[p.sid];
+        const min = Math.min(span, sample ? .04 * sample.sr / sample.d.length : .01);
+        const width = min + (span - min) * y;
+        const start = p.start + (p.rev ? 1 - x : x) * (span - width);
+        return { start, end: Math.min(p.end, start + width) };
+      }
+      case 'send': return { send: x, gain: y * 1.5 };
+      default: return { cut: 60 * 200 ** x, res: .08 + .82 * y };
+    }
+  }
+  function values() {
+    const p = pad(), v = draft?.params || map(perfX, perfY);
+    switch (instrument()) {
+      case 'mix': return perfFilterOn ? 'Mix ' + hz(v.cut) + ' · Peak ' + pct(v.res) : 'Whole mix · Bypassed';
+      case 'drum': return 'Tone ' + hz(v.tone) + ' · Decay ' + v.decay.toFixed(2) + ' s';
+      case 'trim': {
+        if (!p || !smp[p.sid]) return 'Select a pad';
+        const dur = smp[p.sid].d.length / smp[p.sid].sr;
+        return 'Start ' + (v.start * dur).toFixed(2) + ' s · Width ' + ((v.end - v.start) * dur).toFixed(2) + ' s';
+      }
+      case 'send': return 'Send ' + pct(v.send) + ' · Level ' + pct(v.gain);
+      default: return fm() ? 'FM amount ' + pct(v.fmAmt) + ' · Release ' + sec(v.envR)
+        : 'Cutoff ' + hz(v.filtCut) + (sweep() ? ' · Sweep ' + pct(v.filtMod) : ' · Peak ' + pct(v.filtRes));
+    }
+  }
+  function readout() {
+    $('shapeValues').textContent = values();
+    $('shapeKeep').disabled = !draft || !editable();
+    $('shapeReset').disabled = !draft;
+    drawPerfXY();
+  }
+  function paintKeys() {
+    [...grid.children].forEach((b, i) => {
+      const p = S.pads[i], text = padsMode ? p?.name || 'Empty' : noteName(i) + (i >= 5 ? ' ↑' : '');
+      b.lastChild.textContent = text;
+      b.firstChild.textContent = padsMode ? i + 1 : KEYS[i].toUpperCase();
+      b.disabled = padsMode && !p && !ui.placing;
+      b.classList.toggle('selected', padsMode && i === ui.pad);
+      b.classList.toggle('sounding', padsMode ? [...pointers.values()].includes(i) : held.has(i));
+      b.setAttribute('aria-label', padsMode ? 'Pad ' + (i + 1) + ' ' + text : 'Play ' + text);
+    });
+  }
+  const useMix = () => padsMode || target.value === 'mix' || ui.perfMode === 'song' || !ui.live || ui.capSrc === 'all';
+  function render() {
+    if (!active()) return;
+    if (draft && (draft.song !== S || draft.source !== (padsMode ? pad() : S.patch))) discard();
+    const mixMode = target.value === 'mix';
+    if (!mixMode && padsMode && !pad()) target.value = 'sound';
+    target.options[0].textContent = padsMode ? pad()?.name || 'Choose pad' : 'Live patch';
+    target.options[1].hidden = !padsMode || !pad();
+    sound.hidden = padsMode;
+    sound.value = draft?.name || '';
+    $('holdNote').hidden = padsMode;
+    $('holdNote').setAttribute('aria-pressed', latch);
+    $('playNotes').setAttribute('aria-pressed', !padsMode);
+    $('playPads').setAttribute('aria-pressed', padsMode);
+    grid.classList.toggle('padMode', padsMode);
+    grid.setAttribute('aria-label', padsMode ? 'Play pads' : 'Live keys');
+    $('perfHold').hidden = !mixMode;
+    $('shapeKeep').hidden = $('shapeReset').hidden = mixMode;
+    $('perfHold').setAttribute('aria-pressed', ui.perfHold);
+    $('perfNext').textContent = ui.queued != null ? 'Next bar · ' + 'ABCD'[ui.queued] : '';
+    const full = useMix();
+    $('perfCatch').textContent = full ? 'Catch mix' : 'Catch patch';
+    $('perfCatch').disabled = !!ui.placing;
+    $('perfCatch').title = full ? 'Catch everything playing as audio' : 'Catch the live patch with its recipe';
+    paintKeys();
+    const names = axes();
+    ['axisLeft','axisRight','axisBottom','axisTop'].forEach((id,i) => $(id).textContent = names[i]);
+    canvas.setAttribute('aria-label', names.join(' to ').replace(names[1] + ' to ', names[1] + ', ') + '. Drag or use arrow keys.');
+    if (!draft && !perfFilterOn) {
+      [perfX, perfY] = initial();
+      if (mixMode) hint('Drag to filter everything. Release to return, or turn on Hold filter.');
+      else if (padsMode && !pad()) hint('Play a filled pad to shape it.');
+      else if (instrument() === 'send') hint(S.fx?.on === false ? 'Pad FX is bypassed. Open Pad FX to turn it on.' : 'Slide right to send more of this pad to the effect.');
+      else if (padsMode) hint(instrument() === 'drum' ? 'Play a drum. Swipe up for a longer decay.' : 'Drag down to shorten the slice. Move sideways to find its start.');
+      else if (fm()) hint('Hold a key and slide right for brighter FM. Slide up, then release the key.');
+      else if (!voice().cables.some(s => s.startsWith('filter.out>'))) hint('The filter is disconnected. Try Whole mix or patch Filter Out.');
+      else hint('Play a key and slide right to raise the cutoff. Hold note frees your hand.');
+    }
+    readout();
+  }
+
+  // Reapply the temporary settings when tempo, transport or the FX bay syncs.
+  function overlay(what) {
+    if (!draft || !active() || draft.song !== S) return;
+    const d = draft;
+    if (d.kind === 'patch') {
+      if (what !== 'all' && d.source === S.patch)
+        send({ t: 'patch', patch: { ...voice(), p: { ...voice().p, ...d.params } } });
+    } else if (what !== 'patch' && d.source === S.pads[d.index] && d.preview) {
+      const pads = S.pads.slice();
+      pads[d.index] = { ...d.source, ...d.preview };
+      send({ t: 'set', v: { pads } });
+    }
+  }
+  function preview(d) {
+    if (d !== draft || !node) return;
+    lastPreview = performance.now();
+    if (d.kind === 'drum') {
+      const built = sculptDrum(d.source, drumSpecOf(d.source), d.params);
+      if (!built) return;
+      send({ t: 'sample', id: drumId, d: built.d, sr: built.sr });
+      d.preview = { sid: drumId };
+    } else d.preview = d.params;
+    overlay();
+    if (!ui.playing && d.kind !== 'patch') send({ t: 'pad', i: d.index });
+  }
+  function discard(restore = true) {
+    clearTimeout(timer);
+    pointer = null; perfXYDown = false; taught = false;
+    if (perfFilterOn) send({ t: 'perf', on: false });
+    perfFilterOn = ui.perfHold = false;
+    const d = draft; draft = null;
+    if (!d || !restore) return;
+    if (d.kind === 'patch') send({ t: 'patch', patch: S.patch });
+    else send({ t: 'set', v: { pads: S.pads } });
+    if (d.kind === 'drum') send({ t: 'unsample', ids: [drumId] });
+    if (d.kind === 'send' && ui.fxOpen) syncFxSends();
+  }
+  function keep() {
+    const d = draft;
+    if (!d || !editable() || d.song !== S || d.source !== (padsMode ? pad() : S.patch)) return;
+    // A kept voice goes straight to the engine. A transient restore would
+    // put an inaudible extra patch change into a later Catch recipe.
+    discard(d.kind !== 'patch');
+    if (d.kind === 'trim' && Math.abs(d.params.start - d.source.start) < 1e-9 && Math.abs(d.params.end - d.source.end) < 1e-9) {
+      render(); hint('Same slice. Slide down to shorten it, then sideways to move it.'); return;
+    }
+    if (d.kind === 'drum') {
+      if (!editDrumPad(d.index, d.params, { commitNow: true, audition: !ui.playing })) return;
+    } else {
+      if (d.kind === 'patch') {
+        if (d.voice) {
+          S.patch = d.voice;
+          ui.cable = null; ui.presetInfo = { name: d.name, ...PRESET_META[d.name] };
+        }
+        Object.assign(S.patch.p, d.params); controls(); sync('patch');
+        if (d.voice) { wires(); renderRippleBar(); guide(); }
+      } else {
+        if (d.kind === 'send') {
+          d.source.gain = d.params.gain;
+          dispatchFxAction({ type: 'setPadSend', pad: d.index, send: d.params.send, commitNow: false });
+          if (ui.fxOpen) syncFxSends();
+        } else { Object.assign(d.source, d.params); sync('all'); }
+        pads(); edit(); song();
+      }
+      commit();
+    }
+    render(); hint('Shape kept. Undo restores the previous sound.');
+  }
+  function move(x, y) {
+    if (!active() || (padsMode && !pad() && target.value !== 'mix')) return;
+    perfX = clip(x); perfY = clip(y);
+    const kind = instrument(), params = map(perfX, perfY);
+    if (kind === 'mix') {
+      perfFilterOn = true;
+      audio().then(() => {
+        if (perfFilterOn) send({ t: 'perf', on: true, ...params });
+      });
+    } else {
+      const d = draft = { song: S, source: padsMode ? pad() : S.patch, index: ui.pad, kind, params,
+        voice: draft?.voice, name: draft?.name };
+      clearTimeout(timer);
+      if (kind === 'send' && ui.fxOpen) syncFxSends();
+      const wait = Math.max(0, lastPreview + (kind === 'patch' ? 16 : 110) - performance.now());
+      timer = setTimeout(() => audio().then(() => preview(d)), wait);
+      if (!editable()) hint('Preview only. Finish the current activity before keeping a shape.');
+      else if (kind === 'patch' && !taught && (held.size || (ui.playing && ui.live && ui.mode === 'loop')) &&
+          (fm() || voice().cables.some(s => s.startsWith('filter.out>'))) && Math.abs(perfX - startX) > .1) {
+        taught = true;
+        hint(fm() ? 'You changed FM amount. Slide up, then lift the key to hear the longer release.'
+          : 'You moved Filter Cutoff. Keep the shape, then open Patch to see it.');
+      } else if (kind !== 'patch') hint('Preview on this pad. Keep before switching, or Reset to cancel.');
+    }
+    readout();
+  }
+  function drag(e) {
+    const r = canvas.getBoundingClientRect();
+    move((e.clientX - r.left - 12) / (r.width - 24), 1 - (e.clientY - r.top - 12) / (r.height - 24));
+  }
+  canvas.onpointerdown = e => {
+    if (pointer !== null || e.button > 0) return;
+    e.preventDefault(); pointer = e.pointerId; canvas.setPointerCapture(pointer);
+    startX = perfX; perfXYDown = true; audio(); drag(e);
   };
-}
+  canvas.onpointermove = e => { if (e.pointerId === pointer) drag(e); };
+  canvas.onpointerup = canvas.onlostpointercapture = canvas.onpointercancel = e => {
+    if (e.pointerId !== pointer) return;
+    pointer = null; perfXYDown = false;
+    if (e.type === 'pointercancel' || (perfFilterOn && !ui.perfHold)) { discard(); render(); }
+  };
+  canvas.onkeydown = e => {
+    const step = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,1], ArrowDown: [0,-1] }[e.key];
+    if (step) { e.preventDefault(); move(perfX + step[0] * .05, perfY + step[1] * .05); }
+  };
+  canvas.onkeyup = e => {
+    if (e.key.startsWith('Arrow') && perfFilterOn && !ui.perfHold) { discard(); render(); }
+  };
+  function releaseNotes() {
+    pointers.clear(); latched = null; latch = false;
+    for (const i of [...held]) key(i, false);
+  }
+  function leave() { releaseNotes(); discard(); }
+  function choosePads(on) {
+    if (padsMode === on) return;
+    leave(); padsMode = on;
+    if (on && !pad()) ui.pad = Math.max(0, S.pads.findIndex(Boolean));
+    if (target.value !== 'mix') target.value = 'sound';
+    render();
+  }
+  function trigger(i, id) {
+    if (padsMode) {
+      if (ui.pad !== i && target.value !== 'mix') discard();
+      pointers.set(id, i); hit(i); render();
+    } else {
+      const previous = pointers.get(id);
+      pointers.set(id, i);
+      if (previous != null && ![...pointers.values()].includes(previous)) key(previous, false);
+      if (latched != null && latched !== i) key(latched, false);
+      latched = latch ? i : null;
+      key(i, true); paintKeys();
+    }
+  }
+  function lift(id, cancel) {
+    const i = pointers.get(id);
+    if (i == null) return;
+    pointers.delete(id);
+    if (cancel && latched === i) latched = null;
+    if (!padsMode && latched !== i && ![...pointers.values()].includes(i)) key(i, false);
+    paintKeys();
+  }
+  for (let i = 0; i < 8; i++) {
+    const b = el('button', {}, el('small'), el('span'));
+    b.onpointerdown = e => {
+      if (e.button > 0) return;
+      e.preventDefault(); b.setPointerCapture(e.pointerId); trigger(i, e.pointerId);
+    };
+    b.onpointermove = e => {
+      if (!pointers.has(e.pointerId)) return;
+      const to = document.elementFromPoint(e.clientX, e.clientY)?.closest('#playGrid button');
+      if (to && !to.disabled) {
+        const j = [...grid.children].indexOf(to);
+        if (j !== pointers.get(e.pointerId)) trigger(j, e.pointerId);
+      }
+    };
+    b.onpointerup = b.onpointercancel = b.onlostpointercapture = e => lift(e.pointerId, e.type !== 'pointerup');
+    b.oncontextmenu = e => e.preventDefault();
+    b.onclick = e => { if (!e.detail) { const id = Symbol(); trigger(i, id); setTimeout(() => lift(id), 320); } };
+    grid.append(b);
+  }
+  $('holdNote').onclick = () => {
+    latch = !latch;
+    if (!latch && latched != null) { key(latched, false); latched = null; }
+    if (latch) latched = [...pointers.values()].pop() ?? null;
+    render();
+  };
+  $('perfHold').onclick = () => {
+    ui.perfHold = !ui.perfHold;
+    if (!ui.perfHold && !perfXYDown) discard();
+    render();
+  };
+  sound.onchange = () => {
+    const name = sound.value;
+    discard(!name); target.value = 'sound';
+    if (name && PRESETS[name]) {
+      const patch = clone(PRESETS[name]);
+      if (S.patch.p.scale) patch.p.scale = S.patch.p.scale;
+      draft = { kind: 'patch', source: S.patch, song: S, voice: patch, name };
+      [perfX, perfY] = initial();
+      // No implicit note or transport change. The first key starts audio and
+      // sync() overlays this draft if the audio engine isn't ready yet.
+      overlay();
+      hint(!editable() ? 'Preview only. Finish the current activity before keeping a sound.'
+        : fm() ? name + ' · Play a key and slide right for brighter FM. Keep saves this patch.'
+        : name + ' · Play a key. Keep replaces your patch. Reset brings it back.');
+    }
+    render();
+    sound.blur();
+  };
+  $('playNotes').onclick = () => choosePads(false);
+  $('playPads').onclick = () => choosePads(true);
+  $('shapeKeep').onclick = keep;
+  $('shapeReset').onclick = () => { discard(); render(); };
+  target.onchange = () => { discard(); render(); };
+  $('perfFx').onclick = openFxBay;
+  $('perfCatch').onclick = () => {
+    if (ui.placing) return;
+    capture(useMix());
+  };
+  function enter(from) {
+    if (!ui.playing) ui.perfMode = from === 'song' ? 'song' : 'loop';
+    padsMode = from === 'pads' || !ui.live || ui.perfMode === 'song';
+    target.value = ui.perfMode === 'song' ? 'mix' : 'sound';
+  }
+  function mode(name) {
+    leave(); ui.perfMode = name;
+    if (name === 'song') { padsMode = true; target.value = 'mix'; }
+    if (ui.playing) { stop(); play(name); }
+    transport();
+  }
+  $('pmLoop').onclick = () => mode('loop');
+  $('pmSong').onclick = () => mode('song');
+  addEventListener('blur', () => { if (active()) { releaseNotes(); if (perfFilterOn) discard(); render(); } });
+  addEventListener('keydown', e => {
+    if (active() && e.key === 'Escape' && !ui.fxOpen && !projectDialog.open) { leave(); render(); }
+  });
+  new ResizeObserver(drawPerfXY).observe(canvas);
+  new ResizeObserver(() => { ui.dirty = 1; }).observe($('stageWrap'));
+  function previewSend(i) {
+    if (draft?.kind === 'send' && draft.index === i && draft.source === S.pads[i]) return draft.params.send;
+  }
+  function sendEdited(i) {
+    // Direct edits in the drawer win over a temporary send for the same pad.
+    if (previewSend(i) != null) discard();
+    if (instrument() === 'send' && ui.pad === i) render();
+  }
+  return { enter, leave, render, overlay, releaseNotes, paintKeys, previewSend, sendEdited };
+})();
 let perfTime = 0;
 function sampleTerrainSlice(snap, playing) {
   const N = 40, pts = new Float32Array(N);
@@ -5372,6 +5746,21 @@ function drawPerformStage(snap) {
       const keyLbl = part.tr ? ` · Key ${PART_KEYS.find(([v]) => v === part.tr)?.[1] || ''}` : '';
       $('stagePart').textContent = `${part.name}${keyLbl}`;
     } else $('stagePart').textContent = playing ? `Pattern ${'ABCD'[ui.playPat]} · Live Score` : 'Perform · Ready for sound';
+  }
+  if (w < 680 || h < 145) {
+    // On the smaller stage, use a single scope and a 16-step position strip.
+    const data = snap?.scopes?.[OUTS.length], width = w - 20;
+    g.beginPath();
+    for (let i = 0; i < width; i++) {
+      const sample = data?.[Math.floor(i * data.length / width)] || 0;
+      g.lineTo(10 + i, 26 + (h - 38) * (.5 - .48 * sample));
+    }
+    g.strokeStyle = COL.sound; g.lineWidth = 1.5; g.stroke();
+    for (let i = 0; i < 16; i++) {
+      g.fillStyle = snap?.playing && snap.step % 16 === i ? COL.time : i % 4 ? '#534956' : '#968697';
+      g.fillRect(10 + i * width / 16, h - 9, width / 16 - 4, 4);
+    }
+    return;
   }
   if (S.song.length) {
     const tot = Math.max(1, bars()), py = 32, ph = 18;
