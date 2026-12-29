@@ -178,18 +178,24 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
   renderPlayers();
 
   let bc = null;
+  let helloTimer = 0;
   if (typeof BroadcastChannel !== 'undefined') {
     bc = new BroadcastChannel(channelName);
     bc.onmessage = e => {
       if (e.data?.type === 'stage-state') apply(e.data.state);
     };
     bc.postMessage({ type: 'stage-hello' });
+    helloTimer = setInterval(() => {
+      try { bc.postMessage({ type: 'stage-hello' }); } catch (_) {}
+    }, 15000);
   }
 
   const staleTimer = setInterval(() => {
     if (lastUpdate && Date.now() - lastUpdate > 4000) {
       statusPill.className = 'st-pill wait';
       statusTxt.textContent = 'Waiting for Mac session…';
+      stepCells.forEach(c => { c.classList.remove('is-now', 'is-fill'); });
+      playersWrap.querySelectorAll('.st-player.is-active').forEach(p => p.classList.remove('is-active'));
     }
   }, 1500);
 
@@ -197,6 +203,7 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
     apply,
     destroy() {
       clearInterval(staleTimer);
+      clearInterval(helloTimer);
       bc?.close();
     },
   };

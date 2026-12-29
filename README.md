@@ -6,12 +6,13 @@ A zero-build static browser instrument for learning modular synthesis, sampling 
 
 **Play it live:** https://saberkhan372.github.io/patch-to-song/
 
-**Teach or learn with it:** https://saberkhan372.github.io/patch-to-song/classroom/ has a 12-step Student Lab, a 45-minute Teacher Guide, five iPad and Pencil tutorials with four lessons, and a one-page fix sheet. The pages are in [`classroom/`](classroom/).
+**Teach or learn with it:** https://saberkhan372.github.io/patch-to-song/classroom/ has a 12-step Student Lab, a 45-minute Teacher Guide, six new **Playful Patching & Ensemble Labs** (`classroom/playful-patching-lessons.html`), five iPad and Pencil tutorials with four lessons, and a one-page fix sheet. The pages are in [`classroom/`](classroom/).
 
 ## What it does
-- **Patch:** Eight flat, color-coded modules (Sequencer, Envelope, LFO, Oscillator, Filter, Space FX, Amp, Output) with any-to-any cable routing, five clash-free scales, playable OLED screens, cable listening + mini signal trace, and 5 built-in predict-and-repair challenges.
+- **Patch & Playful Synthesis:** Eight flat, color-coded modules (Sequencer with Pitch, Gate, and per-step **Accent** output; Envelope; LFO; Oscillator with 7 waveforms including FM and equal-power **Noise+Tone mix**; Filter; Space FX; Amp; Output), any-to-any cable routing, **Drum Lab** & **Lead Lab** presets, momentary **held cables** (two-finger touch or Shift-press), **Cable A/B (`Hold mute`)**, zero-Undo **`+ Try a cable`** previews, playable OLED screens, and 5 built-in predict-and-repair challenges.
 - **Capture:** A rolling 30-second audio buffer that saves the exact patch behind every captured pad (**Open its patch**) and opens as one ribbon of tape (**30s**): tap a bar to pick it, or drag to loop any moment. One **Catch** button takes whatever you are holding.
-- **Sequence & Song:** Eight sample pads (trim, pitch, reverse, 4-way chop), four 16-step patterns (`A–D`), a block song arranger with per-part pad mutes, a key for each part (living sounds are replayed from their patch, so timing never changes), a drawn filter or volume move for each part, live pattern-change recording, local `IndexedDB` autosave, and WAV export.
+- **Sequence, Wander & Song:** Eight sample pads (trim, pitch, reverse, 4-way chop, Pad FX send bus), four 16-step patterns (`A–D`) with downbeat-safe **Wander** groove mutation (`Keep` / `Go back`), a block song arranger with per-part pad mutes, part keys, drawn filter/volume moves, live pattern-change recording, local `IndexedDB` autosave, `.patchsong` project export, `#song=` sharing, and WAV export.
+- **Studio Desk, Multi-Device Remote & Projector Stage View:** On wide displays (`≥1560×860`), Pad FX and Live Mix dock into a 3-column Studio Desk. Up to two companion devices (iPhone **Groove** + iPad **Lead** / **Pads**) can pair over local Wi-Fi with first-touch `P1`/`P2` ownership and **`Abs | Rel`** XY pads, while **⋯ → Stage view** (`stage.html`) opens a watch-only classroom projector display synced over `BroadcastChannel`.
 
 ## Play with a pen and keyboard
 

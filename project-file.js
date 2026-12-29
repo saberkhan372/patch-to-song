@@ -40,7 +40,7 @@ const flag = (v, at) => v == null || v === true || v === false || v === 0 || v =
 const id = (v, at) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v) && !(v in {}) ? v : bad(at, 'is not a sound id'); // ids become object keys
 
 // Knob ranges. Same as CLAMP in app.js, which a test checks. Those without a ! can be missing from older songs.
-const KNOBS = { oscWave: [0, 6, 1, '!'], oscTune: [-24, 24, 1, '!'], oscMod: [0, 1, 0, '!'], fmRatio: [.25, 16], fmAmt: [0, 1], fmFall: [.02, 4], fmTail: [0, 1], lfoRate: [.05, 30, 0, '!'], lfoShape: [0, 4, 1, '!'], envA: [.001, 2, 0, '!'], envD: [.02, 3, 0, '!'], envS: [0, 1, 0, '!'], envR: [.02, 4, 0, '!'], filtMode: [0, 2, 1], filtCut: [40, 14000, 0, '!'], filtRes: [0, 1, 0, '!'], filtMod: [-1, 1, 0, '!'], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1, 0, '!'], outVol: [0, 1, 0, '!'] };
+const KNOBS = { oscWave: [0, 6, 1, '!'], oscTune: [-24, 24, 1, '!'], oscMod: [0, 1, 0, '!'], oscNoise: [0, 1], fmRatio: [.25, 16], fmAmt: [0, 1], fmFall: [.02, 4], fmTail: [0, 1], lfoRate: [.05, 30, 0, '!'], lfoShape: [0, 4, 1, '!'], envA: [.001, 2, 0, '!'], envD: [.02, 3, 0, '!'], envS: [0, 1, 0, '!'], envR: [.02, 4, 0, '!'], filtMode: [0, 2, 1], filtCut: [40, 14000, 0, '!'], filtRes: [0, 1, 0, '!'], filtMod: [-1, 1, 0, '!'], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1, 0, '!'], outVol: [0, 1, 0, '!'] };
 function span(v, at) {
   if (!(num(v.end, at + '.end', 0, 1) > num(v.start, at + '.start', 0, 1))) bad(at, 'ends before it starts');
 }

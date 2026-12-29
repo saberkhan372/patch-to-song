@@ -23,13 +23,13 @@ function valid(g) {
 function validHolds(h) {
   if (!h || typeof h !== 'object' || Array.isArray(h)) return false;
   const keys = Object.keys(h);
-  return keys.includes('fill') && keys.includes('mix') && keys.every(key => {
+  return keys.length > 0 && keys.every(key => {
     switch (key) {
       case 'fill':
       case 'mix':
       case 'padFx':
       case 'synth': return typeof h[key] === 'boolean';
-      case 'key': return h.key === null || (Number.isInteger(h.key) && h.key >= 0 && h.key <= 7);
+      case 'key': return h.key === null || h.key === false || (Number.isInteger(h.key) && h.key >= 0 && h.key <= 7);
       case 'gen': return Number.isSafeInteger(h.gen) && h.gen >= 0;
       default: return false;
     }
@@ -143,10 +143,10 @@ export function createHost(surface, changed, now = () => performance.now()) {
     lastSeen = receivedAt;
     if (holds !== undefined) {
       if (holds.fill === false && surface.state().fill) surface.fill(false);
-      if (holds.mix === false && mix) lift();
-      if (holds.key === null && leadKey !== null) releaseKey();
-      if (holds.synth === false && synth) liftSynth();
-      if (holds.padFx === false && padFx) liftPadFx();
+      if (holds.mix === false) lift();
+      if (holds.key === null || holds.key === false) releaseKey();
+      if (holds.synth === false) liftSynth();
+      if (holds.padFx === false) liftPadFx();
     }
     if (g === null) {
       if (lastEcho !== data.ticket) {
@@ -220,6 +220,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
   }
   return {
     reset, disconnect, report, bar,
+    isPaired() { return Boolean(port); },
     localCue() { pending = null; localBar = true; },
     localMix() { if (mix) { lift(); blocked = true; } },
     localPatch() { if (synth) { liftSynth(); synthBlocked = true; } },
@@ -241,8 +242,9 @@ export function createHost(surface, changed, now = () => performance.now()) {
 }
 
 export function createMultiSurface(surface, getPeers = null) {
-  const owners = { fill: null, mix: null, key: null, synth: null, padFx: null };
-  const hosts = new Set();
+  const owners = { mix: null, fill: null, key: null, synth: null, padFx: null };
+  const labels = { mix: 'Live Mix', fill: 'Fill', key: 'Lead Key', synth: 'Synth XY', padFx: 'Pad FX' };
+  const hosts = new Map();
 
   function forSlot(id) {
     return {
@@ -336,32 +338,41 @@ export function createMultiSurface(surface, getPeers = null) {
   }
   return {
     forSlot,
-    attach(host) {
-      hosts.add(host);
-      return () => hosts.delete(host);
+    attach(host, slot = hosts.has(0) ? 1 : 0) {
+      hosts.set(slot, host);
+      return () => { if (hosts.get(slot) === host) hosts.delete(slot); };
+    },
+    stageStatus() {
+      return [0, 1].map(slot => {
+        const online = hosts.get(slot)?.isPaired() ?? false;
+        const active = online ? Object.keys(owners)
+          .filter(kind => owners[kind] === slot)
+          .map(kind => ({ kind, label: labels[kind] })) : [];
+        return { slot, online, active };
+      });
     },
     reset() {
       // Keep ownership during release so each held control reaches the surface.
-      for (const host of hosts) host.reset();
+      for (const host of hosts.values()) host.reset();
       clearOwners();
     },
     disconnect() {
-      for (const host of hosts) host.disconnect();
+      for (const host of hosts.values()) host.disconnect();
       clearOwners();
     },
-    bar(p) { for (const host of hosts) host.bar(p); },
-    localCue() { for (const host of hosts) host.localCue(); },
+    bar(p) { for (const host of hosts.values()) host.bar(p); },
+    localCue() { for (const host of hosts.values()) host.localCue(); },
     localMix() {
       owners.mix = null;
-      for (const host of hosts) host.localMix();
+      for (const host of hosts.values()) host.localMix();
     },
     localPatch() {
       owners.synth = null;
-      for (const host of hosts) host.localPatch();
+      for (const host of hosts.values()) host.localPatch();
     },
     localFx() {
       owners.padFx = null;
-      for (const host of hosts) host.localFx();
+      for (const host of hosts.values()) host.localFx();
     },
     localFill() { owners.fill = null; }
   };
@@ -372,10 +383,12 @@ export function installHost(surface, play) {
   button.textContent = 'Pair test controller';
   play.after(button);
   let connected = false, popup, expiry;
-  const host = createHost(surface, on => {
+  const coord = createMultiSurface(surface);
+  const host = createHost(coord.forSlot(0), on => {
     connected = on;
     button.textContent = on ? 'Disconnect remote' : 'Pair test controller';
   });
+  coord.attach(host, 0);
   function cancel() {
     clearTimeout(expiry);
     popup = null;
@@ -400,5 +413,5 @@ export function installHost(surface, play) {
   });
   addEventListener('pagehide', cancel);
   document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
-  return host;
+  return { ...host, ...coord };
 }

@@ -371,9 +371,17 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #grid button[data-s].now[aria-pressed=true]{background:var(--sound);box-shadow:inset 0 0 0 3px var(--time);border-color:var(--ink)}
 #patTools{gap:5px;flex-wrap:wrap}
 #patTools .sw-num{flex:0 0 auto;min-width:56px;min-height:36px;padding:2px 6px}
-#accBrush,#fxStepBrush{min-height:36px;padding:0 9px;font-size:var(--t3);font-weight:700}
+#accBrush,#fxStepBrush,#wanderBtn{min-height:36px;padding:0 9px;font-size:var(--t3);font-weight:700}
 #accBrush[aria-pressed=true]{background:var(--ink);color:var(--time);border-color:var(--ink)}
 #fxStepBrush[aria-pressed=true]{background:var(--ink);color:var(--mod);border-color:var(--ink)}
+#wanderBtn[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#wanderBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 8px;border-radius:var(--r-key);background:var(--screen);color:var(--screen-ink);border:1.5px solid var(--screen-line);font-size:var(--t4);font-weight:600}
+#wanderBar[hidden]{display:none}
+#wanderBar input[type=range]{flex:1 1 88px;min-width:72px;accent-color:var(--time)}
+#wanderBar output{min-width:34px;text-align:right;font-variant-numeric:tabular-nums;color:var(--time);font-weight:700}
+#wanderBar button{min-height:28px;padding:0 8px;font-size:var(--t4);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none}
+#wanderBar button.keep{background:var(--time);color:var(--ink);border-color:var(--time-edge);font-weight:700}
+#grid button[data-s].wandered{outline:2px solid var(--mod);outline-offset:-2px}
 
 /* Song view */
 #rule{background:var(--plate);border:1px solid var(--line);border-radius:var(--r-key);padding:6px 10px;font-size:var(--t3);color:var(--soft)}#rule b{color:var(--ink)}
@@ -985,7 +993,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  </div>
  <div id="right">
   <div id="edit"></div>
-  <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><button id="fxStepBrush" aria-pressed="false" title="Tap steps to throw just those hits into Pad FX (or Alt-click any step)">FX step</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
+  <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><button id="fxStepBrush" aria-pressed="false" title="Tap steps to throw just those hits into Pad FX (or Alt-click any step)">FX step</button><button id="wanderBtn" aria-pressed="false" title="Gently wander this pattern while protecting beats 1 and 3 (Keep or Go back without Undo spam)">Wander</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
+  <div id="wanderBar" hidden role="region" aria-label="Pattern Wander"><span>Wander</span><input type="range" id="wanderAmt" min="0" max="100" step="5" value="35" aria-label="Wander amount"><output id="wanderO">35%</output><button id="wanderSeedBtn" type="button">Another</button><button id="wanderKeep" type="button" class="keep">Keep</button><button id="wanderBack" type="button">Go back</button></div>
   <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
   <div class="scroll fill"><div id="grid"></div></div>
  </div>

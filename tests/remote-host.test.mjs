@@ -388,11 +388,11 @@ const pad = i => ({ type: 'pad', i });
 const fxDown = gen => ({ type: 'padFx', down: true, x: .3, y: .7, gen });
 const fxUp = { type: 'padFx', down: false };
 
-function connectFakeHost(t, surface, coord) {
+function connectFakeHost(t, surface, coord, slot) {
   let message, seq = 0;
   const port = { postMessage(value) { message = value; }, close() {} };
   const host = createHost(surface, () => {}, Date.now);
-  coord?.attach(host);
+  coord?.attach(host, slot);
   t.after(() => host.disconnect());
   assert.ok(host.pair(port));
   return {
@@ -474,8 +474,8 @@ test('Pad FX checks generation, lifts on idle and reconciliation, and honors loc
 test('companion heartbeats and disconnects release only controls owned by that slot', t => {
   const { surface, state, calls, tick } = performanceSurface(t);
   const coord = createMultiSurface(surface);
-  const a = connectFakeHost(t, coord.forSlot(0), coord);
-  const b = connectFakeHost(t, coord.forSlot(1), coord);
+  const a = connectFakeHost(t, coord.forSlot(0), coord, 0);
+  const b = connectFakeHost(t, coord.forSlot(1), coord, 1);
   a.send(fillDown);
   a.send(mixDown);
   b.send(keyDown(2));
@@ -502,8 +502,8 @@ test('first-touch keeps shared controls until release and reports busy + slot + 
   const { surface, calls, tick } = performanceSurface(t);
   let peers = 2;
   const coord = createMultiSurface(surface, () => peers);
-  const a = connectFakeHost(t, coord.forSlot(0), coord);
-  const b = connectFakeHost(t, coord.forSlot(1), coord);
+  const a = connectFakeHost(t, coord.forSlot(0), coord, 0);
+  const b = connectFakeHost(t, coord.forSlot(1), coord, 1);
 
   a.send(fillDown);
   a.send(mixDown);
@@ -565,4 +565,68 @@ test('first-touch keeps shared controls until release and reports busy + slot + 
   assert.deepEqual(calls, []);
   tick(100);
   assert.deepEqual(a.message.state.busy, { fill: false, mix: false, key: true, synth: false, padFx: false });
+});
+
+test('fresh release heartbeats unblock a contender after lifts with expired tickets', t => {
+  const { surface, calls, tick } = performanceSurface(t);
+  const coord = createMultiSurface(surface);
+  const a = connectFakeHost(t, coord.forSlot(0), coord, 0);
+  const b = connectFakeHost(t, coord.forSlot(1), coord, 1);
+  const { ticket } = b.message;
+  const downs = [mixDown, synthDown(2), fxDown(4)];
+  const held = { mix: true, synth: true, padFx: true };
+  for (const down of downs) {
+    a.send(down);
+    b.send(down);
+  }
+  for (let i = 0; i < 3; i++) {
+    tick(500);
+    a.send(null, held);
+    b.send(null, held);
+  }
+
+  calls.length = 0;
+  for (const up of [{ type: 'mix', down: false }, synthUp, fxUp]) b.send(up, released, ticket);
+  assert.equal(b.host.report().stale, 3);
+  b.send(null, { mix: false, synth: false, padFx: false });
+  assert.deepEqual(calls, []);
+
+  a.send({ type: 'release' });
+  for (const down of downs) b.send(down);
+  assert.deepEqual(calls.slice(-3), [
+    ['mix', true, .2, .8], ['synth', true, .2, .8], ['padFx', true, .3, .7]
+  ]);
+});
+
+test('Stage status reports both peers and snapshots their current control ownership', t => {
+  const { surface } = performanceSurface(t);
+  const coord = createMultiSurface(surface);
+  const empty = slot => ({ slot, online: false, active: [] });
+  assert.deepEqual(coord.stageStatus(), [empty(0), empty(1)]);
+  const a = connectFakeHost(t, coord.forSlot(0), coord, 0);
+  const b = connectFakeHost(t, coord.forSlot(1), coord, 1);
+  const idleA = { ...empty(0), online: true }, idleB = { ...empty(1), online: true };
+  assert.deepEqual(coord.stageStatus(), [idleA, idleB]);
+
+  a.send(mixDown);
+  a.send(fillDown);
+  b.send(keyDown(2));
+  b.send(synthDown(2));
+  b.send(fxDown(4));
+  const expected = [
+    { ...idleA, active: [{ kind: 'mix', label: 'Live Mix' }, { kind: 'fill', label: 'Fill' }] },
+    { ...idleB, active: [{ kind: 'key', label: 'Lead Key' }, { kind: 'synth', label: 'Synth XY' }, { kind: 'padFx', label: 'Pad FX' }] }
+  ];
+  const snapshot = coord.stageStatus();
+  assert.deepEqual(snapshot, expected);
+  snapshot[0].active[0].label = 'Changed';
+  assert.deepEqual(coord.stageStatus(), expected);
+
+  b.send(null, { key: false });
+  assert.deepEqual(coord.stageStatus()[1].active, expected[1].active.slice(1));
+  a.send(null, { fill: false });
+  assert.deepEqual(coord.stageStatus()[0].active, expected[0].active.slice(0, 1));
+  b.host.disconnect();
+  coord.localMix();
+  assert.deepEqual(coord.stageStatus(), [idleA, empty(1)]);
 });
