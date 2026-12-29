@@ -37,7 +37,7 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(
   appSrc.slice(startIdx, endIdx) +
-    '\nObject.assign(globalThis, { PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, DRUM_RANGES, smp, synthDrumAudio, synthDrumEdited, stockDrumInfo, preserveDep, pruneDeps, dropDrumPreview, starterPad, isKitDrumPad, drumSpecOf, editDrumPad, switchDrumKit, fresh, ensureGroove });',
+    '\nObject.assign(globalThis, { drumChanged, resetDrumPad, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, DRUM_RANGES, smp, synthDrumAudio, synthDrumEdited, stockDrumInfo, preserveDep, pruneDeps, dropDrumPreview, starterPad, isKitDrumPad, drumSpecOf, editDrumPad, switchDrumKit, fresh, ensureGroove });',
   sandbox,
 );
 
@@ -249,4 +249,75 @@ test('20-step preview drag reuses one buffer and retains at most 1 final buffer 
   assert.equal(smp._drumPrev0, undefined, 'Transient preview buffer must be cleaned up');
   assert.equal(Object.keys(smp).length - beforeCount, 1, 'Committed drag retains exactly 1 new buffer');
   assert.ok(stockDrumInfo('start0') && stockDrumInfo('kit2-1') && !stockDrumInfo(sandbox.S.pads[0].sid));
+});
+
+/* ---------- each kit remembers its own sculpting ---------- */
+const drumSound = (i) => smp[sandbox.S.pads[i].sid].d;
+test('sculpted drums come back bit for bit when you return to their kit', () => {
+  sandbox.S = fresh();
+  switchDrumKit(1);
+  const stock = { d: drumSound(1), p: clone(sandbox.S.pads[1].patch) };
+  editDrumPad(0, { tune: -16, tone: 1186, decay: 0.86 });
+  editDrumPad(2, { decay: 0.2 });
+  Object.assign(sandbox.S.pads[0], { name: 'Boom', start: 0.1, end: 0.8, semi: 2, rev: true, kt: 1, gain: 0.5, send: 0.4 });
+  const want = [0, 2].map((i) => ({ d: drumSound(i), pad: clone(sandbox.S.pads[i]) }));
+  switchDrumKit(3);
+  assert.equal(sandbox.S.pads[0].name, 'Dusty Kick');
+  assert.equal(sandbox.S.pads[0].sid, 'kit3-0', 'another kit starts from its own sound');
+  editDrumPad(0, { tone: 700 });
+  sandbox.S = ensureGroove(clone(sandbox.S)); // saved, loaded, undone: it is part of the song
+  switchDrumKit(1);
+  [0, 2].forEach((i, k) => {
+    const { d, pad } = want[k], now = sandbox.S.pads[i];
+    assert.equal(rmsDiff(drumSound(i), d), 0); assert.equal(drumSound(i).length, d.length);
+    for (const f of ['name', 'start', 'end', 'semi', 'rev', 'kt', 'gain', 'send', 'aid']) assert.deepEqual(now[f], pad[f], f);
+    assert.deepEqual(clone(now.patch), pad.patch); assert.deepEqual(clone(now.drum), pad.drum);
+  });
+  assert.equal(rmsDiff(drumSound(1), stock.d), 0); assert.deepEqual(clone(sandbox.S.pads[1].patch), stock.p);
+  switchDrumKit(3);
+  assert.equal(sandbox.S.pads[0].patch.p.filtCut, 700);
+});
+
+test('a kit with nothing changed leaves nothing extra in the song', () => {
+  sandbox.S = fresh();
+  for (const k of [1, 2, 3, 0]) { switchDrumKit(k); assert.equal(sandbox.S.kitEdits, undefined); }
+  editDrumPad(0, { tone: 900 }); switchDrumKit(2);
+  assert.deepEqual(clone(sandbox.S.kitEdits), { 0: { 0: { tone: 900 } } });
+  switchDrumKit(0); assert.equal(sandbox.S.kitEdits, undefined, 'back on its pad, not kept twice');
+});
+
+test('Reset drum returns the kit sound and forgets the change', () => {
+  sandbox.S = fresh();
+  const was = drumSound(0);
+  editDrumPad(0, { tune: -20 }); sandbox.S.pads[0].gain = 0.6; sandbox.S.pads[0].send = 0.3;
+  assert.equal(sandbox.drumChanged(sandbox.S.pads[0]), true);
+  sandbox.resetDrumPad(0);
+  assert.deepEqual(drumSound(0), was); assert.equal(sandbox.S.pads[0].gain, 0.6); assert.equal(sandbox.S.pads[0].send, 0.3);
+  assert.equal(sandbox.drumChanged(sandbox.S.pads[0]), false);
+  switchDrumKit(1); switchDrumKit(0);
+  assert.deepEqual(drumSound(0), was);
+});
+
+test('a drum rebuilt from another patch is named in the message, not dropped in silence', () => {
+  sandbox.S = fresh();
+  const said = []; sandbox.note = (t) => said.push(t);
+  sandbox.S.pads[1].patch.p.oscWave = 2; sandbox.S.pads[1].sid = 'mine'; smp.mine = { d: new Float32Array(4000), sr: 44100 };
+  editDrumPad(0, { tone: 900 }); switchDrumKit(1); sandbox.note = () => {};
+  assert.match(said.at(-1), /Classic changes/); assert.match(said.at(-1), /Snare/); assert.match(said.at(-1), /Undo/);
+});
+
+test('an untouched drum from a song saved with an older kit voicing is not called changed', () => {
+  sandbox.S = fresh(); sandbox.S.pads[0].patch.p.filtCut = 5000; sandbox.S.pads[0].patch.p.filtRes = 0.33;
+  assert.equal(sandbox.drumChanged(sandbox.S.pads[0]), false);
+  switchDrumKit(1); assert.equal(sandbox.S.kitEdits, undefined);
+});
+
+test('damaged kit memory in a saved song is ignored', () => {
+  for (const kitEdits of [5, 'x', [], { 9: { 0: { tone: 1 } } }, { 1: null }, { 1: { 7: { tone: 5 } } }, { 1: { 0: { tone: 'loud', decay: null, start: 4, end: -1, semi: 99 } } }, { 1: { 0: { tone: 1e300, decay: 1e300, tune: -1e300, role: 8, name: 12 } } }]) {
+    sandbox.S = ensureGroove({ ...clone(fresh()), kitEdits });
+    switchDrumKit(1);
+    const p = sandbox.S.pads[0], d = drumSound(0);
+    assert.ok(p.start >= 0 && p.end <= 1 && p.start < p.end && Math.abs(p.semi) <= 24 && typeof p.name === 'string');
+    assert.ok(d.length < 44100 * 2 && measure(d).bad === 0 && measure(d).peak > 0.1);
+  }
 });

@@ -152,3 +152,29 @@ test('Phone preset explanations fit without truncation or overflow', async ({ pa
   expect(size[0]).toBeGreaterThanOrEqual(size[1]);
   expect(size[2]).toBe(0);
 });
+
+test('Sculpting returns with its kit after a reload, one Undo reverses a switch, and Reset drum clears it', async ({ page: p, appURL }) => {
+  const drum = () => p.evaluate(() => { const q = app.S.pads[0]; let h = 0; for (const x of app.smp[q.sid].d) h = (h * 31 + Math.round(x * 1e6)) | 0; return [app.S.kit, q.name, q.patch.p.filtCut, h]; });
+  await p.selectOption('#kitPick', '1');
+  await dragTone(p);
+  const mine = await drum();
+  await p.selectOption('#kitPick', '3');
+  await expect(p.locator('#note')).toContainText('808 Deep changes');
+  expect((await drum())[1]).toBe('Dusty Kick');
+  await p.click('#undo');
+  expect(await drum()).toEqual(mine);
+  await p.click('#pad0');
+  await p.selectOption('#kitPick', '3');
+  await p.waitForTimeout(850);
+  await loadApp(p, appURL);
+  await p.click('#pad0');
+  await p.selectOption('#kitPick', '1');
+  await expect(p.locator('#note')).toContainText('with your changes to 808 Kick');
+  expect(await drum()).toEqual(mine);
+  await p.click('#edit summary');
+  await p.getByRole('button', { name: 'Reset drum', exact: true }).click();
+  expect((await drum())[2]).toBe(2400);
+  await p.click('#edit summary');
+  await expect(p.getByRole('button', { name: 'Reset drum', exact: true })).toHaveCount(0);
+  expect(await p.pageErrors()).toEqual([]);
+});

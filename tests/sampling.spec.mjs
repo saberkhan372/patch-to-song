@@ -385,3 +385,109 @@ test('tape loops start on a hit when Snap is on, and anywhere when it is off', a
   await expect(p.locator('#tapeSnap')).toHaveAttribute('aria-pressed', 'false');
   expect(Math.min(...await sweep('#bigTape'))).toBeGreaterThan(1);
 });
+
+/* ---------- a chopped phrase keeps playing ---------- */
+const phrase = async (p) => { // a bar of the patch on pad 4, playing on step 1 of pattern A
+  await p.selectOption('#preset', 'Plucked kalimba');
+  await p.click('#play');
+  await p.waitForFunction(() => app.ui.engine === 'worklet' && app.ui.snap?.bar >= 2 && app.ui.snap.step % 16 > 2);
+  await p.click('#capture');
+  await expect(p.locator('#pad3')).toHaveClass(/living/);
+  await p.click('#play');
+  await p.locator('#grid button[data-s="0"]').nth(3).click();
+};
+const groove = (p) => p.evaluate(() => ({ pats: app.S.pats.map((r) => r.slice(3)), acc: app.S.acc.map((r) => r.slice(3)), mutes: app.S.song.map((b) => b.mute) }));
+const sing = (p, keep) => p.evaluate(async (keep) => { // the whole song as Save as WAV makes it, drums silent. Returns how far it is from the kept one
+  const drums = app.S.pads.slice(0, 3), gains = drums.map((q) => q.gain); drums.forEach((q) => { q.gain = 0; });
+  const x = new Int16Array(await (await app.renderSong()).arrayBuffer(), 44); drums.forEach((q, i) => { q.gain = gains[i]; });
+  if (keep) { window.wasSung = x; return x.reduce((m, v) => Math.max(m, v), 0) / 32768; }
+  let d = 0, s = 0; const was = window.wasSung; for (let i = 0; i < Math.max(x.length, was.length); i++) { d += ((x[i] || 0) - (was[i] || 0)) ** 2; s += (was[i] || 0) ** 2; }
+  return Math.sqrt(d / s);
+}, keep);
+
+test('chopping a pad that is playing keeps its phrase, accents and mutes, in one Undo', async ({ page: p }) => {
+  await phrase(p);
+  await p.evaluate(() => { app.S.acc[0][3] = 1; app.S.song[1].mute = 0; app.S.song.push({ ...app.S.song[1], id: 'quiet', name: 'Quiet', bars: 1, mute: 8 }); });
+  await p.locator('#grid button[data-s="4"]').nth(6).click(); // pad 7 is empty but has a step waiting
+  const before = await groove(p), pads0 = await pads(p);
+  expect(await sing(p, true)).toBeGreaterThan(0.1);
+  await p.click('#chopBtn');
+  await p.click('#slEqual');
+  await p.click('#slGo');
+  const after = await groove(p);
+  expect(after.pats[0]).toEqual([1, 1 << 4, 1 << 8, 1 << 12, 0]);
+  expect(after.acc[0]).toEqual([1, 1 << 4, 1 << 8, 1 << 12, 0]);
+  expect(after.pats.slice(1)).toEqual(before.pats.slice(1));
+  expect(after.mutes.at(-1)).toBe(8 | 16 | 32 | 64);
+  expect(after.mutes[1]).toBe(0);
+  expect(await sing(p)).toBeLessThan(0.08);
+  await expect(p.locator('#note')).toBeHidden();
+  await p.click('#undo');
+  expect(await groove(p)).toEqual(before);
+  expect(await pads(p)).toEqual(pads0);
+});
+
+test('a reversed or pitched phrase keeps its order and timing when chopped', async ({ page: p }) => {
+  await phrase(p);
+  for (const [change, want] of [[{ rev: true }, [1 << 12, 1 << 8, 1 << 4, 1]], [{ semi: 12 }, [1, 1 << 2, 1 << 4, 1 << 6]]]) {
+    await p.evaluate((c) => Object.assign(app.S.pads[3], { rev: false, semi: 0 }, c), change);
+    expect(await sing(p, true)).toBeGreaterThan(0.1);
+    await p.click('#chopBtn');
+    await p.click('#slEqual');
+    await p.click('#slGo');
+    expect((await groove(p)).pats[0].slice(0, 4)).toEqual(want);
+    expect(await sing(p)).toBeLessThan(0.12);
+    await p.click('#undo');
+    await p.click('#pad3');
+  }
+});
+
+test('says so when slices are too short to get steps', async ({ page: p }) => {
+  await p.click('#pad2'); // the hi-hat plays, and is shorter than one step
+  await p.click('#chopBtn');
+  await p.click('#slEqual');
+  await p.click('#slN2');
+  await p.click('#slGo');
+  await expect(p.locator('#note')).toContainText('Slice b has no steps: too close to the slice before. Play it on pad 4.');
+  expect((await groove(p)).pats[0].slice(0, 2)).toEqual([0, 0]);
+});
+
+test('says so when the pattern restarts the pad before it reaches a slice', async ({ page: p }) => {
+  await phrase(p);
+  await p.locator('#grid button[data-s="8"]').nth(3).click(); // now it restarts half way
+  await p.click('#chopBtn');
+  await p.click('#slEqual');
+  await p.click('#slGo');
+  expect((await groove(p)).pats[0].slice(0, 4)).toEqual([1 | 1 << 8, 1 << 4 | 1 << 12, 0, 0]);
+  await expect(p.locator('#note')).toContainText('Slices c, d have no steps: your pattern restarts the pad before getting that far. Play them on pads 6, 7.');
+});
+
+test('says so when a slice was cut between steps, and stays quiet when cuts land on them', async ({ page: p }) => {
+  await phrase(p);
+  await p.click('#chopBtn');
+  await p.click('#slEqual');
+  await p.click('#slN2');
+  await p.locator('.slcut').nth(1).focus();
+  for (let i = 0; i < 40 && (await cutMs(p))[1] < 1250; i++) await p.keyboard.press('ArrowRight');
+  await p.click('#slGo');
+  expect((await groove(p)).pats[0].slice(0, 2)).toEqual([1, 1 << 8]);
+  await expect(p.locator('#note')).toContainText('Slice b was cut between steps, so it plays a little early or late.');
+  await p.click('#undo');
+  await p.click('#pad3');
+  await expect(p.locator('#note')).toBeHidden();
+  await p.click('#chopBtn');
+  await p.click('#slEqual');
+  await p.click('#slGo');
+  await expect(p.locator('#note')).toBeHidden();
+});
+
+test('chopping a pad with no steps leaves the patterns alone', async ({ page: p }) => {
+  await phrase(p);
+  await p.locator('#grid button[data-s="0"]').nth(3).click(); // off again
+  const before = await groove(p);
+  await p.click('#chopBtn');
+  await p.click('#slGo');
+  expect(await groove(p)).toEqual(before);
+  await expect(p.locator('#pad6')).toHaveClass(/living/);
+  await expect(p.locator('#note')).toBeHidden();
+});

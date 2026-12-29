@@ -76,3 +76,33 @@ test('reads 30 seconds of tape quickly enough to open without a stall', () => {
   const t = performance.now(), c = Cuts.contour(tape, sr); Cuts.hits(tape, sr, c);
   assert.ok(performance.now() - t < 250, performance.now() - t + ' ms');
 });
+
+/* ---------- laying slices back over the steps that played the whole pad ---------- */
+const at = (s) => [...s].reduce((a, c, i) => a | (c === 'x' ? 1 << i : 0), 0);
+const rows = (row, off, sw = 0) => { const r = Cuts.lay(row, off, sw), o = off.map(() => 0); for (const h of r.hits) o[h.k] |= 1 << h.at; return { rows: o, tight: r.tight }; };
+
+test('slices land on the steps where each was first heard', () => {
+  assert.deepEqual(rows(at('x...............'), [0, 6, 10]), { rows: [at('x...............'), at('......x.........'), at('..........x.....')], tight: [] });
+  assert.deepEqual(rows(at('....x...........'), [0, 4, 8, 14]).rows, [at('....x...........'), at('........x.......'), at('............x...'), at('..x.............')], 'past the bar line, a slice falls in the next bar');
+  assert.deepEqual(rows(at('x...............'), [0.1, 3.9, 8.2]).rows, [at('x...............'), at('....x...........'), at('........x.......')], 'nearest step');
+});
+
+test('slices the pad never reached before it played again stay silent', () => {
+  assert.deepEqual(rows(at('x.....x.x.......'), [0, 4, 8, 12]).rows, [at('x.....x.x.......'), at('....x.......x...'), 0, 0]);
+  assert.deepEqual(rows(at('x...............'), [0, 8, 16, 24]).rows, [1, at('........x.......'), 0, 0], 'a two bar catch, played every bar');
+  assert.deepEqual(rows(0, [0, 4]).rows, [0, 0]);
+});
+
+test('slices too close for a step of their own are reported, not stacked', () => {
+  assert.deepEqual(rows(1, [0, 0.3, 0.45, 2]), { rows: [1, 0, 0, 4], tight: [1, 2] });
+});
+
+test('says how far a slice cut between two steps has to move', () => {
+  const by = Cuts.lay(1, [0, 4.25, 9.6]).hits.map((h) => +h.by.toFixed(2));
+  assert.deepEqual(by, [0, -0.25, 0.4]);
+});
+
+test('swing and reversed order are followed', () => {
+  assert.deepEqual(rows(1, [0, 3.33, 6], 1 / 3).rows, [1, 8, 64]); // step 4 is played a third of a step late
+  assert.deepEqual(rows(1, [12, 8, 4, 0]).rows, [1 << 12, 1 << 8, 16, 1]);
+});

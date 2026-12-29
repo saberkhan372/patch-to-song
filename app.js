@@ -287,21 +287,70 @@ function drumSpecOf(p) {
   const ranges = DRUM_RANGES[role] || DRUM_RANGES[0];
   return { role, kit, pitched: p.patch.p.oscWave !== 4, amp: p.recipe?.drumAmp || base.amp, baseDur: base.dur, ...ranges };
 }
+const DRUM_KNOBS = { tune: 'oscTune', tone: 'filtCut', decay: 'envD' };
+function sculptDrum(p, spec, changes) { // the drum's patch and sound with some of Tune, Tone and Decay changed
+  const q = clone(p.patch);
+  if (changes.tune != null && spec.pitched) q.p.oscTune = Math.max(spec.tune[0], Math.min(spec.tune[1], Math.round(changes.tune)));
+  if (changes.tone != null) q.p.filtCut = Math.max(spec.tone[0], Math.min(spec.tone[1], +changes.tone));
+  if (changes.decay != null) q.p.envD = q.p.envR = Math.max(spec.decay[0], Math.min(spec.decay[1], +changes.decay));
+  const built = synthDrumEdited(q, Math.max(spec.baseDur, Math.min(1.6, q.p.envD * 2.5 + .08)), spec.amp, 44100);
+  return built && { q, ...built };
+}
+const drumHome = p => p.drum || stockDrumInfo(p.sid); // which kit and role it came from
+function drumEdits(p) { // what was changed on a kit drum, as plain numbers. null when its patch was rebuilt into something else
+  const at = drumHome(p), base = DRUM_KITS[at?.kit]?.drums[at.role]; if (!base || !p.patch?.p) return null;
+  const q = p.patch.p, b = base.patch.p, mine = Object.values(DRUM_KNOBS), cords = x => [...x.cables].sort().join();
+  const stock = !!stockDrumInfo(p.sid); // untouched, even if this kit was voiced differently when the song was saved
+  if (!stock && (cords(p.patch) !== cords(base.patch) || Object.keys(b).some(k => typeof b[k] === 'number' && k !== 'envR' && !mine.includes(k) && q[k] !== b[k]) || (q.envR !== q.envD && q.envR !== b.envR))) return null;
+  const out = {};
+  if (!stock) for (const k in DRUM_KNOBS) if (q[DRUM_KNOBS[k]] !== b[DRUM_KNOBS[k]]) out[k] = q[DRUM_KNOBS[k]];
+  if (p.start !== 0) out.start = p.start;
+  if (p.end !== 1) out.end = p.end;
+  if (p.semi) out.semi = p.semi;
+  if (p.rev) out.rev = true;
+  if (p.kt != null) out.kt = p.kt ? 1 : 0;
+  if (p.name !== base.name) out.name = p.name;
+  return out;
+}
+function drumChanged(p) { const e = p && drumHome(p) ? drumEdits(p) : {}; return !e || Object.keys(e).length > 0; }
+function cleanKitEdits(all) { // from a saved song: keep only what makes sense
+  const out = {}, num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null;
+  for (let k = 0; k < DRUM_KITS.length; k++) for (let i = 0; i < 3; i++) {
+    const m = all?.[k]?.[i]; if (!m || typeof m !== 'object') continue;
+    const e = {}, put = (key, v) => { if (v != null) e[key] = v; };
+    put('tune', num(m.tune, -24, 24)); put('tone', num(m.tone, 20, 20000)); put('decay', num(m.decay, .01, 3));
+    const a = num(m.start, 0, 1), b = num(m.end, 0, 1); if ((b ?? 1) - (a ?? 0) >= .0099) { put('start', a); put('end', b); }
+    const semi = num(m.semi, -24, 24); put('semi', semi && Math.round(semi)); if (m.rev === true) e.rev = true; if (m.kt === 0 || m.kt === 1) e.kt = m.kt;
+    if (typeof m.name === 'string' && m.name.trim()) e.name = m.name.slice(0, 16);
+    if ([0, 1, 2].includes(m.role) && m.role !== i) e.role = m.role;
+    if (Object.keys(e).length) (out[k] ||= {})[i] = e;
+  }
+  return Object.keys(out).length ? out : null;
+}
+function kitDrum(i, k, e) { // a drum of kit k for slot i, with any changes that were waiting for it
+  const made = starterPad(null, e?.role ?? i, k); if (!e) return made;
+  if (e.tune != null || e.tone != null || e.decay != null) {
+    const built = sculptDrum(made, drumSpecOf(made), e);
+    if (built) { made.sid = newId(); smp[made.sid] = { d: built.d, sr: built.sr }; made.patch = built.q; made.recipe = built.rec; made.drum.edited = true; }
+  }
+  for (const f of ['start', 'end', 'semi', 'rev', 'kt', 'name']) if (e[f] != null) made[f] = e[f];
+  return made;
+}
+function resetDrumPad(i) { // the kit's own sound again
+  const p = S.pads[i], at = p && drumHome(p); if (!at) return false;
+  preserveDep(p, i); dropDrumPreview(i);
+  S.pads[i] = Object.assign(starterPad(null, at.role, at.kit), { gain: p.gain, send: p.send || 0 });
+  pruneDeps(); sync('all'); commit(); pads(); edit(); pattern(); song();
+  send({ t: 'pad', i }); say(`${S.pads[i].name} is back to the kit's own sound.`);
+  return true;
+}
 function editDrumPad(idx, changes, { commitNow = false, audition = false, preview = false, prevPad = null } = {}) {
   const p = S.pads[idx], spec = drumSpecOf(p);
   if (!p || !spec) return false;
   const before = prevPad || (p.sid.startsWith('_drumPrev') ? null : clone(p));
-  const q = clone(p.patch);
-  if (changes.tune != null && spec.pitched) q.p.oscTune = Math.max(spec.tune[0], Math.min(spec.tune[1], Math.round(changes.tune)));
-  if (changes.tone != null) q.p.filtCut = Math.max(spec.tone[0], Math.min(spec.tone[1], +changes.tone));
-  if (changes.decay != null) {
-    const dv = Math.max(spec.decay[0], Math.min(spec.decay[1], +changes.decay));
-    q.p.envD = dv; q.p.envR = dv;
-  }
-  const dur = Math.max(spec.baseDur, Math.min(1.6, q.p.envD * 2.5 + .08));
-  const built = synthDrumEdited(q, dur, spec.amp, 44100);
+  const built = sculptDrum(p, spec, changes);
   if (!built) return false;
-  const { d, sr, rec } = built;
+  const { q, d, sr, rec } = built;
   const prevId = '_drumPrev' + idx;
   if (preview && !commitNow) {
     smp[prevId] = { d, sr };
@@ -334,14 +383,19 @@ function editDrumPad(idx, changes, { commitNow = false, audition = false, previe
 function switchDrumKit(kitIdx) {
   const k = Math.max(0, Math.min(DRUM_KITS.length - 1, Math.round(+kitIdx || 0)));
   const kit = DRUM_KITS[k];
-  const kept = []; let replaced = 0;
+  const kept = [], back = [], lost = [], away = new Set(), store = clone(S.kitEdits || {}); let replaced = 0;
   for (let i = 0; i < 3; i++) {
     const cur = S.pads[i];
     if (!cur) continue;
     if (!isKitDrumPad(cur)) { kept.push(cur.name); continue; }
     preserveDep(cur, i);
     dropDrumPreview(i);
-    const next = starterPad(null, i, k);
+    const home = drumHome(cur), edits = drumEdits(cur), here = store[home.kit] ||= {};
+    delete here[i];
+    if (!edits) lost.push(cur.name);
+    else if (Object.keys(edits).length) { here[i] = { ...edits, ...(home.role !== i ? { role: home.role } : {}) }; if (home.kit !== k) away.add(home.kit); }
+    const mine = store[k]?.[i], next = kitDrum(i, k, mine);
+    if (mine) { back.push(next.name); delete store[k][i]; }
     next.gain = cur.gain;
     next.send = cur.send || 0;
     S.pads[i] = next;
@@ -353,9 +407,13 @@ function switchDrumKit(kitIdx) {
     return false;
   }
   S.kit = k;
+  for (const x in store) if (!Object.keys(store[x]).length) delete store[x];
+  if (Object.keys(store).length) S.kitEdits = store; else delete S.kitEdits;
   pruneDeps();
   sync('all'); commit(); pads(); edit(); pattern(); song();
-  const msg = kept.length ? `Switched to ${kit.name} kit (kept captured: ${kept.join(', ')}).` : `Switched to ${kit.name} kit — ${kit.desc}.`;
+  const waits = [...away].map(x => DRUM_KITS[x].name).join(' and '), quiet = !waits && !lost.length;
+  const msg = `Switched to ${kit.name} kit` + (back.length ? ` with your changes to ${back.join(', ')}` : '') + (kept.length ? ` (kept captured: ${kept.join(', ')}).` : back.length || !quiet ? '.' : ` — ${kit.desc}.`)
+    + (waits ? ` Your ${waits} changes are kept for when you switch back.` : '') + (lost.length ? ` ${lost.join(', ')} had a new patch and was replaced. Undo brings it back.` : '');
   note(msg); say(msg);
   return true;
 }
@@ -389,6 +447,7 @@ function ensureGroove(s) {
   s.swing = Math.max(0, Math.min(100, Math.round(+s.swing)));
   if (![0, 1, 2, 3].includes(+s.kit)) s.kit = 0; else s.kit = +s.kit;
   s.fx = cleanPadFx(s.fx);
+  if (s.kitEdits != null) { const e = cleanKitEdits(s.kitEdits); if (e) s.kitEdits = e; else delete s.kitEdits; }
   for (const p of s.pads || []) if (p) p.send = Number.isFinite(+p.send) ? Math.max(0, Math.min(1, +p.send)) : 0;
   if (!Array.isArray(s.acc) || s.acc.length < 4) s.acc = [0, 1, 2, 3].map(() => Array(8).fill(0));
   for (let i = 0; i < 4; i++) if (!Array.isArray(s.acc[i]) || s.acc[i].length < 8) s.acc[i] = Array(8).fill(0);
@@ -2432,6 +2491,8 @@ function edit() {
     sync('all'); commit(); edit(); song(); say(v ? `"${p.name}" moves when a song part changes key.` : `"${p.name}" stays put when a song part changes key.`);
   })] : [];
   if (kf[0]) { kf[0].setAttribute('aria-pressed', SongEngine.follows(p)); kf[0].title = 'Move this sound when a song part changes key'; }
+  const rst = isKitDrumPad(p) && drumChanged(p) ? [btn('Reset drum', () => resetDrumPad(ui.pad))] : [];
+  if (rst[0]) rst[0].title = 'Go back to this kit’s own sound';
   const clr = btn('Clear', () => {
     const previous = S.pads[ui.pad];
     S.pads[ui.pad] = null;
@@ -2439,7 +2500,7 @@ function edit() {
     pruneDeps();
     sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar();
   });
-  const more = el('details', { className: 'more' }, el('summary', { textContent: '⋯', title: 'More pad actions' }), el('div', { className: 'menu' }, ...lin, frz, ...kf, rev, clr));
+  const more = el('details', { className: 'more' }, el('summary', { textContent: '⋯', title: 'More pad actions' }), el('div', { className: 'menu' }, ...lin, frz, ...kf, rev, ...rst, clr));
   if (p.send == null) p.send = 0;
   const sendSl = sl('Send', 'send', 0, 1, .01, pct);
   sendSl.querySelector('input').oninput = () => { p.send = Math.max(0, Math.min(1, +sendSl.querySelector('input').value)); sendSl.querySelector('output').textContent = pct(p.send); sync('all'); syncFxBtn(); if (ui.fxOpen) renderFxSends(); };
@@ -2688,14 +2749,31 @@ const slPtrs = new Map(); let slDrag = null;
   for (let i = 1; i <= 4; i++) $('slN' + i).onclick = () => setSlices(i);
   $('slIn').onclick = () => slZoom(.5); $('slOut').onclick = () => slZoom(2); $('slFit').onclick = () => slView(0, sl.d.length);
   $('slUndo').onclick = undoSlicer; $('slClose').onclick = () => closeSlicer(true);
+  // Steps that played the whole pad now play its slices, at the times they were heard, with the same accents and part mutes
+  const keepPhrase = (p, i, to, e, sec) => {
+    const n = to.length, perStep = 15 / S.bpm * 2 ** (p.semi / 12), sw = Math.max(0, Math.min(100, S.swing || 0)) / 300;
+    const off = to.map((_, k) => (p.rev ? e[n] - e[k + 1] : e[k] - e[0]) * sec / perStep), tight = new Set(), used = new Set(), moved = new Set(); let played = false;
+    S.pats.forEach((rows, b) => {
+      const row = rows[i], acc = S.acc[b][i]; if (!row) return;
+      played = true; const laid = Cuts.lay(row, off, sw); laid.tight.forEach(k => tight.add(k));
+      for (const t of to) rows[t] = S.acc[b][t] = 0;
+      for (const h of laid.hits) { used.add(h.k); if (Math.abs(h.by) * 15 / S.bpm > .02) moved.add(h.k); rows[to[h.k]] |= 1 << h.at; if (acc >> h.from & 1) S.acc[b][to[h.k]] |= 1 << h.at; }
+      for (const part of S.song) if (part.pat === b) for (const t of to) part.mute = part.mute >> i & 1 ? part.mute | 1 << t : part.mute & ~(1 << t);
+    });
+    const idle = played ? to.map((_, k) => k).filter(k => !used.has(k)) : [], list = ks => ks.map(k => 'abcd'[k]).join(', '), many = (ks, one, more) => ks.length > 1 ? more : one;
+    const why = (ks, text) => ks.length ? `${many(ks, 'Slice', 'Slices')} ${list(ks)} ${many(ks, 'has', 'have')} no steps: ${text} Play ${many(ks, 'it', 'them')} on ${many(ks, 'pad', 'pads')} ${ks.map(k => to[k] + 1).join(', ')}.` : '';
+    return { played, text: [why(idle.filter(k => tight.has(k)), 'too close to the slice before.'), why(idle.filter(k => !tight.has(k)), 'your pattern restarts the pad before getting that far.'),
+      moved.size ? `${many([...moved], 'Slice', 'Slices')} ${list([...moved].sort())} ${many([...moved], 'was', 'were')} cut between steps, so ${many([...moved], 'it plays', 'they play')} a little early or late.` : ''].filter(Boolean).join(' ') };
+  };
   $('slGo').onclick = () => {
     settle(); if (!slSound()) { slSay('Two cuts are too close together. Move one, or choose fewer slices.'); return renderSlicer(); }
     const p = S.pads[sl.i], i = sl.i, len = sl.d.length, e = sl.m.map(q => q.at / len), n = e.length - 1, free = S.pads.map((q, k) => q ? -1 : k).filter(k => k >= 0);
     if (free.length < n - 1) return renderSlicer();
-    const base = p.name.slice(0, 13), aid = aidOf(p), to = [i, ...free.slice(0, n - 1)]; closeSlicer(); ui.pad = i;
+    const base = p.name.slice(0, 13), aid = aidOf(p), to = [i, ...free.slice(0, n - 1)], laid = n < 2 ? null : keepPhrase(p, i, to, e, len / sl.sr); closeSlicer(); ui.pad = i;
     if (n < 2) { p.start = e[0]; p.end = e[1]; } else to.forEach((t, k) => { S.pads[t] = { ...clone(p), aid, name: `${base} ${'abcd'[k]}`, start: e[k], end: e[k + 1] }; });
     sync('all'); commit(); pads(); edit(); pattern(); song(); $('pad' + i).focus({ preventScroll: true });
-    say(n < 2 ? `Trimmed "${p.name}".` : `Chopped to pads ${to.map(t => t + 1).join(', ')}.`);
+    say(n < 2 ? `Trimmed "${p.name}".` : `Chopped to pads ${to.map(t => t + 1).join(', ')}.${laid.played ? ' ' + (laid.text || 'Your pattern now plays the slices.') : ''}`);
+    if (laid?.text) note(laid.text);
   };
 }
 function setSnap(on) { ui.snapOn = on; $('tapeSnap').setAttribute('aria-pressed', on); if (sl) renderSlicer(); if (ui.rewind) drawTape(); say(on ? 'Snap on. Cuts and loops stick to hits.' : 'Snap off.'); }
