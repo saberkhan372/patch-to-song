@@ -413,7 +413,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #eBars button:disabled{opacity:.4}
 #eBars button[aria-pressed=true]{background:var(--sound);color:var(--ink)}
 #eBars button:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-3px}
-#eSay{font-size:var(--t3);color:var(--soft);font-weight:600}
+#eSay{font-size:var(--t3);color:var(--soft);font-weight:600;flex:1 1 180px}
 
 /* Chop editor: same place and shape as the open tape */
 #slicer{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px}
@@ -437,7 +437,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #slSay{font-size:var(--t3);color:var(--soft);font-weight:600;min-width:180px}
 #slGo{background:var(--sound);border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip);font-weight:700}
 @media(pointer:coarse){#slicer button:not(.slcut):not(#slPlay button){min-height:44px}#slicer .seg button{min-width:44px}#slPlay{height:44px}}
-@media(max-width:760px){#slicer h2{flex:1 1 calc(100% - 60px);order:-2;max-width:none}#slClose{order:-1}#slicer .grow:empty,#slicer .patlbl{display:none}#slicer .row{gap:5px}#slicer{gap:5px;padding:7px 9px}#slicer .seg button{padding:0 7px}#rewind .row:last-child{gap:4px}#rewind .row:last-child button{padding:0 7px}}
+@media(max-width:760px){#slicer h2{flex:1 1 calc(100% - 60px);order:-2;max-width:none}#slClose{order:-1}#slicer .grow:empty,#slicer .patlbl{display:none}#slicer .row{gap:5px}#slicer{gap:5px;padding:7px 9px}#slicer .seg button{padding:0 7px}#slSay{min-width:140px;line-height:1.2}#rewind .row:last-child{gap:4px}#rewind .row:last-child button{padding:0 7px}}
 
 /* Collapsible Pad FX Send Bus drawer: same dock pattern as tape & slicer, 0px on default rack */
 #fxBay{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px;max-height:calc(100dvh - 130px);overflow-y:auto;overscroll-behavior:contain;align-content:start}
@@ -628,6 +628,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #deck{flex-wrap:wrap}#padsWrap{flex:1 0 100%}#pads{flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
   #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
 }
+@media(max-width:520px){#edit .params{grid-template-columns:repeat(3,minmax(0,1fr))}#drumSculpt{flex-wrap:wrap}}
 /* Tall touch displays have room to play the rack and the pattern together. */
 @media (any-pointer:coarse) and (min-width:761px) and (min-height:850px){
   #rowTop,#rowBot{flex-grow:1}

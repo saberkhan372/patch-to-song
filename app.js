@@ -2590,7 +2590,10 @@ function renderSlicer() {
 }
 function slFitPanel() { // stay on screen: shrink the wave first, and cover the deck when there is no room above it
   const box = $('slicer'), c = $('slWave'), room = $('deckWrap').getBoundingClientRect().top - 12;
-  const others = () => box.lastElementChild.getBoundingClientRect().bottom - box.firstElementChild.getBoundingClientRect().top - c.offsetHeight + 24;
+  const others = () => {
+    const cs = getComputedStyle(box), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.rowGap || cs.gap || 0) * 2 + 8;
+    return box.firstElementChild.offsetHeight + box.lastElementChild.offsetHeight + $('slPlay').offsetHeight + $('slMap').offsetHeight + pad;
+  };
   if (others() + 80 > room) box.classList.add('cover'); // stays that way until reopened or resized, so it never flips mid-edit
   const cover = box.classList.contains('cover'), rest = others(); box.style.maxHeight = cover ? '' : room + 'px';
   const want = Math.max(96, Math.min(220, innerHeight * (cover ? .6 : .24)));
