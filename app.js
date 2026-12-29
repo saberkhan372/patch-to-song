@@ -709,8 +709,36 @@ let performSurface;
 /* Cables held in place by a finger or key. Only the engine and the screen see them: they are never in S, so Undo, saves and links can't pick
    them up. The engine logs each change with its time, so a caught bar still replays them. */
 const taps = new Map(); // pointer or key -> { c: cable, host: the pointer holding the first socket, end: the socket this one touches }
-const heardCables = (cs = S.patch.cables) => taps.size ? [...new Set([...cs, ...[...taps.values()].map(t => t.c)])] : cs;
-const sendPatch = q => send({ t: 'patch', patch: taps.size ? { ...q, cables: heardCables(q.cables) } : q });
+let mutedCable = null, wildCable = null, wildCursor = 0;
+const WILD_CABLES = [
+  { c: 'lfo.out>filter.mod', why: 'LFO sweeps Filter Cutoff', need: p => p.filtMod < 0.25 ? { filtMod: 0.48 } : null },
+  { c: 'env.out>osc.mod', why: 'Envelope bends pitch on every hit', need: p => p.oscMod < 0.2 ? { oscMod: 0.45 } : null },
+  { c: 'seq.pitch>filter.mod', why: 'Higher notes open the Filter brighter', need: p => p.filtMod < 0.25 ? { filtMod: 0.55 } : null },
+  { c: 'lfo.out>osc.mod', why: 'LFO adds wobble and vibrato', need: p => p.oscMod < 0.12 ? { oscMod: 0.22 } : null },
+  { c: 'env.out>filter.mod', why: 'Envelope snaps Filter open on each hit', need: p => p.filtMod < 0.25 ? { filtMod: 0.52 } : null },
+  { c: 'osc.out>osc.mod', why: 'Self-FM: Oscillator bends itself into grit', need: p => p.oscMod < 0.2 ? { oscMod: 0.42 } : null },
+  { c: 'lfo.out>amp.mod', why: 'LFO pulses volume in tremolo', need: () => null },
+  { c: 'seq.pitch>lfo.rate', why: 'Higher notes speed up the LFO', ok: cs => cs.some(x => x.startsWith('lfo.out>')), need: () => null },
+  { c: 'lfo.out>fx.mod', why: 'LFO warps Space FX shimmer', ok: cs => cs.some(x => x.endsWith('>fx.in')), need: () => null },
+  { c: 'env.out>lfo.rate', why: 'Each hit revs LFO speed', ok: cs => cs.some(x => x.startsWith('lfo.out>')), need: () => null },
+];
+const heardCables = (cs = S.patch.cables) => {
+  const base = mutedCable ? cs.filter(x => x !== mutedCable) : cs;
+  const extra = [...taps.values()].map(t => t.c);
+  if (wildCable && !base.includes(wildCable.c)) extra.push(wildCable.c);
+  return extra.length ? [...new Set([...base, ...extra])] : base;
+};
+const sendPatch = q => {
+  if (!taps.size && !mutedCable && !wildCable) return send({ t: 'patch', patch: q });
+  let p = q.p;
+  if (wildCable?.p) {
+    p = { ...q.p };
+    for (const [k, v] of Object.entries(wildCable.p)) {
+      if (q === S.patch || q.p[k] === S.patch.p[k]) p[k] = v;
+    }
+  }
+  return send({ t: 'patch', patch: { ...q, p, cables: heardCables(q.cables) } });
+};
 function applyRemoteSynthOverlay() {
   if (remoteSynth && !performSurface.hasDraft?.()) {
     sendPatch({ ...S.patch, p: { ...S.patch.p, ...remoteSynth } });
@@ -912,7 +940,7 @@ function view(v) {
   endTaps();
   if (ui.view === 'perform' && v !== ui.view) performSurface.leave();
   if (v === 'perform' && v !== ui.view) performSurface.enter(ui.view);
-  clearAim(); stopProbe(); stopRipplePreview(); if (v !== ui.view) closeSlicer();
+  clearAim(); stopProbe(); stopRipplePreview(); if (v !== ui.view) { closeSlicer(); clearMutedCable(); clearWildCable(); }
   ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song'], ['tPerform', 'perform']]) $(id).setAttribute('aria-pressed', n === v);
   syncStudioDock();
   $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); syncPerfUI(); note();
@@ -1817,7 +1845,7 @@ function buildMods() {
       for (const d of m.params) {
         const o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, id: 'p-' + d[0] });
         r.setAttribute('aria-label', m.name + ' ' + d[1]);
-        r.oninput = () => { S.patch.p[d[0]] = toVal(d, r.value); o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); triggerCause(m.id); checkChallenge(); };
+        r.oninput = () => { S.patch.p[d[0]] = toVal(d, r.value); if (wildCable?.p && d[0] in wildCable.p) delete wildCable.p[d[0]]; o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); triggerCause(m.id); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         const wrap = el('span', { className: 'vsl' }, r);
         if (MOD_MAP[d[0]]) { const dot = el('i', { className: 'mdot', hidden: true }); wrap.append(dot); mdots[d[0]] = [dot, d, MOD_MAP[d[0]]]; }
@@ -1834,7 +1862,7 @@ function buildMods() {
       if (list.some(d => ON_SCREEN.has(d[0]))) w.classList.add('compact');
       for (const d of list) { const num = ON_SCREEN.has(d[0]), o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, step: 1, id: 'p-' + d[0] });
         if (num) r.setAttribute('aria-label', m.name + ' ' + d[1]);
-        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : d[0] === 'fmRatio' ? nearRatio(toVal(d, r.value)) : toVal(d, r.value); const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); triggerCause(m.id); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
+        r.oninput = () => { S.patch.p[d[0]] = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : d[0] === 'fmRatio' ? nearRatio(toVal(d, r.value)) : toVal(d, r.value); if (wildCable?.p && d[0] in wildCable.p) delete wildCable.p[d[0]]; const t = d[5](S.patch.p[d[0]]); o.textContent = t; r.setAttribute('aria-valuetext', t); ui.dirty = 1; sync('patch'); triggerCause(m.id); if (d[0] === 'envD' || d[0] === 'envS') did('shape'); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         if (num) {
           const box = el('label', { className: 'num', title: 'Drag sideways to change only this, or click and use the arrow keys' }, el('span', { id: 'lbl-' + d[0], textContent: d[1] === 'Amount' ? 'Amt' : d[1] }), o, r);
@@ -1852,7 +1880,9 @@ function buildMods() {
   }
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'wires';
   const pop = el('div', { id: 'cablePop', hidden: true, role: 'region' }); pop.setAttribute('aria-label', 'Selected cable');
-  $('mods').append(svg, pop);
+  const wildBtn = el('button', { id: 'wildBtn', type: 'button', textContent: '+ Try a cable', title: 'Preview a surprise modulation cable without changing Undo', onclick: tryWildCable });
+  const wildPop = el('div', { id: 'wildPop', hidden: true, role: 'region' }); wildPop.setAttribute('aria-label', 'Trial cable');
+  $('mods').append(svg, pop, wildBtn, wildPop);
 }
 let scaleTold = false;
 function setScale(v) {
@@ -2087,9 +2117,10 @@ function wires(ghost) {
   const svg = $('wires');
   syncSpaceState();
   const ls = lanes();
-  const sig = ghost ? '' : `${ui.cable || ''}|${ls.map(x => x.c + ':' + x.d).join(';')}|${heardCables([]).join()}`;
+  const sig = ghost ? '' : `${ui.cable || ''}|${mutedCable || ''}|${wildCable?.c || ''}|${ls.map(x => x.c + ':' + x.d).join(';')}|${heardCables([]).join()}`;
   if (!ghost && sig && sig === wires.lastSig && svg.childNodes.length) {
     if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
+    renderWildUI();
     return;
   }
   wires.lastSig = sig;
@@ -2098,17 +2129,21 @@ function wires(ghost) {
   const alive = vis.wasAlive;
   const add = (d, c, s, key) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); if (key) p.dataset.c = key; svg.append(p); return p; };
   for (const { c, d, hd } of ls) {
-    const [a, b] = c.split('>'), isSel = ui.cable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
+    const [a, b] = c.split('>'), isSel = ui.cable === c, isMuted = mutedCable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
     const role = modOf(a).role;
     add(d, 'shd' + dimCls, null, c);
     add(d, 'back' + (isSel ? ' sel' : '') + dimCls, null, c);
-    const main = add(d, 'cord-main ' + role + dimCls, COL[role], c);
+    const main = add(d, 'cord-main ' + role + (isMuted ? ' muted' : '') + dimCls, COL[role], c);
     cableMainMap.set(c, main);
     const fl = add(d, 'flow' + dimCls, null, c);
-    if (!alive) fl.style.opacity = '0';
+    if (!alive || isMuted) fl.style.opacity = '0';
     flows.push([fl, OUTS.indexOf(a), 0, 0, main]);
     const selectCable = () => {
+      const hadWild = !!wildCable;
+      if (hadWild) wildCable = null;
+      if (mutedCable && mutedCable !== c) mutedCable = null;
       ui.cable = c; wires.lastSig = '';
+      if (hadWild) { hearTaps(); return; }
       svg.classList.add('has-sel');
       svg.querySelectorAll('path[data-c]').forEach(q => { const on = q.dataset.c === c; q.classList.toggle('dim', !on && !q.classList.contains('hit')); if (q.classList.contains('back')) q.classList.toggle('sel', on); });
       cableNote();
@@ -2142,8 +2177,9 @@ function wires(ghost) {
   for (const c of heardCables([])) { // straight over the top, so the other cables keep their lanes
     const [a, b] = c.split('>'), p = centre(a), q = centre(b), role = modOf(a).role;
     const d = `M${p.x} ${p.y}Q${(p.x + q.x) / 2} ${Math.max(p.y, q.y) + 18} ${q.x} ${q.y}`;
+    const isWild = wildCable?.c === c;
     add(d, 'back');
-    cableMainMap.set(c, add(d, 'cord-main tap ' + role, COL[role]));
+    cableMainMap.set(c, add(d, 'cord-main ' + (isWild ? 'wild ' : 'tap ') + role, COL[role]));
   }
   if (ghost) add(`M${ghost[0].x} ${ghost[0].y}Q${(ghost[0].x + ghost[1].x) / 2} ${Math.max(ghost[0].y, ghost[1].y) + 18} ${ghost[1].x} ${ghost[1].y}`, '', '#fff');
   pulseGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -2160,8 +2196,11 @@ function wires(ghost) {
   }
   svg.append(pulseGroup);
   if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
+  renderWildUI();
 }
 function connect(a, b) {
+  clearMutedCable(true);
+  clearWildCable(true);
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
   const isNew = !S.patch.cables.includes(c);
   if (isNew) { S.patch.cables.push(c); if (c === 'lfo.out>filter.mod') did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
@@ -2173,7 +2212,70 @@ function connect(a, b) {
     triggerCause(i.split('.')[0], true);
   }
 }
-function unplug(c) { S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); cableNote(); say(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
+function unplug(c) { clearMutedCable(true); clearWildCable(true); S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); cableNote(); say(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
+function clearMutedCable(quiet = false) {
+  if (!mutedCable) return;
+  mutedCable = null;
+  if (!quiet) hearTaps();
+}
+function clearWildCable(deferSync = false, announce = false) {
+  if (!wildCable) return;
+  wildCable = null;
+  if (!deferSync) hearTaps();
+  else renderWildUI();
+  if (announce) say('Trial cable pulled out.');
+}
+function renderWildUI() {
+  const wb = $('wildBtn'), wp = $('wildPop'), bay = $('patchBay');
+  if (!wb || !wp) return;
+  const bh = bay ? bay.offsetHeight : 44;
+  const by = bay ? bay.offsetTop + bh / 2 : 230;
+  wb.style.top = by + 'px';
+  wb.hidden = !!ui.cable || !!wildCable || !!ui.ch || bh < 34;
+  if (!wildCable) { wp.hidden = true; wp.replaceChildren(); return; }
+  const [a, b] = wildCable.c.split('>');
+  const keepBtn = btn('Keep', keepWildCable); keepBtn.className = 'keep';
+  wp.replaceChildren(
+    el('span', { textContent: `${portName(a)} → ${portName(b)}` }),
+    el('small', { textContent: wildCable.why }),
+    btn('Another', tryWildCable),
+    keepBtn,
+    btn('Pull out', () => clearWildCable(false, true)),
+  );
+  wp.hidden = false;
+  const mw = $('mods').clientWidth || 680, pw = Math.min(mw - 16, wp.offsetWidth || 420);
+  wp.style.left = Math.max(pw / 2 + 8, Math.min(mw - pw / 2 - 8, mw / 2)) + 'px';
+  wp.style.top = by + 'px';
+}
+function tryWildCable() {
+  const pool = WILD_CABLES.filter(w => !S.patch.cables.includes(w.c) && (!w.ok || w.ok(S.patch.cables)));
+  if (!pool.length) { note('Every wild modulation cable is already plugged in! Unplug one to try something new.'); return; }
+  const prev = wildCable?.c;
+  let pick = pool[wildCursor % pool.length];
+  if (pool.length > 1 && pick.c === prev) { wildCursor++; pick = pool[wildCursor % pool.length]; }
+  wildCursor++;
+  clearMutedCable(true);
+  ui.cable = null; arm(null); stopProbe();
+  wildCable = { c: pick.c, why: pick.why, p: pick.need(S.patch.p) };
+  audio(); hearTaps();
+  const [o, i] = pick.c.split('>'), col = COL[modOf(o).role];
+  pushCablePulse(pick.c, col, 0, 460); wakeMod(i.split('.')[0], col);
+  say(`Trying ${portName(o)} to ${portName(i)}: ${pick.why}. Keep or pull out.`);
+}
+function keepWildCable() {
+  const w = wildCable;
+  if (!w) return;
+  wildCable = null;
+  if (!S.patch.cables.includes(w.c)) S.patch.cables.push(w.c);
+  if (w.p) Object.assign(S.patch.p, w.p);
+  if (w.c === 'lfo.out>filter.mod') did('cable');
+  sync('patch');
+  if (!ui.ch) commit();
+  controls(); wires(); checkChallenge();
+  const [o, i] = w.c.split('>'), col = COL[modOf(o).role];
+  pushCablePulse(w.c, col, 0, 440); wakeMod(i.split('.')[0], col); triggerCause(i.split('.')[0], true);
+  say(`Kept ${portName(o)} to ${portName(i)}.`);
+}
 function hearTaps() { // what sync('patch') does for sound, without treating it as an edit
   sendPatch(S.patch);
   performSurface?.overlay('patch');
@@ -2184,7 +2286,7 @@ function hearTaps() { // what sync('patch') does for sound, without treating it 
 function startTap(by, a, b, host = null) {
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
   if (S.patch.cables.includes(c)) { say(`${portName(o)} is already connected to ${portName(i)}.`); return; }
-  audio(); stopProbe(); ui.cable = null;
+  audio(); stopProbe(); clearMutedCable(true); ui.cable = null;
   taps.set(by, { c, host, end: b }); hearTaps();
   const col = COL[modOf(o).role];
   pushCablePulse(c, col, 0, 300); wakeMod(i.split('.')[0], col);
@@ -2219,18 +2321,41 @@ function note(t, ...b) {
 function cableNote() {
   const pop = $('cablePop'); if (!pop) return;
   const c = ui.cable;
-  if (!c) { pop.hidden = true; pop.replaceChildren(); return; }
+  if (!c) { clearMutedCable(); pop.hidden = true; delete pop.dataset.c; delete pop.dataset.listen; pop.replaceChildren(); renderWildUI(); return; }
+  const listenKey = String(!!ui.listen);
   const [a, b] = c.split('>'), idx = OUTS.indexOf(a);
-  const sc = el('canvas', { id: 'probeScope', width: 68, height: 22 }); sc.dataset.out = idx; sc.setAttribute('aria-hidden', 'true');
-  const l = btn(ui.listen ? 'Stop' : 'Listen', async () => {
-    if (ui.listen) { stopProbe(); cableNote(); return; }
-    stopProbe(); const tok = ++probeTok; ui.listen = a; cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a });
-  });
-  const x = el('button', { className: 'xbtn', textContent: '×', onclick: () => { const prev = ui.cable; ui.cable = null; stopProbe(); wires(); if (kbFocus && prev) document.querySelector(`#wires .hit[data-c="${prev}"]`)?.focus({ preventScroll: true }); } });
-  x.setAttribute('aria-label', 'Close cable panel');
-  pop.replaceChildren(el('span', { textContent: `${portName(a)} → ${portName(b)}` }), sc, l, btn('Unplug', () => unplug(c)), x);
-  pop.hidden = false;
-  const ln = laneMap.get(c), mw = $('mods').clientWidth || 680, pw = Math.min(mw - 20, pop.offsetWidth || 320);
+  if (pop.hidden || pop.dataset.c !== c || pop.dataset.listen !== listenKey) {
+    const sc = el('canvas', { id: 'probeScope', width: 68, height: 22 }); sc.dataset.out = idx; sc.setAttribute('aria-hidden', 'true');
+    const l = btn(ui.listen ? 'Stop' : 'Listen', async () => {
+      if (ui.listen) { stopProbe(); cableNote(); return; }
+      stopProbe(); const tok = ++probeTok; ui.listen = a; cableNote(); await audio(); if (tok === probeTok) send({ t: 'probe', out: a });
+    });
+    const m = el('button', { type: 'button', className: 'mute-btn', textContent: 'Hold mute', title: 'Hold to hear this patch without this cable' });
+    m.setAttribute('aria-pressed', String(mutedCable === c));
+    const setMute = on => {
+      const next = on ? c : null;
+      if (mutedCable === next) return;
+      mutedCable = next;
+      m.setAttribute('aria-pressed', String(!!on));
+      audio(); hearTaps();
+      say(on ? `Muted ${portName(a)} to ${portName(b)}.` : 'Cable active again.');
+    };
+    m.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); e.stopPropagation(); try { m.setPointerCapture(e.pointerId); } catch (_) {} setMute(true); };
+    m.onpointerup = m.onpointercancel = m.onlostpointercapture = () => setMute(false);
+    m.onkeydown = e => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setMute(true); } };
+    m.onkeyup = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMute(false); } };
+    m.onblur = () => setMute(false);
+    const x = el('button', { className: 'xbtn', textContent: '×', onclick: () => { const prev = ui.cable; clearMutedCable(); ui.cable = null; stopProbe(); wires(); if (kbFocus && prev) document.querySelector(`#wires .hit[data-c="${prev}"]`)?.focus({ preventScroll: true }); } });
+    x.setAttribute('aria-label', 'Close cable panel');
+    pop.replaceChildren(el('span', { textContent: `${portName(a)} → ${portName(b)}` }), sc, l, m, btn('Unplug', () => unplug(c)), x);
+    pop.dataset.c = c;
+    pop.dataset.listen = listenKey;
+    pop.hidden = false;
+  } else {
+    pop.querySelector('.mute-btn')?.setAttribute('aria-pressed', String(mutedCable === c));
+  }
+  renderWildUI();
+  const ln = laneMap.get(c), mw = $('mods').clientWidth || 680, pw = Math.min(mw - 20, pop.offsetWidth || 380);
   const mx = ln ? (ln.a.x + ln.b.x) / 2 : mw / 2;
   const bay = $('patchBay'), by = bay ? bay.offsetTop + bay.offsetHeight / 2 : (ln ? ln.y : 230);
   pop.style.left = Math.max(pw / 2 + 8, Math.min(mw - pw / 2 - 8, mx)) + 'px';
@@ -2245,7 +2370,7 @@ function dragJacks() {
       if (id && from && !moved && e.pointerId !== cablePointer && fits(from, id)) { tapped = true; quiet.add(from).add(id); startTap(e.pointerId, from, id, cablePointer); }
       return;
     }
-    if (e.target.closest('#cablePop')) return;
+    if (e.target.closest('#cablePop,#wildPop,#wildBtn')) return;
     if (id) quiet.delete(id);
     if (id && e.shiftKey && e.button === 0 && ui.armed && fits(ui.armed, id)) { quiet.add(id); bgDown = null; startTap(e.pointerId, ui.armed, id); return; }
     if (!j) {
@@ -2264,9 +2389,9 @@ function dragJacks() {
     lift(e);
     if (bgDown) {
       bgDown = null;
-      if (!e.target.closest('.jack,.hit,#cablePop')) {
+      if (!e.target.closest('.jack,.hit,#cablePop,#wildPop,#wildBtn')) {
         if (ui.armed) { arm(null); note(); }
-        if (ui.cable) { ui.cable = null; stopProbe(); wires(); }
+        if (ui.cable) { clearMutedCable(); ui.cable = null; stopProbe(); wires(); }
       }
     }
     if (!from || e.pointerId !== cablePointer) return; cablePointer = null; const f = from; from = null;
@@ -2289,8 +2414,8 @@ function dragJacks() {
   });
   addEventListener('keyup', e => { if (taps.has('key:' + e.code)) { e.preventDefault(); endTaps(by => by === 'key:' + e.code); } });
   // Never leave a cable in when its finger can no longer be followed
-  addEventListener('blur', () => endTaps()); addEventListener('pagehide', () => endTaps());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) endTaps(); });
+  addEventListener('blur', () => { endTaps(); clearMutedCable(); }); addEventListener('pagehide', () => { endTaps(); clearMutedCable(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { endTaps(); clearMutedCable(); } });
 }
 
 /* ---------- pads, editor, pattern, song ---------- */
@@ -3542,6 +3667,7 @@ function applyEar() {
   $('earBtn').setAttribute('aria-pressed', ui.ear);
 }
 function loadChallenge(i, trialIdx) {
+  clearMutedCable(true); clearWildCable(true);
   stopDare(); // first, so your own version is what comes back
   flushSave();
   const ch = CHALLENGES[i];
@@ -3563,6 +3689,7 @@ function loadChallenge(i, trialIdx) {
   guide();
 }
 function exitChallenge(restore) {
+  clearMutedCable(!!restore); clearWildCable(!!restore);
   const snap = ui.chSnap;
   ui.ch = null; ui.chSnap = null;
   if (location.hash.startsWith('#puzzle=')) history.replaceState(null, '', location.pathname + location.search);
@@ -4535,7 +4662,7 @@ function dispatchFxAction(action) {
 }
 
 /* ---------- wiring up ---------- */
-function all() { if (ui.view === 'perform') performSurface.leave(); controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (fxBayVisible()) renderFxBay(); sync(); }
+function all() { clearMutedCable(true); clearWildCable(true); if (ui.view === 'perform') performSurface.leave(); controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (fxBayVisible()) renderFxBay(); sync(); }
 buildMods(); dragJacks(); view('patch');
 const closeMenu = () => { document.querySelectorAll('details.more[open]').forEach(d => { d.open = false; }); };
 addEventListener('pointerdown', e => {
@@ -4551,6 +4678,7 @@ $('preset').append(
 );
 $('preset').onchange = e => {
   const n = e.target.value; e.target.value = ''; if (!n || !PRESETS[n]) return;
+  clearMutedCable(true); clearWildCable(true);
   stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null;
   const sc = S.patch.p.scale; S.patch = clone(PRESETS[n]); if (sc) S.patch.p.scale = sc;
   ui.cable = null; ui.presetInfo = { name: n, ...(PRESET_META[n] || {}) };
@@ -4863,6 +4991,7 @@ addEventListener('keydown', e => {
     const openMenus = document.querySelectorAll('details.more[open]');
     if (openMenus.length) { openMenus.forEach(d => { d.open = false; }); return; }
     if (sl) { closeSlicer(true); return; }
+    if (wildCable) { clearWildCable(false, true); return; }
     if (ui.fxOpen && !studioDocked()) { closeFxBay(true); return; }
     if (ui.rewind || ui.placing) { closeRewind(); return; }
   }
@@ -4870,7 +4999,7 @@ addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? travel(future, past) : travel(past, future); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   if (k === ' ') { if (kbFocus && e.target.matches('button,summary,a,[role=button]')) return; e.preventDefault(); $('play').click(); return; }
-  if (KEYS.includes(k)) key(KEYS.indexOf(k), true); else if (k >= '1' && k <= '8') hit(k - 1); else if (k === 'escape') { const wasCable = ui.cable, popHadFocus = $('cablePop')?.contains(document.activeElement); stopProbe(); arm(null); ui.cable = null; wires(); note(); if (ui.tapeReady && !ui.loomActive) dropTape(); if (popHadFocus && wasCable) document.querySelector(`#wires .hit[data-c="${wasCable}"]`)?.focus({ preventScroll: true }); }
+  if (KEYS.includes(k)) key(KEYS.indexOf(k), true); else if (k >= '1' && k <= '8') hit(k - 1); else if (k === 'escape') { const wasCable = ui.cable, popHadFocus = $('cablePop')?.contains(document.activeElement); clearMutedCable(); stopProbe(); arm(null); ui.cable = null; wires(); note(); if (ui.tapeReady && !ui.loomActive) dropTape(); if (popHadFocus && wasCable) document.querySelector(`#wires .hit[data-c="${wasCable}"]`)?.focus({ preventScroll: true }); }
   else if ((k === 'delete' || k === 'backspace') && ui.cable) { e.preventDefault(); unplug(ui.cable); }
 });
 addEventListener('keyup', e => { const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0 && held.has(i)) key(i, false); });
@@ -5386,6 +5515,7 @@ function evalDare() {
 }
 function toggleDareHear() {
   const d = ui.dare; if (!d) return;
+  clearMutedCable(true); clearWildCable(true);
   if (d.hearing === 'mine') {
     d.minePatch = clone(S.patch);
     d.hearing = 'orig';

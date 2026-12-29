@@ -894,6 +894,8 @@ test('open cable panel has an accessible name', async ({ page: p }) => {
   await tabTo(p, '#cablePop button:first-of-type');
   await expect(p.locator(':focus')).toHaveAccessibleName('Listen');
   await p.keyboard.press('Tab');
+  await expect(p.locator(':focus')).toHaveAccessibleName('Hold mute');
+  await p.keyboard.press('Tab');
   await expect(p.locator(':focus')).toHaveAccessibleName('Unplug');
   await p.keyboard.press('Tab');
   await expect(p.locator(':focus')).toHaveAccessibleName('Close cable panel');

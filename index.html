@@ -300,16 +300,24 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #wires .back{stroke:#1E1A22;stroke-width:9.5}#wires .sel{stroke:var(--ink);stroke-width:15}
 #wires .cord-main{transition:filter .45s ease,stroke .45s ease}
 #wires .tap{stroke-dasharray:5 10}
+#wires .wild{stroke-dasharray:7 7;filter:drop-shadow(0 0 6px currentColor)}
+#wires .muted{stroke-dasharray:6 6;opacity:.34}
 #wires .flow{stroke:#fff;stroke-width:2.2;stroke-dasharray:2 22;transition:opacity .35s ease}
 #wires .pulses{pointer-events:none}
 #wires.has-sel path.dim{opacity:.28}
 /* Compact floating cable pill inside Patch Bay — never covers the Live Tape! */
-#cablePop{position:absolute;z-index:9;transform:translate(-50%,-50%);background:#1E1A22f5;color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:4px 7px;display:flex;align-items:center;gap:6px;box-shadow:0 8px 22px #1E1A2255;font-size:var(--t4);font-weight:600;white-space:nowrap;pointer-events:auto}
-#cablePop[hidden]{display:none!important}
-#cablePop button{min-height:28px;padding:0 8px;font-size:var(--t4);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none}
-#cablePop button:hover{background:#463D4F}
-#cablePop .xbtn{padding:0 5px;background:none;border:0;color:#B5ACBF;font-size:var(--t2);min-height:26px}
+#cablePop,#wildPop{position:absolute;z-index:9;transform:translate(-50%,-50%);background:#1E1A22f5;color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:4px 7px;display:flex;align-items:center;gap:6px;box-shadow:0 8px 22px #1E1A2255;font-size:var(--t4);font-weight:600;white-space:nowrap;pointer-events:auto}
+#cablePop[hidden],#wildPop[hidden],#wildBtn[hidden]{display:none!important}
+#cablePop button,#wildPop button{min-height:28px;padding:0 8px;font-size:var(--t4);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none}
+#cablePop button:hover,#wildPop button:hover{background:#463D4F}
+#cablePop button[aria-pressed=true],#wildPop button.keep{background:var(--time);color:var(--ink);border-color:var(--time-edge);font-weight:700}
+#cablePop button[aria-pressed=true]:hover,#wildPop button.keep:hover{background:#F7D45B}
+#cablePop .xbtn,#wildPop .xbtn{padding:0 5px;background:none;border:0;color:#B5ACBF;font-size:var(--t2);min-height:26px}
 #cablePop #probeScope{width:68px;height:22px}
+#wildPop small{color:#CFC7DA;font-weight:500;max-width:210px;overflow:hidden;text-overflow:ellipsis}
+#wildBtn{position:absolute;right:10px;z-index:8;transform:translateY(-50%);min-height:26px;padding:0 9px;border-radius:999px;font-size:var(--t4);font-weight:700;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip);pointer-events:auto;white-space:nowrap}
+#wildBtn:hover{background:#FFF9EA;border-color:var(--time-edge)}
+@media(max-width:560px){#cablePop #probeScope,#wildPop small{display:none}#cablePop,#wildPop{gap:4px;padding:3px 6px}#cablePop button,#wildPop button{padding:0 6px}}
 
 /* Sequencer vertical faders */
 .steps{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:4px;position:relative;z-index:3;min-height:0}
