@@ -34,6 +34,13 @@ class SongEngine {
     this.key = null; this.keyPitch = 0; this.sinceKey = 1e9;
     this.probe = -1; this.probePhase = 0; this.probeAmt = 0;
     this.perfOn = false; this.perfAmt = 0; this.perfCut = 1800; this.perfTgtCut = 1800; this.perfRes = 0.25; this.perfTgtRes = 0.25; this.pIc1 = 0; this.pIc2 = 0;
+    // Pad FX Send Bus (0 = Sync Delay, 1 = Chorus, 2 = Phaser, 3 = Bitcrusher). Exact zero when bypassed or all sends = 0.
+    this.padFx = { on: true, type: 0, time: 0.5, feed: 0.45, wet: 0.65 };
+    this.pfxAmt = 0; this.pfxTail = 0;
+    this.pfxDelMax = Math.ceil(sr * 2.1); this.pfxDel = new Float32Array(this.pfxDelMax); this.pfxW = 0; this.pfxDelS = sr * 0.45; this.pfxLp = 0;
+    this.pfxChMax = Math.ceil(sr * 0.06); this.pfxCh = new Float32Array(this.pfxChMax); this.pfxChW = 0; this.pfxPh = 0;
+    this.pfxAp = new Float64Array(4); this.pfxApOut = 0;
+    this.pfxCrush = 0; this.pfxCnt = 0;
     this.taking = false; this.takeBuf = null; this.takeAt = 0; this.takeMax = Math.floor(sr * 180); this.takeTotal = 0;
     this.ringLen = Math.floor(sr * 30);
     this.ringA = new Float32Array(this.ringLen); // the patch alone
@@ -127,6 +134,22 @@ class SongEngine {
         break;
       case 'set':
         Object.assign(this, m.v); // bpm, pats, song, pads, cur, patchOn
+        if (m.v.fx && typeof m.v.fx === 'object') {
+          const f = m.v.fx, prevType = this.padFx.type;
+          const nextType = [0, 1, 2, 3].includes(+f.type) ? +f.type : 0;
+          this.padFx = {
+            on: f.on !== false,
+            type: nextType,
+            time: Number.isFinite(+f.time) ? Math.max(0, Math.min(1, +f.time)) : 0.5,
+            feed: Number.isFinite(+f.feed) ? Math.max(0, Math.min(1, +f.feed)) : 0.45,
+            wet: Number.isFinite(+f.wet) ? Math.max(0, Math.min(1, +f.wet)) : 0.65,
+          };
+          if (nextType !== prevType) { this.pfxAp.fill(0); this.pfxApOut = 0; this.pfxLp = 0; this.pfxCrush = 0; this.pfxCnt = 0; }
+        }
+        if (this.pfxTail <= 0) {
+          const beats = [0.25, 0.5, 0.75, 1, 2][Math.max(0, Math.min(4, Math.round(this.padFx.time * 4)))];
+          this.pfxDelS = Math.max(32, Math.min(this.pfxDelMax - 4, (60 / Math.max(40, this.bpm || 100)) * beats * this.sr));
+        }
         if (m.v.song && this.playing && this.mode === 'song' && this.block >= 0) {
           if (this.blockId != null) {
             const idx = this.song.findIndex(x => x.id === this.blockId);
@@ -267,7 +290,68 @@ class SongEngine {
     const n = smp.d.length, a = pad.start * n, b = Math.max(a + 32, pad.end * n);
     const rate = Math.pow(2, pad.semi / 12) * smp.sr / this.sr;
     const gain = pad.gain * (accent ? 1.38 : 1);
-    this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain, fade: 0, age: 0, bus: part ? this.bus : null });
+    const send = Math.max(0, Math.min(1, +(pad.send || 0)));
+    this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain, send, fade: 0, age: 0, bus: part ? this.bus : null });
+  }
+  stepPadFx(inp) {
+    const f = this.padFx, sr = this.sr;
+    const tgt = f.on && f.wet > 0 ? f.wet : 0;
+    if (Math.abs(inp) > 1e-6) this.pfxTail = Math.ceil(sr * 2.6);
+    if (this.pfxTail <= 0 && this.pfxAmt < 1e-5) { this.pfxAmt = 0; return 0; }
+    if (this.pfxTail > 0) this.pfxTail--;
+    this.pfxAmt += (tgt - this.pfxAmt) * 0.004;
+    if (Math.abs(tgt - this.pfxAmt) < 1e-5) this.pfxAmt = tgt;
+    if (this.pfxAmt <= 0 && this.pfxTail <= 0) return 0;
+    let wet = 0;
+    if (f.type === 0) { // Tempo-synchronized delay: 1/16, 1/8, 3/16, 1/4, 1/2 beat divisions
+      const beats = [0.25, 0.5, 0.75, 1, 2][Math.max(0, Math.min(4, Math.round(f.time * 4)))];
+      const tgtS = Math.max(32, Math.min(this.pfxDelMax - 4, (60 / Math.max(40, this.bpm || 100)) * beats * sr));
+      this.pfxDelS += (tgtS - this.pfxDelS) * 0.003;
+      let rp = this.pfxW - this.pfxDelS; if (rp < 0) rp += this.pfxDelMax;
+      const i0 = Math.floor(rp) % this.pfxDelMax, i1 = (i0 + 1) % this.pfxDelMax, fr = rp - Math.floor(rp);
+      const del = this.pfxDel[i0] * (1 - fr) + this.pfxDel[i1] * fr;
+      this.pfxLp += (del - this.pfxLp) * 0.45;
+      this.pfxDel[this.pfxW] = Math.tanh(inp + this.pfxLp * Math.min(0.86, f.feed * 0.86));
+      this.pfxW = (this.pfxW + 1) % this.pfxDelMax;
+      wet = del;
+    } else if (f.type === 1) { // Dual-tap quadrature Chorus
+      const rate = 0.2 + f.time * 4.3;
+      this.pfxPh += rate / sr; if (this.pfxPh >= 1) this.pfxPh -= 1;
+      const dep = (0.001 + f.feed * 0.007) * sr;
+      const d1 = 0.013 * sr + Math.sin(this.pfxPh * 6.283185) * dep;
+      const d2 = 0.019 * sr + Math.cos(this.pfxPh * 6.283185) * dep;
+      this.pfxCh[this.pfxChW] = Math.tanh(inp);
+      const tap = dly => {
+        let rp = this.pfxChW - dly; if (rp < 0) rp += this.pfxChMax;
+        const i0 = Math.floor(rp) % this.pfxChMax, i1 = (i0 + 1) % this.pfxChMax, fr = rp - Math.floor(rp);
+        return this.pfxCh[i0] * (1 - fr) + this.pfxCh[i1] * fr;
+      };
+      wet = Math.tanh((tap(d1) + tap(d2)) * 0.65);
+      this.pfxChW = (this.pfxChW + 1) % this.pfxChMax;
+    } else if (f.type === 2) { // 4-stage swept Phaser
+      const rate = 0.15 + f.time * 4.85;
+      this.pfxPh += rate / sr; if (this.pfxPh >= 1) this.pfxPh -= 1;
+      const fc = 220 * Math.pow(14, 0.5 + 0.5 * Math.sin(this.pfxPh * 6.283185));
+      const t = Math.tan(3.14159265 * Math.min(sr * 0.35, fc) / sr);
+      const a = (1 - t) / (1 + t);
+      const fb = Math.max(0, Math.min(0.78, f.feed * 0.78));
+      let x = Math.tanh(inp + this.pfxApOut * fb);
+      for (let k = 0; k < 4; k++) { const y = a * x + this.pfxAp[k]; this.pfxAp[k] = x - a * y; x = y; }
+      if (!Number.isFinite(x)) { this.pfxAp.fill(0); x = 0; }
+      this.pfxApOut = x;
+      wet = Math.tanh((inp + x) * 0.65);
+    } else { // Bitcrusher (sample-rate decimation + bit-depth quantization)
+      const holdN = Math.max(1, Math.round(1 + f.time * 35));
+      if (++this.pfxCnt >= holdN) {
+        this.pfxCnt = 0;
+        const bits = 10 - f.feed * 7.8, levels = Math.pow(2, bits - 1);
+        const q = Math.round(Math.max(-1.5, Math.min(1.5, inp * 1.45)) * levels) / levels;
+        this.pfxCrush = Math.tanh(q * 1.25);
+      }
+      wet = this.pfxCrush;
+    }
+    if (!Number.isFinite(wet)) wet = 0;
+    return wet * this.pfxAmt;
   }
   remember(j) { // keep the patches that can still be heard in the rings, and no older
     const h = this.hist, z = h[h.length - 1];
@@ -758,24 +842,31 @@ class SongEngine {
       const heard = (this.playing && this.mode === 'loop' && this.patchOn) || this.key != null || (!this.playing && this.sinceKey < sr * Math.min(4, p.envR * 1.5 + 0.1));
       sm.live += ((heard ? 1 : 0) - sm.live) * 0.003;
       const patch = Math.tanh(this.sum(8) * sm.vol) * sm.live;
-      let pads = 0;
+      let pads = 0, padSendIn = 0;
       for (let j = this.voices.length - 1; j >= 0; j--) {
         const q = this.voices[j], i0 = Math.floor(q.pos), f = q.pos - i0;
         let s = (q.d[i0] || 0) * (1 - f) + (q.d[i0 + 1] || 0) * f;
         const left = q.rate > 0 ? q.b - q.pos : q.pos - q.a;
         s *= Math.min(1, ++q.age / 32, left / 64);
         if (q.fade) { s *= q.fade; q.fade -= 1 / 150; if (q.fade <= 0) { this.voices.splice(j, 1); continue; } }
+        const g = s * q.gain;
+        const snd = Math.max(0, Math.min(1, +(this.pads[q.pad]?.send ?? q.send ?? 0)));
         if (q.bus) q.bus.n = 1;
-        if (q.bus && q.bus.on) q.bus.sum += s * q.gain; else pads += s * q.gain;
+        if (q.bus && q.bus.on) { q.bus.sum += g; q.bus.sSum = (q.bus.sSum || 0) + g * snd; }
+        else { pads += g; padSendIn += g * snd; }
         q.pos += q.rate;
         if (q.pos >= q.b || q.pos < q.a) this.voices.splice(j, 1);
       }
       for (let j = this.buses.length - 1; j >= 0; j--) {
         const b = this.buses[j];
-        if (b.on) pads += this.moveMix(b, Math.max(0, Math.min(1, 1 - this.toNext / this.stepNow)));
+        if (b.on) {
+          pads += this.moveMix(b, Math.max(0, Math.min(1, 1 - this.toNext / this.stepNow)));
+          if (b.sSum) padSendIn += b.sSum * b.x * b.x;
+        }
         if (!b.n && b !== this.bus && Math.abs(b.s1) + Math.abs(b.s2) < 1e-5) this.buses.splice(j, 1);
-        b.sum = b.n = 0;
+        b.sum = b.sSum = b.n = 0;
       }
+      const pfxOut = this.stepPadFx(padSendIn);
       // Time Loom live scrub/loop voice with click-free crossfade (mixes into live audio, ringL, and WAV take!)
       let loomOut = 0;
       if (this.loom) {
@@ -806,7 +897,7 @@ class SongEngine {
           else if (lm.pos < lm.a) { lm.oldPos = lm.a; lm.xf = 1; lm.pos = lm.b - 1 - ((lm.a - lm.pos) % slen); }
         }
       }
-      let mix = Math.tanh(patch * 0.8 + pads + loomOut);
+      let mix = Math.tanh(patch * 0.8 + pads + pfxOut + loomOut);
       // Reversible live Perform master filter (audible in BOTH Loop AND Song modes; zero effect when off!)
       this.perfAmt += ((this.perfOn ? 1 : 0) - this.perfAmt) * 0.004;
       if (this.perfAmt > 1e-4) {
@@ -871,6 +962,95 @@ class SongEngine {
     }
   }
 }
+// Where to cut a sound. Pure functions over samples, shared by the chop editor and the tape.
+const Cuts = {
+  // Loudness every `hop` samples, for the sound itself and for its fast part (so a hi-hat shows over a ringing kick)
+  contour(d, sr) {
+    const hop = Math.max(16, Math.round(sr * 0.003)), n = Math.floor(d.length / hop), full = new Float32Array(n), fast = new Float32Array(n);
+    for (let f = 0; f < n; f++) {
+      let a = 0, b = 0;
+      for (let i = f * hop, e = i + hop; i < e; i++) { const x = d[i], y = x - (i ? d[i - 1] : 0); a += x * x; b += y * y; }
+      full[f] = Math.sqrt(a / hop); fast[f] = Math.sqrt(b / hop);
+    }
+    return { hop, full, fast };
+  },
+  // The starts of hits, in order: [{ at: sample, s: strength 0..1 }]
+  hits(d, sr, contour = Cuts.contour(d, sr)) {
+    const { hop, full, fast } = contour, n = full.length;
+    let topA = 0, topB = 0; for (let f = 0; f < n; f++) { topA = Math.max(topA, full[f]); topB = Math.max(topB, fast[f]); }
+    if (topA < 0.003) return [];
+    const rise = new Float32Array(n), LOOK = 4; // compare each moment with the 12 ms before it
+    const jump = (x, f, top) => {
+      let was = 0; for (let k = 1; k <= LOOK; k++) was = Math.max(was, f - k >= 0 ? x[f - k] : 0);
+      const now = x[f]; if (now < top * 0.04) return 0; // too quiet to be a hit
+      return Math.min(1, Math.max(0, Math.log2((now + top * 0.01) / (was + top * 0.01))) / 3) * Math.sqrt(now / top);
+    };
+    for (let f = 0; f < n; f++) rise[f] = Math.max(jump(full, f, topA), jump(fast, f, topB));
+    const out = [], gap = Math.ceil(sr * 0.045 / hop);
+    for (let f = 0; f < n; f++) {
+      if (rise[f] < 0.12) continue;
+      let peak = true; for (let k = 1; k <= gap && peak; k++) if ((rise[f - k] ?? 0) >= rise[f] || (rise[f + k] ?? 0) > rise[f]) peak = false;
+      if (peak) out.push({ at: Cuts.attack(d, f * hop, hop), s: rise[f] });
+    }
+    const top = out.reduce((m, h) => Math.max(m, h.s), 0);
+    for (const h of out) h.s /= top || 1;
+    return out;
+  },
+  attack(d, at, hop) { // walk to the first sample that clearly leaves what came before
+    const a = Math.max(0, at - hop * 2), b = Math.min(d.length, at + hop * 2);
+    let before = 0, pk = 0;
+    for (let i = Math.max(0, a - hop * 2); i < a; i++) before = Math.max(before, Math.abs(d[i]));
+    for (let i = a; i < b; i++) pk = Math.max(pk, Math.abs(d[i]));
+    const line = before + (pk - before) * 0.12;
+    let i = a; while (i < b && Math.abs(d[i]) <= line) i++;
+    return Cuts.zero(d, i < b ? i : at, hop, true);
+  },
+  // Nearest place the wave crosses silence, within reach. back: never move later, so an attack keeps its first edge
+  zero(d, at, reach, back = false) {
+    at = Math.max(0, Math.min(d.length, Math.round(at)));
+    if (at === 0 || at === d.length) return at;
+    for (let k = 0; k <= reach; k++) for (const i of back ? [at - k] : [at - k, at + k])
+      if (i > 0 && i < d.length && (d[i] === 0 || d[i - 1] <= 0 !== d[i] <= 0)) return i;
+    return at;
+  },
+  // The softest moment between two samples, or -1 when it never really dips
+  quiet(contour, from, to, dip = 0.5) {
+    const { hop, full } = contour, a = Math.max(0, Math.ceil(from / hop)), b = Math.min(full.length - 1, Math.floor(to / hop));
+    let best = -1, low = Infinity, high = 0;
+    for (let f = a; f <= b; f++) { if (full[f] < low) { low = full[f]; best = f; } high = Math.max(high, full[f]); }
+    return best >= 0 && high > 0.003 && low < high * dip ? Math.round((best + 0.5) * hop) : -1;
+  },
+  // What a cut at `at` should stick to: a hit, else a quiet spot, else just a clean zero crossing
+  snap(d, sr, at, reach, hits, contour) {
+    let near = null; for (const h of hits) { const far = Math.abs(h.at - at); if (far <= reach && (!near || far < Math.abs(near.at - at))) near = h; }
+    if (near) return { at: near.at, kind: 'hit' };
+    const q = Cuts.quiet(contour, at - reach, at + reach), rim = contour.hop * 1.5; // a real valley, not the edge of a fade
+    if (q >= 0 && Math.abs(q - at) < reach - rim) return { at: Cuts.zero(d, q, sr * 0.003), kind: 'quiet' };
+    return { at: Cuts.zero(d, at, sr * 0.003), kind: 'free' };
+  },
+  equal: (from, to, n) => Array.from({ length: n - 1 }, (_, i) => from + (to - from) * (i + 1) / n),
+  // n slices that begin on hits. Each cut takes the best hit around its equal share, so a bar still divides like a bar
+  smart(d, sr, from, to, n, hits = Cuts.hits(d, sr), contour = Cuts.contour(d, sr), least = 0) { // least = shortest slice allowed
+    const w = (to - from) / n, min = Math.max(least, Math.min(w / 2, Math.max(sr * 0.045, w * 0.12)));
+    const pool = hits.filter(h => h.at >= from + min && h.at <= to - min), cuts = [];
+    const clear = at => at >= from + min && at <= to - min && cuts.every(c => Math.abs(c - at) >= min);
+    if (pool.length <= n - 1) { for (const h of pool) if (clear(h.at)) cuts.push(h.at); }
+    else for (let i = 1; i < n; i++) {
+      const goal = from + w * i; let best = null, score = -Infinity;
+      for (const h of pool) { const far = Math.abs(h.at - goal) / w, sc = h.s - far * 2; if (far <= 0.5 && sc > score && clear(h.at)) { best = h; score = sc; } }
+      if (best) cuts.push(best.at);
+    }
+    while (cuts.length < n - 1) { // too few hits: divide the longest piece at a hit, a quiet spot, or its middle
+      const edges = [from, ...cuts, to].sort((a, b) => a - b); let k = 0;
+      for (let i = 1; i < edges.length - 1; i++) if (edges[i + 1] - edges[i] > edges[k + 1] - edges[k]) k = i;
+      const a = edges[k], b = edges[k + 1], third = (b - a) / 3;
+      const h = pool.filter(q => q.at > a && q.at < b && clear(q.at)).sort((x, y) => y.s - x.s)[0];
+      const q = h ? h.at : Cuts.quiet(contour, a + third, b - third);
+      cuts.push(h ? h.at : Cuts.zero(d, q >= 0 ? q : (a + b) / 2, sr * 0.003));
+    }
+    return cuts.sort((a, b) => a - b);
+  },
+};
 function blep(t, dt) {
   if (t < dt) { t /= dt; return t + t - t * t - 1; }
   if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; }
@@ -880,4 +1060,4 @@ if (typeof registerProcessor === 'function') registerProcessor('song-engine', cl
   constructor() { super(); this.e = new SongEngine(sampleRate, m => this.port.postMessage(m)); this.port.onmessage = ev => this.e.msg(ev.data); }
   process(_, outs) { const o = outs[0]; this.e.render(o[0], o[0].length); for (let c = 1; c < o.length; c++) o[c].set(o[0]); return true; }
 });
-if (typeof module !== 'undefined') module.exports = { SongEngine, OUTS, INS, SCALES, degToOct };
+if (typeof module !== 'undefined') module.exports = { SongEngine, Cuts, OUTS, INS, SCALES, degToOct };

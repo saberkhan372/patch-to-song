@@ -13,7 +13,7 @@ export const test = base.extend({
   appURL: [
     async ({}, use) => {
       const files = new Map();
-      for (const name of ['index.html', 'engine.js', 'app.js']) {
+      for (const name of ['index.html', 'engine.js', 'project-file.js', 'app.js']) {
         files.set('/' + name, await readFile(new URL('../' + name, import.meta.url)));
       }
       const server = createServer((req, res) => {

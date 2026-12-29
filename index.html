@@ -85,6 +85,8 @@ details.more .menu hr{border:0;border-top:1px solid var(--line);margin:2px 0}
 
 /* Challenge / Guide overlay banner (never pushes layout!) */
 #guide{position:fixed;top:56px;left:max(12px,1.2vw);right:max(12px,1.2vw);z-index:34;background:var(--screen);color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-panel);padding:6px 12px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 24px #1E1A2230}
+#guide.lesson{position:static;flex:none;margin:0 max(12px,1.2vw);padding:4px 10px;box-shadow:none}
+#guide.lesson button{min-height:38px;padding-inline:9px}
 #guide[hidden]{display:none!important}
 #guide p{flex:1 1 280px;line-height:1.25;font-size:var(--t2)}#guide .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#guide button{min-height:34px;box-shadow:none}
 #guide button.quiet{background:none;border:0;color:var(--screen-ink);text-decoration:underline;padding:0 6px}
@@ -320,12 +322,16 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #edit{background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-key);padding:7px 8px;display:grid;gap:6px;box-shadow:0 2px 0 var(--lip)}
 #edit .row{position:relative;gap:4px;flex-wrap:wrap}#edit .row button{padding:0 8px;min-height:34px;font-size:var(--t3);font-weight:600;white-space:nowrap;background:var(--bg);box-shadow:0 1px 0 var(--lip)}
 #edit .row [aria-pressed=true]{background:var(--ink);color:var(--plate)}
-#edit .params{grid-template-columns:repeat(4,minmax(0,1fr))}
+#edit .params{grid-template-columns:repeat(5,minmax(0,1fr));gap:1px 7px}
 #edit canvas{width:100%;height:46px;background:var(--screen);border-radius:var(--r-screen);border:1px solid var(--screen-line);touch-action:none;cursor:ew-resize;display:block}
 #edit input[type=text]{font:inherit;font-weight:700;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-key);height:34px;padding:0 8px;flex:1 1 88px;width:88px}
 #edit details.more{position:static}
 #edit details.more summary{min-height:34px;padding:0 9px;background:var(--bg);font-size:var(--t3);box-shadow:0 1px 0 var(--lip)}
 #edit details.more .menu{top:calc(100% + 5px);right:0;left:auto;bottom:auto;min-width:148px;max-width:100%}
+#drumSculpt{display:flex;align-items:stretch;gap:5px;padding-top:5px;border-top:1px solid var(--line);flex-wrap:nowrap}
+#kitPick{flex:0 0 auto;min-width:92px;max-width:120px;height:34px;min-height:34px;padding:0 22px 0 8px;background-color:var(--bg);background-position:right 7px center;font-size:var(--t3);font-weight:700;border-radius:var(--r-screen);box-shadow:0 1px 0 var(--lip)}
+#drumSculpt .num{flex:1 1 0;min-width:52px;min-height:34px;padding:2px 6px}
+#drumSculpt .dtag{align-self:center;font-size:var(--t4);font-weight:700;color:var(--soft);white-space:nowrap}
 #patStatus{display:flex;align-items:center;gap:6px;height:28px;flex:none;font-size:var(--t4);overflow:hidden}
 #patHint{flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #patHint[hidden]{display:none}
@@ -408,6 +414,50 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #eBars button[aria-pressed=true]{background:var(--sound);color:var(--ink)}
 #eBars button:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-3px}
 #eSay{font-size:var(--t3);color:var(--soft);font-weight:600}
+
+/* Chop editor: same place and shape as the open tape */
+#slicer{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px}
+#slicer{overflow-y:auto;overscroll-behavior:contain;align-content:start}
+#slicer.cover{position:fixed;top:max(6px,env(safe-area-inset-top));bottom:max(6px,env(safe-area-inset-bottom));left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));gap:5px;padding:7px 9px}
+#slicer.cover .seg button{padding:0 7px}
+#slicer[hidden],#slicer [hidden]{display:none}
+#slicer h2{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;outline:0}
+#slicer .seg button{min-width:36px}
+#slSnap[aria-pressed=true],#tapeSnap[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#slRoll{background:var(--screen);border:1.5px solid var(--screen-line);border-radius:var(--r-key);box-shadow:inset 0 2px 8px #00000077;overflow:hidden}
+#slBox{position:relative}
+#slWave{width:100%;height:clamp(96px,24vh,220px);display:block;touch-action:none;cursor:pointer}
+#slCuts{position:absolute;inset:0;pointer-events:none}
+.slcut{position:absolute;top:0;bottom:0;width:18px;min-height:0;margin-left:-9px;padding:0;background:none;border:0;box-shadow:none;pointer-events:none}
+.slcut:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-2px}
+#slPlay{position:relative;height:40px;border-top:1px solid var(--screen-line)}
+#slPlay button{position:absolute;top:0;height:100%;min-height:0;min-width:0;padding:0 6px;text-align:left;border:0;border-left:1px solid #F7F2EB55;border-radius:0;background:none;box-shadow:none;color:var(--screen-ink);font-size:var(--t3);font-weight:700;overflow:hidden;white-space:nowrap}
+#slPlay button:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-3px}
+#slMap{width:100%;height:26px;display:block;touch-action:none;cursor:grab;border-top:1px solid var(--screen-line)}
+#slSay{font-size:var(--t3);color:var(--soft);font-weight:600;min-width:180px}
+#slGo{background:var(--sound);border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip);font-weight:700}
+@media(pointer:coarse){#slicer button:not(.slcut):not(#slPlay button){min-height:44px}#slicer .seg button{min-width:44px}#slPlay{height:44px}}
+@media(max-width:760px){#slicer h2{flex:1 1 calc(100% - 60px);order:-2;max-width:none}#slClose{order:-1}#slicer .grow:empty,#slicer .patlbl{display:none}#slicer .row{gap:5px}#slicer{gap:5px;padding:7px 9px}#slicer .seg button{padding:0 7px}#rewind .row:last-child{gap:4px}#rewind .row:last-child button{padding:0 7px}}
+
+/* Collapsible Pad FX Send Bus drawer: same dock pattern as tape & slicer, 0px on default rack */
+#fxBay{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px;max-height:calc(100dvh - 130px);overflow-y:auto;overscroll-behavior:contain;align-content:start}
+#fxBay[hidden]{display:none!important}
+#fxBay .seg{background:var(--well)}
+#fxBay.bypassed #pfxParams,#fxBay.bypassed #pfxSends{opacity:.52}
+#pfxOn[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+#pfxOn[aria-pressed=false]{background:var(--bg);color:var(--soft)}
+#pfxParams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#pfxParams .num{min-height:38px;padding:3px 8px}
+#pfxSay{font-size:var(--t3);color:var(--soft);font-weight:600;line-height:1.3;margin:0}
+#pfxSends{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+#pfxSends .num{min-height:36px;padding:2px 5px;min-width:0}
+#pfxSends .num span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pfxSends .num.empty{opacity:.42;cursor:default}
+#pfxSends .num.hot{border-color:var(--sound);background:#FFF5F2}
+#fxBtn{flex:0 0 auto;min-height:42px;min-width:46px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--plate);color:var(--ink)}
+#fxBtn[aria-expanded=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+#fxBtn.hot:not([aria-expanded=true]){border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip),inset 0 0 0 1px var(--sound)}
+@media(max-width:760px){#pfxSends{grid-template-columns:repeat(4,minmax(0,1fr))}#fxBay{padding:8px 9px;gap:6px}#fxBay .seg button{padding:0 7px}}
 
 /* In-place Dock Bars inside #tapeSlot (0px overlap on rack sliders!) */
 #placeBar,#rippleBar,#sharedBar{position:absolute;inset:0;z-index:6;padding:4px max(12px,1.2vw);background:var(--screen);color:var(--screen-ink);font-size:var(--t3);font-weight:700;justify-content:space-between;flex-wrap:nowrap}
@@ -502,6 +552,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden]),#dareBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244}
 #note[hidden]{display:none!important}
 #note span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px){#note{top:auto;bottom:calc(100% + 6px);left:10px;right:10px;min-height:42px;height:auto;padding:7px 10px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244;flex-wrap:wrap;align-items:center}#note span{min-width:0;flex:1 1 200px;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.3}}
 #note button{min-height:34px;padding:0 10px;font-size:var(--t3);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none;flex:0 0 auto;white-space:nowrap}
 #note button:hover{background:#463D4F}
 #note .xbtn{padding:0 8px;background:none;border:0;color:#B5ACBF;font-size:var(--t1);min-height:32px;margin-left:auto}
@@ -549,7 +600,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   .waves button{min-height:24px}input[type=range]{height:18px}.steps input[type=range],.vsl input[type=range]{height:100%}
   #tapeBar{min-height:44px;padding-block:3px}#liveTape{height:34px}#back{min-height:36px}
   #deck{padding-block:4px}.pad{height:50px}
-  #handBar{padding-block:3px}#keys button,#handSteps button[data-hs]{min-height:36px}
+  #handBar{padding-block:3px}#keys button,#handSteps button[data-hs],#fxBtn{min-height:36px}
 }
 @media(max-height:620px) and (pointer:fine){ /* a 720p laptop with the browser's own bars showing */
   .pad{height:44px;min-height:44px}#tapeBar{min-height:38px;padding-block:1px}
@@ -590,6 +641,24 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   body[data-view=patch]:not(.wide-rack) #tPads{display:none}
 }
 @media(prefers-reduced-motion:reduce){.mod,.mod canvas,.mod h3::before,#wires .cord-main,#wires .flow,#dareBar,#dareOrb{transition:none!important}.mod.landed{animation:none}.seg button.queued{animation:none;background:var(--time)}#capture.fading::after{animation-timing-function:steps(4)}.point,.pad.caught,.pad.preserved,.pad.shiver,.pad.rippled,#keepArcOverlay path{animation:none!important}.pad.shiver,.pad.rippled,.pad.preserved{filter:brightness(1.22)}.point{outline:3px solid var(--ink)}}
+@media(min-width:760px) and (min-height:757px) and (max-height:808px){
+  body:has(#guide.lesson:not([hidden])) #patchBay{flex-basis:42px;min-height:40px}
+}
+#projects{width:min(480px,94vw);max-height:88dvh;overflow:auto;color:var(--ink);background:var(--plate);border:2px solid var(--ink);border-radius:var(--r-panel);padding:18px;box-shadow:0 16px 50px #0004}
+#projects::backdrop{background:#17142188}
+#projects h2{font-size:22px;letter-spacing:-.5px}
+#projects h3,#projectForm label{display:block;font-size:14px;font-weight:700;margin-bottom:6px}
+#projects button{min-height:44px}
+#projectStatus{color:var(--soft);margin:8px 0 18px}
+#projects[aria-busy=true] .projectBody,#otherProjects[hidden]{display:none}
+#projectName{flex:1;font:600 16px system-ui;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-key);padding:10px}
+#projectForm{margin-bottom:12px}
+#newProject{background:var(--sound);border-color:var(--sound-edge);font-weight:700}
+#otherProjects{border-top:1px solid var(--line);padding-top:14px;margin-top:20px}
+#projectList{display:grid;gap:7px}
+#projectList button{display:grid;text-align:left;gap:3px;padding:9px 12px;background:var(--bg);overflow-wrap:anywhere}
+#projectList small{color:var(--soft)}
+#appMenu .menu{max-height:calc(100dvh - 155px);overflow-y:auto}
 </style></head><body>
 <div id="penTip" aria-hidden="true" hidden></div><div id="penAim" aria-hidden="true" hidden></div>
 <header class="row">
@@ -607,6 +676,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  <button id="undo">Undo</button>
  <button id="earBtn" aria-pressed="false" title="Hide scopes and animations to focus by ear">Ear</button>
  <details class="more" id="appMenu"><summary aria-label="More tools and menu">⋯</summary><div class="menu">
+  <button id="myProjects">My projects</button>
   <button id="redo">Redo</button>
   <button id="take" aria-pressed="false" aria-label="Record live audio to WAV">Rec take (WAV)</button>
   <button id="nudge" title="Make small random changes to this patch">Surprise patch</button>
@@ -622,6 +692,19 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <button id="reset">Start over</button>
  </div></details>
 </header>
+<dialog id="projects" aria-labelledby="projectsTitle">
+ <div class="row"><h2 id="projectsTitle">My projects</h2><span class="grow"></span><button id="closeProjects" aria-label="Close projects">Done</button></div>
+ <p id="projectStatus" role="status"></p>
+ <div class="projectBody">
+  <form id="projectForm">
+   <label for="projectName">Current song</label>
+   <div class="row"><input type="text" id="projectName" maxlength="80" autocomplete="off"><button>Rename</button></div>
+  </form>
+  <div class="row"><button id="newProject">New song</button><button id="copyProject">Duplicate</button><button id="exportProject" title="Save an editable .patchsong file with all audio and patches">Export file</button><button id="importProject" title="Open a .patchsong file as a new project">Import file</button><input type="file" id="importProjectFile" accept=".patchsong,.zip,application/octet-stream,application/zip" hidden></div>
+  <section id="otherProjects" hidden><h3>Open a saved song</h3><div id="projectList"></div></section>
+ </div>
+</dialog>
+
 <div id="guide" hidden><p id="gText" aria-live="polite"></p><div class="acts" id="gActs"></div></div>
 <main>
  <div id="stage">
@@ -670,7 +753,29 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  <div id="rewind" hidden role="region" aria-label="The last 30 seconds of tape">
   <div class="row"><h2 id="eTitle">Last 30 seconds</h2><span class="grow"></span><div class="seg" role="group" aria-label="Clip length"><button id="eB">1 beat</button><button id="e1">1 bar</button><button id="e2">2 bars</button></div><div class="seg" role="group" aria-label="What to catch"><button id="ePatch">Patch</button><button id="eAll">Everything</button></div><button id="eRefresh" title="Re-read the latest 30 seconds of tape">Refresh</button><button id="eClose" aria-label="Close the tape">×</button></div>
   <div id="tapeRoll"><canvas id="bigTape" aria-label="The last 30 seconds. Tap a bar to pick it, or drag to loop any moment. Bars are also buttons below."></canvas><div id="eBars" role="group" aria-label="Bars, oldest first"></div></div>
-  <div class="row"><button id="loomHold" aria-pressed="false" title="Keep the loop playing hands-free">Hold</button><div class="seg" role="group" aria-label="Loop speed"><button id="lmRev" data-r="-1">−1×</button><button id="lmHalf" data-r="0.5">0.5×</button><button id="lmNorm" data-r="1" aria-pressed="true">1×</button><button id="lmDbl" data-r="2">2×</button></div><p id="eSay" aria-live="polite" class="grow"></p></div>
+  <div class="row"><button id="loomHold" aria-pressed="false" title="Keep the loop playing hands-free">Hold</button><button id="tapeSnap" aria-pressed="true" title="Loops start on the nearest hit">Snap</button><div class="seg" role="group" aria-label="Loop speed"><button id="lmRev" data-r="-1">−1×</button><button id="lmHalf" data-r="0.5">0.5×</button><button id="lmNorm" data-r="1" aria-pressed="true">1×</button><button id="lmDbl" data-r="2">2×</button></div><p id="eSay" aria-live="polite" class="grow"></p></div>
+ </div>
+ <div id="slicer" hidden role="region" aria-labelledby="slTitle">
+  <div class="row"><h2 id="slTitle" tabindex="-1">Chop</h2><div class="seg" role="group" aria-label="How to cut"><button id="slSmart" title="Cut on the strongest hits">Smart</button><button id="slEqual" title="Cut into even lengths">Equal</button><button id="slFree" title="Place each cut yourself">Free</button></div><div class="seg" role="group" aria-label="Number of slices"><span class="patlbl">Slices</span><button id="slN1" aria-label="1 slice, trim only">1</button><button id="slN2">2</button><button id="slN3">3</button><button id="slN4">4</button></div><button id="slSnap" aria-pressed="true" title="Cuts stick to hits and quiet spots. Hold Alt to move freely">Snap</button><span class="grow"></span><div class="seg" role="group" aria-label="Zoom"><button id="slOut" aria-label="Zoom out">−</button><button id="slFit">Fit</button><button id="slIn" aria-label="Zoom in">+</button></div><button id="slClose" aria-label="Close the chop editor">×</button></div>
+  <div id="slRoll"><div id="slBox"><canvas id="slWave" aria-hidden="true"></canvas><div id="slCuts"></div></div><div id="slPlay" role="group" aria-label="Hear each slice"></div><canvas id="slMap" aria-hidden="true"></canvas></div>
+  <div class="row"><button id="slUndo">Undo cut</button><p id="slSay" aria-live="polite" class="grow"></p><button id="slGo">Chop to 4 pads</button></div>
+ </div>
+ <div id="fxBay" hidden role="region" aria-labelledby="pfxTitle">
+  <div class="row">
+   <h2 id="pfxTitle" tabindex="-1">Pad FX</h2>
+   <button id="pfxOn" aria-pressed="true" title="Bypass or enable the Pad FX send bus">On</button>
+   <div class="seg" id="pfxTypes" role="group" aria-label="Pad effect type">
+    <button id="pfxT0" data-ft="0" aria-pressed="true">Sync Delay</button>
+    <button id="pfxT1" data-ft="1" aria-pressed="false">Chorus</button>
+    <button id="pfxT2" data-ft="2" aria-pressed="false">Phaser</button>
+    <button id="pfxT3" data-ft="3" aria-pressed="false">Bitcrusher</button>
+   </div>
+   <span class="grow"></span>
+   <button id="pfxClose" aria-label="Close Pad FX">×</button>
+  </div>
+  <div id="pfxParams" role="group" aria-label="Effect parameters"></div>
+  <p id="pfxSay" aria-live="polite"></p>
+  <div id="pfxSends" role="group" aria-label="Per-pad FX sends"></div>
  </div>
  <div id="tapeSlot">
   <div id="placeBar" hidden class="row" aria-live="polite"></div>
@@ -699,6 +804,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <div class="seg" id="handMode" role="group" aria-label="Performance bar mode"><button id="mKeys" aria-pressed="true">Keys</button><button id="mSteps" aria-pressed="false">Steps</button></div>
   <div id="keys" role="group" aria-label="Play the patch by hand"></div>
   <div id="handSteps" hidden role="group" aria-label="Selected pad 16 steps"></div>
+  <button id="fxBtn" aria-expanded="false" aria-controls="fxBay" title="Open collapsible Pad FX send bus (Sync Delay, Chorus, Phaser, Bitcrusher)">FX</button>
  </div>
 </div>
 <div id="peelOverlay" hidden aria-hidden="true">
@@ -706,5 +812,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  <div id="peelGhost"><canvas id="peelWave"></canvas><small id="peelLbl"></small></div>
 </div>
 <script src="engine.js"></script>
+<script src="project-file.js"></script>
 <script src="app.js"></script>
 </body></html>

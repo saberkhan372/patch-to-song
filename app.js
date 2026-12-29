@@ -35,16 +35,104 @@ const FX_BASE = ['seq.pitch>osc.pitch', 'seq.gate>env.gate', 'osc.out>filter.in'
 const mk = (p, extra = [], base = BASE) => ({ p: { notes: [0, 0, 3, 0, 5, 3, 1, 2], on: 0b11111011, oscWave: 2, oscTune: 0, oscMod: .05, lfoRate: 2, lfoShape: 0, envA: .004, envD: .35, envS: .3, envR: .25, filtMode: 0, filtCut: 600, filtRes: .35, filtMod: .35, fxMode: 0, fxTime: .28, fxFeed: .45, fxMix: .45, ampLevel: .8, outVol: .75, ...p }, cables: [...base, ...extra] });
 const drum = { notes: Array(8).fill(0), on: 1, envA: .001, envS: 0, outVol: 1, ampLevel: 1, filtRes: 0 };
 const PRESETS = {
+ // Bass
  'Rubber bass': mk({}),
+ 'Acid 303': mk({ notes: [0, 0, 5, 0, 3, 7, 0, 2], on: 0b11101101, oscWave: 2, oscTune: -12, envA: .002, envD: .24, envS: .18, envR: .12, filtCut: 420, filtRes: .72, filtMod: .62, ampLevel: .95, outVol: .88 }, ['env.out>filter.mod']),
+ 'Sub 808': mk({ notes: [0, 0, 0, 2, 3, 0, 0, 1], on: 0b01001011, oscWave: 0, oscTune: -12, oscMod: .14, envA: .004, envD: .52, envS: .65, envR: .38, filtCut: 560, filtRes: .12, filtMod: 0, ampLevel: .72, outVol: .76 }, ['env.out>osc.mod']),
+ 'Wobble bass': mk({ notes: [0, 0, 0, 0, 2, 2, 3, 1], on: 0b11111111, oscWave: 3, oscTune: -12, lfoShape: 0, lfoRate: 3.33, envA: .008, envD: .5, envS: .82, envR: .2, filtCut: 360, filtRes: .58, filtMod: .52, ampLevel: .42, outVol: .60 }, ['lfo.out>filter.mod']),
+ 'Growl': mk({ oscWave: 3, oscTune: -12, lfoRate: 7, filtCut: 450, filtMod: .45, filtRes: .6, envS: .7, fxMode: 2, fxTime: .72, fxFeed: .62, fxMix: .55 }, ['lfo.out>filter.mod'], FX_BASE),
+ // Keys & Plucks
+ 'Plucked kalimba': mk({ notes: [0, 3, 5, 7, 5, 3, 2, 5], on: 0b11111111, oscWave: 1, oscTune: 12, envA: .001, envD: .30, envS: .05, envR: .24, filtMode: 0, filtCut: 1100, filtRes: .42, filtMod: .42, fxMode: 1, fxTime: .40, fxFeed: .52, fxMix: .36, ampLevel: 1.0, outVol: .92 }, ['env.out>filter.mod'], FX_BASE),
+ 'Tremolo keys': mk({ notes: [0, 2, 4, 2, 5, 4, 2, 0], on: 255, oscWave: 1, oscTune: 0, lfoShape: 0, lfoRate: 5.5, envA: .012, envD: .45, envS: .68, envR: .28, filtCut: 1650, filtRes: .18, filtMod: 0, fxMode: 1, fxTime: .42, fxFeed: .5, fxMix: .34, ampLevel: .66, outVol: .74 }, ['lfo.out>amp.mod'], FX_BASE),
+ 'Glass bell': mk({ notes: [5, 8, 7, 10, 5, 8, 6, 9], on: 0b01011011, oscWave: 1, oscTune: 12, envD: 1.2, envS: 0, envR: 1.2, filtCut: 2500, filtMod: .2, oscMod: .02, fxMode: 0, fxTime: .34, fxFeed: .52, fxMix: .42 }, ['env.out>filter.mod'], FX_BASE),
+ 'Dub echo': mk({ notes: [0, 3, 5, 0, 7, 5, 3, 2], on: 0b01010011, oscWave: 2, oscTune: 0, envA: .003, envD: .16, envS: 0, envR: .12, filtCut: 1100, filtRes: .45, filtMod: .3, lfoRate: .55, fxMode: 0, fxTime: .42, fxFeed: .68, fxMix: .55 }, ['env.out>filter.mod', 'lfo.out>fx.mod'], FX_BASE),
+ // Leads
+ 'Warm lead': mk({ notes: [0, 2, 3, 5, 7, 5, 3, 2], on: 0b11011110, oscWave: 2, oscTune: 12, oscMod: .035, lfoShape: 0, lfoRate: 5.2, envA: .025, envD: .42, envS: .65, envR: .35, filtCut: 1500, filtRes: .28, filtMod: .22, fxMode: 0, fxTime: .36, fxFeed: .44, fxMix: .30, ampLevel: .82, outVol: .82 }, ['lfo.out>osc.mod', 'env.out>filter.mod'], FX_BASE),
+ 'Hollow flute': mk({ notes: [5, 7, 8, 7, 5, 3, 5, 3], on: 0b11101101, oscWave: 3, oscTune: 12, oscMod: .025, lfoShape: 0, lfoRate: 4.4, envA: .055, envD: .35, envS: .72, envR: .38, filtMode: 1, filtCut: 1300, filtRes: .40, filtMod: .18, fxMode: 1, fxTime: .52, fxFeed: .58, fxMix: .40, ampLevel: .92, outVol: .88 }, ['lfo.out>osc.mod'], FX_BASE),
+ // Pads & Textures
+ 'Breathing pad': mk({ notes: [0, 0, 0, 0, 3, 3, 3, 3], on: 255, oscTune: 12, envA: .5, envD: 1, envS: .8, envR: 1.5, filtCut: 700, filtMod: .3, lfoRate: .4, fxMode: 1, fxTime: .6, fxFeed: .72, fxMix: .52 }, ['lfo.out>filter.mod'], FX_BASE),
+ 'Shimmer mist': mk({ notes: [0, 2, 5, 7, 5, 2, 3, 0], on: 255, oscWave: 1, oscTune: 19, lfoShape: 0, lfoRate: .32, envA: .28, envD: 1.1, envS: .82, envR: 1.4, filtMode: 1, filtCut: 1650, filtRes: .46, filtMod: .35, fxMode: 1, fxTime: .72, fxFeed: .84, fxMix: .65, ampLevel: 1.0, outVol: 1.0 }, ['lfo.out>filter.mod', 'lfo.out>fx.mod'], FX_BASE),
+ 'Tape drift': mk({ notes: [0, 0, 3, 3, 2, 2, 1, 1], on: 255, oscWave: 2, oscTune: 0, oscMod: .06, lfoShape: 0, lfoRate: .65, envA: .24, envD: .9, envS: .78, envR: 1.0, filtCut: 720, filtRes: .22, filtMod: .18, fxMode: 0, fxTime: .44, fxFeed: .58, fxMix: .48, ampLevel: .78, outVol: .80 }, ['lfo.out>osc.mod', 'lfo.out>fx.mod'], FX_BASE),
+ // Experimental
+ 'Robot chatter': mk({ notes: [0, 4, 2, 7, 5, 1, 6, 3], on: 0b11011111, oscWave: 3, oscTune: 7, oscMod: .42, lfoShape: 3, lfoRate: 9.5, envA: .002, envD: .24, envS: .35, envR: .12, filtMode: 1, filtCut: 1200, filtRes: .64, filtMod: .58, fxMode: 0, fxTime: .22, fxFeed: .58, fxMix: .42, ampLevel: 1.0, outVol: 1.0 }, ['lfo.out>osc.mod', 'lfo.out>filter.mod'], FX_BASE),
+ 'Laser zap': mk({ notes: [0, 3, 0, 5, 2, 0, 7, 0], on: 0b11101111, oscWave: 2, oscTune: -5, oscMod: .84, envA: .001, envD: .26, envS: .08, envR: .16, filtCut: 3600, filtRes: .42, filtMod: .45, fxMode: 0, fxTime: .26, fxFeed: .56, fxMix: .42, ampLevel: 1.0, outVol: .98 }, ['env.out>osc.mod', 'env.out>filter.mod'], FX_BASE),
+ 'Radio storm': mk({ notes: [0, 2, 4, 6, 3, 5, 1, 7], on: 0b11110111, oscWave: 4, oscTune: 0, lfoShape: 2, lfoRate: 2.2, envA: .012, envD: .38, envS: .42, envR: .28, filtMode: 1, filtCut: 1400, filtRes: .74, filtMod: .65, fxMode: 2, fxTime: .65, fxFeed: .55, fxMix: .45, ampLevel: .72, outVol: .80 }, ['lfo.out>filter.mod', 'env.out>lfo.rate'], FX_BASE),
+ // Drums & Utility (original patches preserved bit-for-bit)
  'Kick drum': mk({ ...drum, oscWave: 0, oscTune: -14, oscMod: .8, envD: .28, envR: .28, filtCut: 6000, filtMod: 0 }, ['env.out>osc.mod']),
  'Snare': mk({ ...drum, oscWave: 4, envD: .16, envR: .16, filtMode: 1, filtCut: 1900, filtMod: 0 }),
  'Hi-hat': mk({ ...drum, oscWave: 4, envD: .05, envR: .05, filtMode: 2, filtCut: 7500, filtMod: 0, ampLevel: .5 }),
- 'Glass bell': mk({ notes: [5, 8, 7, 10, 5, 8, 6, 9], on: 0b01011011, oscWave: 1, oscTune: 12, envD: 1.2, envS: 0, envR: 1.2, filtCut: 2500, filtMod: .2, oscMod: .02, fxMode: 0, fxTime: .34, fxFeed: .52, fxMix: .42 }, ['env.out>filter.mod'], FX_BASE),
- 'Breathing pad': mk({ notes: [0, 0, 0, 0, 3, 3, 3, 3], on: 255, oscTune: 12, envA: .5, envD: 1, envS: .8, envR: 1.5, filtCut: 700, filtMod: .3, lfoRate: .4, fxMode: 1, fxTime: .6, fxFeed: .72, fxMix: .52 }, ['lfo.out>filter.mod'], FX_BASE),
- 'Dub echo': mk({ notes: [0, 3, 5, 0, 7, 5, 3, 2], on: 0b01010011, oscWave: 2, oscTune: 0, envA: .003, envD: .16, envS: 0, envR: .12, filtCut: 1100, filtRes: .45, filtMod: .3, lfoRate: .55, fxMode: 0, fxTime: .42, fxFeed: .68, fxMix: .55 }, ['env.out>filter.mod', 'lfo.out>fx.mod'], FX_BASE),
- 'Growl': mk({ oscWave: 3, oscTune: -12, lfoRate: 7, filtCut: 450, filtMod: .45, filtRes: .6, envS: .7, fxMode: 2, fxTime: .72, fxFeed: .62, fxMix: .55 }, ['lfo.out>filter.mod'], FX_BASE),
  'Bare parts': { ...mk({}), cables: ['osc.out>out.in'] },
 };
+const PRESET_GROUPS = [
+ { label: 'Bass', items: ['Rubber bass', 'Acid 303', 'Sub 808', 'Wobble bass', 'Growl'] },
+ { label: 'Keys & Plucks', items: ['Plucked kalimba', 'Tremolo keys', 'Glass bell', 'Dub echo'] },
+ { label: 'Leads', items: ['Warm lead', 'Hollow flute'] },
+ { label: 'Pads & Textures', items: ['Breathing pad', 'Shimmer mist', 'Tape drift'] },
+ { label: 'Experimental', items: ['Robot chatter', 'Laser zap', 'Radio storm'] },
+ { label: 'Drums & Utility', items: ['Kick drum', 'Snare', 'Hi-hat', 'Bare parts'] },
+];
+const PRESET_META = {
+ 'Rubber bass': { family: 'Bass', why: 'Sequencer Pitch and Gate drive a warm low-passed Saw oscillator through the Envelope-shaped Amp.' },
+ 'Acid 303': { family: 'Bass', why: 'Envelope Out plugs into Filter Sweep with high Peak so each note squelches open and snaps shut.' },
+ 'Sub 808': { family: 'Bass', why: 'Envelope Out nudges Oscillator Wobble on a deep Sine wave for a punchy sub-bass thump.' },
+ 'Wobble bass': { family: 'Bass', why: 'LFO Out drives Filter Sweep steadily so the dark Square bass wobbles in rhythm.' },
+ 'Growl': { family: 'Bass', why: 'A fast LFO sweeps a resonant Filter before Space Grit saturates the low Square bass.' },
+ 'Plucked kalimba': { family: 'Keys & Plucks', why: 'Envelope Out pings Filter Sweep with near-zero Sustain, turning a Triangle wave into a woody pluck.' },
+ 'Tremolo keys': { family: 'Keys & Plucks', why: 'LFO Out joins Envelope Out at Amp Level, pulsing the warm Triangle tone in a vintage tremolo.' },
+ 'Glass bell': { family: 'Keys & Plucks', why: 'A long decaying Envelope opens Filter Sweep on a high Triangle tone feeding Space Echo.' },
+ 'Dub echo': { family: 'Keys & Plucks', why: 'LFO Out plugs into Space Mod to bend Echo delay time while Envelope plucks the Filter.' },
+ 'Warm lead': { family: 'Leads', why: 'LFO Out adds gentle vibrato at Oscillator Wobble while Envelope brightens Filter Sweep into Echo.' },
+ 'Hollow flute': { family: 'Leads', why: 'A Band-pass Filter softens a Square wave while LFO Out adds breathy vibrato at Oscillator Wobble.' },
+ 'Breathing pad': { family: 'Pads & Textures', why: 'A slow LFO sweeps the Filter while Space Room stretches the soft Saw notes into a cloud.' },
+ 'Shimmer mist': { family: 'Pads & Textures', why: 'One slow LFO modulates both Filter Sweep and Space Room damping so the high Triangle tone drifts.' },
+ 'Tape drift': { family: 'Pads & Textures', why: 'LFO Out gently detunes Oscillator Wobble and bends Space Echo time together for worn-tape drift.' },
+ 'Robot chatter': { family: 'Experimental', why: 'A fast Random LFO jumps Oscillator Wobble and a resonant Band-pass Filter simultaneously for talking bleeps.' },
+ 'Laser zap': { family: 'Experimental', why: 'Envelope Out plunges Oscillator Wobble sharply downward on every trigger for an arcade laser zap.' },
+ 'Radio storm': { family: 'Experimental', why: 'Envelope Out speeds up LFO Rate on each hit while the Ramp LFO sweeps a resonant Filter across Noise.' },
+ 'Kick drum': { family: 'Drums & Utility', why: 'Envelope Out sweeps a low Sine oscillator downward fast via Oscillator Wobble for a kick thump.' },
+ 'Snare': { family: 'Drums & Utility', why: 'Noise shaped by a short Envelope passes through a mid-range Band-pass Filter for a crisp snare.' },
+ 'Hi-hat': { family: 'Drums & Utility', why: 'A razor-short Envelope gates Noise through a 7.5 kHz High-pass Filter for a tight hi-hat.' },
+ 'Bare parts': { family: 'Drums & Utility', why: 'Oscillator Out connects straight to Out In with no Filter or Envelope so you can wire from scratch.' },
+};
+const DRUM_RANGES = [
+ { tune: [-24, 6], tone: [180, 9000], decay: [.06, 1.1] },
+ { tune: [-12, 18], tone: [450, 6500], decay: [.04, .65] },
+ { tune: [-6, 24], tone: [2200, 12000], decay: [.02, .45] },
+];
+const DRUM_KITS = [
+ {
+   id: 0, name: 'Classic', desc: 'Original punchy synth kit',
+   drums: [
+     { name: 'Kick drum', dur: .45, amp: .95, patch: PRESETS['Kick drum'] },
+     { name: 'Snare', dur: .3, amp: .6, patch: PRESETS['Snare'] },
+     { name: 'Hi-hat', dur: .12, amp: .35, patch: PRESETS['Hi-hat'] },
+   ],
+ },
+ {
+   id: 1, name: '808 Deep', desc: 'Deep sub boom, room snare, crisp hat',
+   drums: [
+     { name: '808 Kick', dur: .74, amp: .86, patch: mk({ ...drum, oscWave: 0, oscTune: -19, oscMod: .58, envD: .58, envR: .58, filtCut: 2400, filtRes: .14, filtMod: 0 }, ['env.out>osc.mod']) },
+     { name: '808 Snare', dur: .34, amp: .64, patch: mk({ ...drum, oscWave: 4, envD: .14, envR: .14, filtMode: 1, filtCut: 2800, filtRes: .42, filtMod: 0, fxMode: 1, fxTime: .32, fxFeed: .34, fxMix: .26 }, [], FX_BASE) },
+     { name: '808 Hat', dur: .14, amp: .36, patch: mk({ ...drum, oscWave: 4, envD: .075, envR: .075, filtMode: 2, filtCut: 9800, filtRes: .55, filtMod: 0, ampLevel: .55, fxMode: 1, fxTime: .20, fxFeed: .22, fxMix: .18 }, [], FX_BASE) },
+   ],
+ },
+ {
+   id: 2, name: 'Electro', desc: 'Zap kick, FM snare, metallic hat',
+   drums: [
+     { name: 'Zap Kick', dur: .34, amp: .94, patch: mk({ ...drum, oscWave: 1, oscTune: -12, oscMod: .92, envD: .24, envR: .24, filtCut: 3600, filtRes: .24, filtMod: .22 }, ['env.out>osc.mod', 'env.out>filter.mod']) },
+     { name: 'Zap Snare', dur: .30, amp: .68, patch: mk({ ...drum, oscWave: 3, oscTune: 3, oscMod: .95, lfoShape: 3, lfoRate: 29, envD: .20, envR: .20, filtMode: 1, filtCut: 2200, filtRes: .22, filtMod: 0, fxMode: 2, fxTime: .62, fxFeed: .55, fxMix: .58 }, ['lfo.out>osc.mod'], FX_BASE) },
+     { name: 'Metal Hat', dur: .14, amp: .20, patch: mk({ ...drum, oscWave: 2, oscTune: 24, oscMod: .95, lfoShape: 1, lfoRate: 30, envD: .085, envR: .085, filtMode: 2, filtCut: 4400, filtRes: .38, filtMod: 0, ampLevel: .75, fxMode: 2, fxTime: .42, fxFeed: .60, fxMix: .55 }, ['lfo.out>osc.mod'], FX_BASE) },
+   ],
+ },
+ {
+   id: 3, name: 'Lo-Fi', desc: 'Warm dusty saturated boom-bap kit',
+   drums: [
+     { name: 'Dusty Kick', dur: .42, amp: .58, patch: mk({ ...drum, oscWave: 0, oscTune: -15, oscMod: .68, envD: .26, envR: .26, filtCut: 1600, filtRes: .22, filtMod: 0, fxMode: 2, fxTime: .72, fxFeed: .44, fxMix: .50 }, ['env.out>osc.mod'], FX_BASE) },
+     { name: 'Dusty Snare', dur: .34, amp: .38, patch: mk({ ...drum, oscWave: 4, envD: .18, envR: .18, filtMode: 1, filtCut: 1350, filtRes: .28, filtMod: 0, fxMode: 2, fxTime: .48, fxFeed: .54, fxMix: .58 }, [], FX_BASE) },
+     { name: 'Tape Hat', dur: .15, amp: .30, patch: mk({ ...drum, oscWave: 4, envD: .072, envR: .072, filtMode: 1, filtCut: 4800, filtRes: .18, filtMod: 0, fxMode: 2, fxTime: .58, fxFeed: .36, fxMix: .42, ampLevel: .55 }, [], FX_BASE) },
+   ],
+ },
+];
 
 /* ---------- state ---------- */
 const smp = Object.create(null); let sid = 0, bid = 0;
@@ -63,27 +151,220 @@ const pad = (name, id, patch, changed = false, recipe = null, aid = null) => {
   if (lAid && !pAids.includes(lAid)) pAids.push(lAid);
   const hasO = !!oAid, hasL = !!lAid;
   const role = hasO && hasL ? 'both' : hasO ? 'osc' : hasL ? 'lfo' : null;
-  return { name, sid: id, aid: aid || id, start: 0, end: 1, semi: 0, gain: .9, rev: false, patch: patch ? clone(patch) : null, changed: !!changed, recipe: recipe ? clone(recipe) : null, parents, parentAids: pAids, role, frozen: false };
+  return { name, sid: id, aid: aid || id, start: 0, end: 1, semi: 0, gain: .9, send: 0, rev: false, patch: patch ? clone(patch) : null, changed: !!changed, recipe: recipe ? clone(recipe) : null, parents, parentAids: pAids, role, frozen: false };
 };
 const bits = s => [...s].reduce((a, c, i) => a | (c === 'x' ? 1 << i : 0), 0);
-function starterPad(n, i) {
-  const sr = 44100, dur = [.45, .3, .12][i], amp = [.95, .6, .35][i];
-  const e = new SongEngine(sr), q = clone(PRESETS[n]), len = Math.floor(sr * dur);
+function synthDrumAudio(q, dur, amp, sr = 44100) {
+  const e = new SongEngine(sr), len = Math.floor(sr * dur);
   e.msg({ t: 'patch', patch: q }); e.render(new Float32Array(4000), 4000);
   e.sm.live = 1; e.msg({ t: 'key', deg: 0 });
   const st = e.snapshot();
   const d = new Float32Array(len); e.render(d, d.length);
   let pk = 1e-6; d.forEach(x => pk = Math.max(pk, Math.abs(x)));
   for (let j = 0; j < d.length; j++) d[j] *= amp / pk * Math.min(1, (d.length - j) / 800);
-  const id = 'start' + i; smp[id] = { d, sr };
   const rec = { v: 1, len, sr, hand: true, patch: clone(q), st, evs: [], parents: [], drumAmp: amp };
-  return pad(n, id, q, false, rec);
+  return { d, sr, rec };
 }
+function synthDrumEdited(q, dur, amp, sr = 44100) {
+  // Deterministic zero-phase init matching decodeSongUrl so edited drums round-trip bit-for-bit over #song=
+  const e = new SongEngine(sr), len = Math.max(2048, Math.floor(sr * dur));
+  e.msg({ t: 'patch', patch: q });
+  e.msg({ t: 'set', v: { bpm: 100, swing: 0, pats: [Array(8).fill(0)], song: [], patchOn: true } });
+  e.sm.live = 1; e.sm.cut = q.p.filtCut; e.sm.amp = q.p.ampLevel; e.sm.vol = q.p.outVol;
+  e.msg({ t: 'key', deg: 0 });
+  const st = e.snapshot();
+  const rec = { v: 1, len, sr, hand: true, patch: clone(q), st, evs: [], parents: [], drumAmp: amp };
+  const res = SongEngine.regrow(rec, {}, q);
+  if (!res) return null;
+  let pk = 1e-6; for (const x of res.d) pk = Math.max(pk, Math.abs(x));
+  for (let j = 0; j < res.d.length; j++) res.d[j] *= amp / pk * Math.min(1, (res.d.length - j) / 800);
+  return { d: res.d, sr: res.sr, rec };
+}
+function stockDrumInfo(id) {
+  if (typeof id !== 'string') return null;
+  const mS = /^start([012])$/.exec(id);
+  if (mS) return { kit: 0, role: +mS[1] };
+  const mK = /^kit([123])-([012])$/.exec(id);
+  if (mK) return { kit: +mK[1], role: +mK[2] };
+  return null;
+}
+function padNeeds(p) {
+  if (!p || !p.patch?.p) return [];
+  const out = [];
+  if (p.patch.p.oscWave === 5 && p.patch.p.oscSrc?.sid) out.push(p.patch.p.oscSrc.sid);
+  if (p.patch.p.lfoShape === 4 && p.patch.p.lfoSrc?.sid && !out.includes(p.patch.p.lfoSrc.sid)) out.push(p.patch.p.lfoSrc.sid);
+  return out;
+}
+function sidReferenced(id, ignoreIdx = -1) {
+  if (!id) return false;
+  if (padNeeds(S).includes(id)) return true;
+  for (let i = 0; i < (S.pads || []).length; i++) {
+    if (i === ignoreIdx) continue;
+    const p = S.pads[i];
+    if (!p) continue;
+    if (p.sid === id || padNeeds(p).includes(id) || p.parents?.includes(id) || p.recipe?.parents?.includes(id)) return true;
+  }
+  for (const dep of Object.values(S.deps || {})) {
+    if (!dep || dep.sid === id) continue;
+    if (padNeeds(dep).includes(id) || dep.recipe?.parents?.includes(id)) return true;
+  }
+  return false;
+}
+function preserveDep(oldPad, ignoreIdx = -1) {
+  if (!oldPad || !oldPad.sid || stockDrumInfo(oldPad.sid) || !oldPad.recipe) return;
+  if (!sidReferenced(oldPad.sid, ignoreIdx)) return;
+  if (!S.deps) S.deps = {};
+  if (!S.deps[oldPad.sid]) {
+    S.deps[oldPad.sid] = {
+      name: oldPad.name, sid: oldPad.sid, aid: aidOf(oldPad),
+      patch: clone(oldPad.patch), recipe: clone(oldPad.recipe),
+      changed: !!oldPad.changed, ...(oldPad.drum ? { drum: clone(oldPad.drum) } : {}),
+    };
+  }
+}
+function pruneDeps() {
+  if (!S.deps) return;
+  const live = new Set();
+  const q = [];
+  const push = id => { if (id && !live.has(id)) { live.add(id); q.push(id); } };
+  for (const id of padNeeds(S)) push(id);
+  for (const p of S.pads || []) if (p) {
+    for (const id of padNeeds(p)) push(id);
+    for (const id of p.parents || []) push(id);
+    for (const id of p.recipe?.parents || []) push(id);
+  }
+  while (q.length) {
+    const cur = S.deps[q.pop()];
+    if (!cur) continue;
+    for (const id of padNeeds(cur)) push(id);
+    for (const id of cur.recipe?.parents || []) push(id);
+  }
+  for (const id of Object.keys(S.deps)) if (!live.has(id) || S.pads.some(p => p && p.sid === id)) delete S.deps[id];
+  if (!Object.keys(S.deps).length) delete S.deps;
+}
+function dropDrumPreview(idx) {
+  const prevId = '_drumPrev' + idx;
+  if (smp[prevId]) delete smp[prevId];
+  if (sent.has(prevId)) { sent.delete(prevId); send({ t: 'unsample', ids: [prevId] }); }
+}
+function starterPad(n, i, kitIdx = 0) {
+  const k = DRUM_KITS[kitIdx] ? kitIdx : 0;
+  const spec = DRUM_KITS[k].drums[i];
+  const label = n || spec.name;
+  const q = clone(spec.patch);
+  const { d, sr, rec } = synthDrumAudio(q, spec.dur, spec.amp, 44100);
+  const id = k === 0 ? 'start' + i : `kit${k}-${i}`;
+  smp[id] = { d, sr };
+  const made = pad(label, id, q, false, rec);
+  made.drum = { kit: k, role: i };
+  return made;
+}
+function isKitDrumPad(p) {
+  return !!(p && (stockDrumInfo(p.sid) || p.drum));
+}
+function drumSpecOf(p) {
+  if (!p || !p.patch?.p) return null;
+  const st = stockDrumInfo(p.sid);
+  const hasDrum = !!(p.drum || st || p.recipe?.drumAmp > 0);
+  if (!hasDrum) return null;
+  const role = p.drum?.role ?? (st ? st.role : (p.patch.p.oscWave === 4 ? (p.patch.p.filtMode === 2 ? 2 : 1) : 0));
+  const kit = p.drum?.kit ?? (st ? st.kit : 0);
+  const base = DRUM_KITS[kit]?.drums[role] || DRUM_KITS[0].drums[role] || DRUM_KITS[0].drums[0];
+  const ranges = DRUM_RANGES[role] || DRUM_RANGES[0];
+  return { role, kit, pitched: p.patch.p.oscWave !== 4, amp: p.recipe?.drumAmp || base.amp, baseDur: base.dur, ...ranges };
+}
+function editDrumPad(idx, changes, { commitNow = false, audition = false, preview = false, prevPad = null } = {}) {
+  const p = S.pads[idx], spec = drumSpecOf(p);
+  if (!p || !spec) return false;
+  const before = prevPad || (p.sid.startsWith('_drumPrev') ? null : clone(p));
+  const q = clone(p.patch);
+  if (changes.tune != null && spec.pitched) q.p.oscTune = Math.max(spec.tune[0], Math.min(spec.tune[1], Math.round(changes.tune)));
+  if (changes.tone != null) q.p.filtCut = Math.max(spec.tone[0], Math.min(spec.tone[1], +changes.tone));
+  if (changes.decay != null) {
+    const dv = Math.max(spec.decay[0], Math.min(spec.decay[1], +changes.decay));
+    q.p.envD = dv; q.p.envR = dv;
+  }
+  const dur = Math.max(spec.baseDur, Math.min(1.6, q.p.envD * 2.5 + .08));
+  const built = synthDrumEdited(q, dur, spec.amp, 44100);
+  if (!built) return false;
+  const { d, sr, rec } = built;
+  const prevId = '_drumPrev' + idx;
+  if (preview && !commitNow) {
+    smp[prevId] = { d, sr };
+    sent.delete(prevId);
+    p.sid = prevId;
+  } else {
+    const nid = newId();
+    smp[nid] = { d, sr };
+    p.sid = nid;
+    dropDrumPreview(idx);
+    if (before) preserveDep(before, idx);
+    pruneDeps();
+  }
+  p.patch = q;
+  p.recipe = rec;
+  p.changed = false;
+  p.drum = { kit: spec.kit, role: spec.role, edited: true };
+  sync('all');
+  if (idx === ui.pad) {
+    drawWave();
+    const secLen = d.length / sr;
+    ['start', 'end'].forEach(k => { const r = $('e-' + k); if (r) r.previousSibling.lastChild.textContent = (p[k] * secLen).toFixed(2) + ' s'; });
+  }
+  pads();
+  drawSong();
+  if (commitNow) commit();
+  if (audition) send({ t: 'pad', i: idx });
+  return true;
+}
+function switchDrumKit(kitIdx) {
+  const k = Math.max(0, Math.min(DRUM_KITS.length - 1, Math.round(+kitIdx || 0)));
+  const kit = DRUM_KITS[k];
+  const kept = []; let replaced = 0;
+  for (let i = 0; i < 3; i++) {
+    const cur = S.pads[i];
+    if (!cur) continue;
+    if (!isKitDrumPad(cur)) { kept.push(cur.name); continue; }
+    preserveDep(cur, i);
+    dropDrumPreview(i);
+    const next = starterPad(null, i, k);
+    next.gain = cur.gain;
+    next.send = cur.send || 0;
+    S.pads[i] = next;
+    replaced++;
+  }
+  if (!replaced) {
+    note(kept.length ? `Pads 1–3 hold captured sounds (${kept.join(', ')}) — clear a slot to swap drum kits.` : 'No drum pads in slots 1–3 to switch.');
+    edit();
+    return false;
+  }
+  S.kit = k;
+  pruneDeps();
+  sync('all'); commit(); pads(); edit(); pattern(); song();
+  const msg = kept.length ? `Switched to ${kit.name} kit (kept captured: ${kept.join(', ')}).` : `Switched to ${kit.name} kit — ${kit.desc}.`;
+  note(msg); say(msg);
+  return true;
+}
+const PAD_FX_DIVS = ['1/16', '1/8', '3/16', '1/4', '1/2'];
+const PAD_FX_META = [
+ { id: 0, name: 'Sync Delay', p1: ['Division', v => PAD_FX_DIVS[Math.max(0, Math.min(4, Math.round(v * 4)))]], p2: ['Feedback', v => Math.round(v * 86) + '%'], why: 'Repeats your pads in lockstep with the song tempo — try 3/16 on a snare or synth for dub bounce.' },
+ { id: 1, name: 'Chorus', p1: ['Rate', v => (0.2 + v * 4.3).toFixed(1) + 'Hz'], p2: ['Depth', v => Math.round(v * 100) + '%'], why: 'Splits the signal through a gently wobbling short delay so one pad sounds like an ensemble.' },
+ { id: 2, name: 'Phaser', p1: ['Rate', v => (0.15 + v * 4.85).toFixed(1) + 'Hz'], p2: ['Sweep', v => Math.round(v * 78) + '%'], why: 'Sweeps phase-shifted notches up and down the spectrum to create a swirling jet-plane swoop.' },
+ { id: 3, name: 'Bitcrusher', p1: ['Crush', v => Math.max(1, Math.round(1 + v * 35)) + '×'], p2: ['Bits', v => (10 - v * 7.8).toFixed(1) + 'b'], why: 'Lowers the sample rate and bit depth to turn clean pads into crunchy vintage arcade grit.' },
+];
+const defaultPadFx = () => ({ on: true, type: 0, time: .5, feed: .45, wet: .65 });
+const cleanPadFx = f => ({
+  on: f?.on !== false,
+  type: [0, 1, 2, 3].includes(+f?.type) ? +f.type : 0,
+  time: Number.isFinite(+f?.time) ? Math.max(0, Math.min(1, +f.time)) : .5,
+  feed: Number.isFinite(+f?.feed) ? Math.max(0, Math.min(1, +f.feed)) : .45,
+  wet: Number.isFinite(+f?.wet) ? Math.max(0, Math.min(1, +f.wet)) : .65,
+});
 function fresh() {
   const pads = Array(8).fill(null);
-  ['Kick drum', 'Snare', 'Hi-hat'].forEach((n, i) => { pads[i] = starterPad(n, i); });
+  ['Kick drum', 'Snare', 'Hi-hat'].forEach((n, i) => { pads[i] = starterPad(n, i, 0); });
   const P = (...r) => [...r.map(bits), ...Array(8 - r.length).fill(0)];
-  return { v: 1, bpm: 100, swing: 0, patch: clone(PRESETS['Rubber bass']), pads,
+  return { v: 1, bpm: 100, swing: 0, kit: 0, fx: defaultPadFx(), patch: clone(PRESETS['Rubber bass']), pads,
     pats: [P('x.....x.x.......', '....x.......x...', 'x.x.x.x.x.x.x.xx'), P('x.....x.x..x..x.', '....x..x....x.xx', 'x.xxx.x.x.xxx.x.'), P('x...............', '', '..x...x...x...x.'), P('', '', '')],
     acc: [0, 1, 2, 3].map(() => Array(8).fill(0)),
     song: [['Intro', 2, 4], ['Build', 0, 4], ['Main', 1, 4], ['Ending', 2, 4]].map(([name, pat, bars]) => mkPart(name, pat, bars)), done: {} };
@@ -92,6 +373,9 @@ function ensureGroove(s) {
   if (!s) return s;
   if (!Number.isFinite(+s.swing)) s.swing = 0;
   s.swing = Math.max(0, Math.min(100, Math.round(+s.swing)));
+  if (![0, 1, 2, 3].includes(+s.kit)) s.kit = 0; else s.kit = +s.kit;
+  s.fx = cleanPadFx(s.fx);
+  for (const p of s.pads || []) if (p) p.send = Number.isFinite(+p.send) ? Math.max(0, Math.min(1, +p.send)) : 0;
   if (!Array.isArray(s.acc) || s.acc.length < 4) s.acc = [0, 1, 2, 3].map(() => Array(8).fill(0));
   for (let i = 0; i < 4; i++) if (!Array.isArray(s.acc[i]) || s.acc[i].length < 8) s.acc[i] = Array(8).fill(0);
   for (const b of s.song || []) if (b.tr != null && !partKey(b.tr)) delete b.tr;
@@ -136,12 +420,13 @@ function loadDemo() {
     past = [...prev.past, prev.last]; if (past.length > 100) past.shift(); future = [];
     last = prev.last;
   }
+  if (S.title !== 'Ratchet Teeth') keepPrevious('before demo');
   S = ratchetTeeth(); ui.playPat = ui.editPat = 0; ui.editLock = false; ui.pad = 3; ui.live = false; ui.cable = null;
   renderSharedBar(); commit(); all(); view('song');
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0, dare: null, nudgeDismissed: false, nudgeBars: 0, ripplePrev: null, perfMode: 'loop', perfHold: false };
+const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0, dare: null, nudgeDismissed: false, nudgeBars: 0, ripplePrev: null, perfMode: 'loop', perfHold: false, snapOn: true };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
@@ -163,6 +448,12 @@ function usedSampleIds(s = S) {
     if (p.parents) for (const id of p.parents) ids.add(id);
     if (p.recipe && p.recipe.parents) for (const id of p.recipe.parents) ids.add(id);
   }
+  for (const dep of Object.values(s.deps || {})) {
+    if (!dep) continue;
+    if (dep.sid) ids.add(dep.sid);
+    addPatch(dep.patch);
+    if (dep.recipe?.parents) for (const id of dep.recipe.parents) ids.add(id);
+  }
   return ids;
 }
 function save() {
@@ -171,22 +462,102 @@ function save() {
   saveT = setTimeout(writeWork, 500);
 }
 function flushSave() { if (saveT) writeWork(); } // call before entering a temporary session, so no late save lands inside it
-async function writeWork() {
+// Each project keeps the existing {s, smp} representation. The first project
+// stays at "work", so opening a pre-library song never rewrites its audio.
+const defaultLibrary = () => ({ version: 1, active: 'work',
+  entries: [{ id: 'work', name: 'My first song', revision: 0, updated: 0 }] });
+let projectId = 'work', projectRevision = 0, libraryReady = false;
+let lastStored = null, changingProject = false;
+const backups = [];
+function keepPrevious(label, text = last) {
+  if (libraryReady) backups.push({ label, data: snapshot(JSON.parse(text)) });
+}
+function snapshot(song) {
+  const used = {};
+  for (const id of usedSampleIds(song)) if (smp[id]) used[id] = smp[id];
+  return { s: song, smp: used };
+}
+// Perform dependent reads and writes in the same IndexedDB transaction.
+// A failed write must never select an incomplete project.
+async function libraryTransaction(mode, action) {
+  const db = await idb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', mode), store = tx.objectStore('kv');
+    const read = store.get('library');
+    let result, failure;
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(failure || tx.error || new Error('Storage unavailable'));
+    read.onsuccess = () => {
+      try {
+        const book = read.result ?? defaultLibrary();
+        if (book.version !== 1 || !book.entries.some(e => e.id === book.active)) throw new Error('Unknown project library');
+        result = action(book, store);
+        if (mode === 'readwrite') store.put(book, 'library');
+      } catch (err) { failure = err; tx.abort(); }
+    };
+  });
+}
+function addProject(book, store, name, data) {
+  const entry = { id: 'song-' + (crypto.randomUUID?.() || newId()), name, revision: 1, updated: Date.now() };
+  store.add(data, entry.id);
+  book.entries.unshift(entry);
+  return entry;
+}
+let writing = Promise.resolve(true);
+function writeWork() {
   clearTimeout(saveT); saveT = 0;
-  try { // the last committed work, not S, which a temporary session may be about to replace
-    const mine = JSON.parse(last), used = {};
-    for (const id of usedSampleIds(mine)) if (smp[id]) used[id] = smp[id];
-    const db = await idb(), tx = db.transaction('kv', 'readwrite');
-    tx.objectStore('kv').put({ s: mine, smp: used }, 'work'); tx.commit?.(); await new Promise((r, j) => { tx.oncomplete = r; tx.onabort = tx.onerror = () => j(tx.error); }); }
-  catch (e) { if (!warned) { warned = true; note('This browser will not keep your work after you close the page.'); } }
+  if (!libraryReady || changingProject) return Promise.resolve(false);
+  const text = last, queue = backups.slice(), data = snapshot(JSON.parse(text));
+  writing = writing.then(async () => {
+    const archive = queue.filter(b => backups.includes(b));
+    if (text === lastStored && !archive.length) return true;
+    const saved = await libraryTransaction('readwrite', (book, store) => {
+      const current = book.entries.find(e => e.id === projectId);
+      if (!current) throw new Error('Project unavailable');
+      // Two tabs editing the same song must not silently erase one another.
+      const stale = current.revision !== projectRevision;
+      for (const b of archive) addProject(book, store, current.name + ' (' + b.label + ')', b.data);
+      if (stale) {
+        const copy = addProject(book, store, current.name + ' (recovered)', data);
+        book.active = copy.id;
+        return copy;
+      }
+      store.put(data, projectId);
+      current.updated = Date.now(); current.revision++;
+      return current;
+    });
+    backups.splice(0, archive.length);
+    if (saved.id !== projectId) note('Another tab changed this song. Your edits are in a recovered copy.');
+    projectId = saved.id; projectRevision = saved.revision; lastStored = text;
+    warned = false;
+    return true;
+  }).catch(() => {
+    if (!warned) note('Could not save this song. Keep this window open and check device storage.');
+    warned = true;
+    return false;
+  });
+  return writing;
 }
 async function load() {
-  try { const db = await idb(), g = db.transaction('kv').objectStore('kv').get('work'); const r = await new Promise((a, j) => { g.onsuccess = () => a(g.result); g.onerror = j; });
-    if (r && r.s && r.s.v === 1) { Object.assign(smp, r.smp); S = ensureGroove(r.s); for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; last = JSON.stringify(S); } } catch (e) {}
+  try {
+    const { entry, request } = await libraryTransaction('readonly', (book, store) => ({
+      entry: book.entries.find(e => e.id === book.active), request: store.get(book.active)
+    }));
+    const data = request.result;
+    if (data === undefined && !entry.revision && entry.id === 'work') { libraryReady = true; return; }
+    if (!data || data.s?.v !== 1 || !data.smp) throw new Error('Project unreadable');
+    Object.assign(smp, data.smp);
+    S = ensureGroove(data.s);
+    for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++);
+    for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid;
+    projectId = entry.id; projectRevision = entry.revision;
+    lastStored = last = JSON.stringify(S);
+    libraryReady = true;
+  } catch { libraryReady = false; }
 }
 function commit(skipSongDraw) { if (ui.sharedSnap || ui.ch) return; const now = JSON.stringify(dareWork()); if (now === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = now; save(); hist(); if (!skipSongDraw) drawSong(); }
 function hist() { $('undo').disabled = !!ui.sharedSnap || !!ui.ch || !past.length; $('redo').disabled = !!ui.sharedSnap || !!ui.ch || !future.length; }
-function travel(a, b) { if (ui.sharedSnap || ui.ch || !a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = ensureGroove(JSON.parse(last)); S.done = done; if (ui.dare) dareHearMine(); for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
+function travel(a, b) { if (ui.sharedSnap || ui.ch || !a.length) return; stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null; b.push(last); last = a.pop(); const done = S.done; S = ensureGroove(JSON.parse(last)); S.done = done; last = JSON.stringify(S); if (ui.dare) dareHearMine(); for (const x of S.song || []) if (!x.id) x.id = 'b' + Date.now().toString(36) + (bid++); for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid; ui.cable = null; if (ui.pad > 7) ui.pad = 0; all(); renderRippleBar(); save(); hist(); }
 
 /* ---------- audio ---------- */
 let ctx, node, speaker, send = () => {}, starting;
@@ -210,7 +581,7 @@ function shiverDescendants() {
 function sync(what) {
   ui.dirty = 1;
   scheduleDareEval();
-  for (const id of usedSampleIds()) if (!sent.has(id) && smp[id]) { send({ t: 'sample', id, ...smp[id] }); if (ctx) sent.add(id); }
+  for (const id of usedSampleIds()) if (node && !sent.has(id) && smp[id]) { send({ t: 'sample', id, ...smp[id] }); sent.add(id); } // ctx exists before the engine can listen, so wait for node
   if (!what || what === 'patch') {
     send({ t: 'patch', patch: S.patch });
     if (what === 'patch' && !ui.openingAnc) {
@@ -219,7 +590,7 @@ function sync(what) {
     }
   }
   if (what !== 'patch') {
-    send({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song, patchOn: ui.live && !ui.rec } });
+    send({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx: S.fx, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song, patchOn: ui.live && !ui.rec } });
     tune();
   }
 }
@@ -231,7 +602,7 @@ function wantedVariants() {
   for (const b of S.song) if (b.tr) S.pads.forEach((p, i) => { if (p && S.pats[b.pat][i] && smp[p.sid] && SongEngine.follows(p)) want.set(p.sid + '@' + b.tr, [p, b.tr]); });
   return want;
 }
-function sendVariants() { if (ctx) for (const id in variants) if (!sent.has(id)) { send({ t: 'sample', id, ...variants[id] }); sent.add(id); } }
+function sendVariants() { if (node) for (const id in variants) if (!sent.has(id)) { send({ t: 'sample', id, ...variants[id] }); sent.add(id); } }
 function tune() { // resolves when every key the song needs is ready
   const want = wantedVariants(), old = Object.keys(variants).filter(id => !want.has(id));
   if (old.length) { for (const id of old) { delete variants[id]; sent.delete(id); } send({ t: 'unsample', ids: old }); }
@@ -333,7 +704,7 @@ async function play(mode) {
   send({ t: 'play', mode: ui.mode, run });
   // Play clears the engine queue. Restore a pattern picked while audio was loading.
   if (ui.mode === 'loop' && ui.queued != null) send({ t: 'queue', pat: ui.queued });
-  did('play');
+  if (ui.mode === 'loop') did('play');
 }
 function stop(capped) {
   const isCap = capped === true;
@@ -345,7 +716,7 @@ function stop(capped) {
   transport(); pattern();
 }
 function view(v) {
-  clearAim(); stopProbe(); stopRipplePreview();
+  clearAim(); stopProbe(); stopRipplePreview(); if (v !== ui.view) closeSlicer();
   ui.view = v; document.body.dataset.view = v; for (const [id, n] of [['tPatch', 'patch'], ['tPads', 'pads'], ['tSong', 'song'], ['tPerform', 'perform']]) $(id).setAttribute('aria-pressed', n === v);
   $('preset').hidden = v !== 'patch'; $('len').hidden = v !== 'song'; ui.dirty = 1; transport(); wires(); drawWave(); drawSong(); renderRippleBar(); syncPerfUI(); note();
 }
@@ -767,9 +1138,12 @@ function landed(m, forceIdx) {
   const labelPrefix = m.id === 'loom' ? 'Loom ' : m.id === 'all' ? 'Mix ' : 'Sound ';
   const names = S.pads.map(p => p && p.name); let k = 1; while (names.includes(labelPrefix + k)) k++;
   const made = pad(labelPrefix + k, id, (m.id === 'all' || m.id === 'loom') ? null : JSON.parse(m.patch), m.changed, m.recipe);
+  const previous = S.pads[i];
   S.pads[i] = made;
+  preserveDep(previous);
+  pruneDeps();
   if (m.id === 'loom' && !ui.loomActive) dropTape();
-  ui.pad = i; sync('all'); did('capture'); commit(); pads(); edit(); pattern(); song(); checkChallenge('capture');
+  ui.pad = i; sync('all'); did('capture', i); commit(); pads(); edit(); pattern(); song(); checkChallenge('capture');
   const pb = $('pad' + i); if (pb && !calm) { pb.classList.add('caught'); setTimeout(() => pb.classList.remove('caught'), 460); }
   // The pad landing is the message. Only speak up when the clip came out short.
   if (m.short && m.id !== 'loom') note('That catch came out short. Let a full bar play for a clean loop.'); else note();
@@ -802,6 +1176,7 @@ function cancelPlacement() {
   pads();
 }
 function closeRewind() {
+  closeSlicer();
   const restoreFocus = $('rewind').contains(document.activeElement);
   clearTimeout(ui.tapeAutoRef); ui.tapeAutoRef = 0;
   hush(); stopLoom(); cancelPlacement();
@@ -821,7 +1196,7 @@ async function readTape() { // take a fresh still of the last 30 seconds
 function gotLoomData(m) { // the rolling strip's last 8 seconds, ready to grab
   if (loomBuf?.big && !tapePtrs.size) return;
   if (!m.d || m.d.length < 1024 || loudest(m.d, 0, m.d.length) < .003) { loomBuf = null; return; }
-  loomBuf = { d: m.d, sr: m.sr };
+  loomBuf = { d: m.d, sr: m.sr, hits: Cuts.hits(m.d, m.sr) };
   if (tapePtrs.size > 0) { hush(); pick = -1; updateLoomFromPtrs(tapePtrs, true, true); drawTape(); }
 }
 function tapePeaks(w) { // one peak per 3 px, kept until the tape or its width changes
@@ -839,6 +1214,7 @@ function drawTape() { // the open tape: bars marked in yellow, brackets around w
   const sel = looped ? [loomA, loomB] : got ? [got.from / r.len, got.to / r.len] : null;
   if (sel) { g.fillStyle = '#FF6E5030'; g.fillRect(sel[0] * w, 0, Math.max(4, (sel[1] - sel[0]) * w), h); }
   g.fillStyle = '#F4C83B66'; for (const q of r.segs) if (!q.hand) g.fillRect(Math.round(q.a / r.len * w), 0, 1, h);
+  if (ui.snapOn) { g.fillStyle = COL.time; for (const q of r.hits || []) g.fillRect(q.at / r.len * w, 0, 1.5, 3 + q.s * 7); }
   const pk = tapePeaks(w);
   for (let i = 0; i < pk.length; i++) {
     const x = i * 3, f = (x + 1) / w, y = Math.max(1, pk[i] * h * .44);
@@ -847,7 +1223,7 @@ function drawTape() { // the open tape: bars marked in yellow, brackets around w
   }
   if (!sel) return;
   const x0 = Math.max(0, sel[0] * w - 1), x1 = Math.min(w - 3, sel[1] * w - 1);
-  g.fillStyle = COL.ink; for (const [x, d] of [[x0, 1], [x1, -1]]) { g.fillRect(x, 0, 3, h); g.fillRect(d > 0 ? x : x - 5, 0, 8, 3); g.fillRect(d > 0 ? x : x - 5, h - 3, 8, 3); }
+  for (const [x, d] of [[x0, 1], [x1, -1]]) { g.fillStyle = looped && loomOnHit && d > 0 ? COL.time : COL.ink; g.fillRect(x, 0, 3, h); g.fillRect(d > 0 ? x : x - 5, 0, 8, 3); g.fillRect(d > 0 ? x : x - 5, h - 3, 8, 3); }
   let at = -1;
   if (looped && ui.loomActive) at = ui.snap?.loomPos ?? -1;
   else if (preview && ctx) at = sel[0] + (ctx.currentTime - preview.t0) * r.sr / r.len;
@@ -878,8 +1254,10 @@ function drawLiveTape(snap) {
       g.fillStyle = inside ? COL.sound : COL.off;
       g.fillRect(x, h / 2 - y, 2, y * 2);
     }
+    if (ui.snapOn) { g.fillStyle = COL.time; for (const q of loomBuf.hits || []) g.fillRect(q.at / d.length * w, 0, 1.5, 2 + q.s * 5); }
+    g.fillStyle = loomOnHit ? COL.time : '#fff';
+    g.fillRect(Math.max(0, loomA * w - 1), 0, loomOnHit ? 3 : 2, h);
     g.fillStyle = '#fff';
-    g.fillRect(Math.max(0, loomA * w - 1), 0, 2, h);
     g.fillRect(Math.min(w - 2, loomB * w - 1), 0, 2, h);
     if (snap && snap.loomPos >= 0 && snap.loomPos <= 1) {
       g.fillStyle = COL.time;
@@ -918,15 +1296,22 @@ function sendLoomUpdate(freshStart, replaceBuf = false) {
   drawTape();
   drawLiveTape(ui.snap);
 }
+let loomOnHit = false; // the loop's left edge is sitting on a hit
+function hitNear(f, w) { // the closest hit to a spot on the tape (0..1), about a fingertip's slack
+  const { d, sr, hits } = loomBuf, at = f * d.length, reach = Math.min(sr * .12, 12 * d.length / Math.max(1, w)); let best = null;
+  if (ui.snapOn) for (const h of hits || []) { const far = Math.abs(h.at - at); if (far <= reach && (!best || far < Math.abs(best.at - at))) best = h; }
+  return best ? best.at / d.length : -1;
+}
 function updateLoomFromPtrs(map, fresh, replaceBuf = false) {
   if (!loomBuf || !map.size) return;
   const totalSec = Math.max(.2, loomBuf.d.length / loomBuf.sr);
   const minFrac = Math.min(.25, .04 / totalSec); // true 40ms minimum loop!
-  const maxFrac = Math.min(.75, 2.5 / totalSec);
+  const maxFrac = Math.min(.75, 2.5 / totalSec), w = $(loomBuf.big ? 'bigTape' : 'liveTape').clientWidth;
   if (map.size >= 2) {
     pinchLocked = true;
     const xs = [...map.values()].map(v => v[0]).sort((a, b) => a - b);
-    loomA = xs[0]; loomB = Math.min(1, Math.max(loomA + minFrac, xs[xs.length - 1]));
+    const a = hitNear(xs[0], w), b = hitNear(xs[xs.length - 1], w); // both ends on hits makes a loop that keeps time
+    loomOnHit = a >= 0; loomA = loomOnHit ? a : xs[0]; loomB = Math.min(1, Math.max(loomA + minFrac, b > loomA ? b : xs[xs.length - 1]));
   } else {
     if (pinchLocked) { if (replaceBuf) sendLoomUpdate(fresh, replaceBuf); return; } // keep pinched width until all fingers lift!
     const [x, y, pen] = [...map.values()][0];
@@ -936,6 +1321,7 @@ function updateLoomFromPtrs(map, fresh, replaceBuf = false) {
     if (pen) showTip(pen.x, pen.y, 'Loop · ' + Math.round(1000 * spanFrac * totalSec) + ' ms', squeeze > .5);
     const half = spanFrac / 2;
     loomA = Math.max(0, Math.min(1 - spanFrac, x - half));
+    const a = hitNear(loomA, w); loomOnHit = a >= 0 && a + spanFrac <= 1; if (loomOnHit) loomA = a;
     loomB = Math.min(1, loomA + spanFrac);
   }
   sendLoomUpdate(fresh, replaceBuf);
@@ -969,7 +1355,7 @@ function initLoomEvents() {
   const startLoop = () => {
     clearTimeout(press?.timer); press = null;
     if (!past30?.ready || !loomPtrs.size) return;
-    hush(); pick = -1; loomBuf = { d: past30.d, sr: past30.sr, big: true };
+    hush(); pick = -1; loomBuf = { d: past30.d, sr: past30.sr, hits: past30.hits, big: true };
     updateLoomFromPtrs(loomPtrs, true, true); $('eSay').textContent = LOOP_SAY;
   };
   big.onpointerdown = e => {
@@ -1000,9 +1386,9 @@ function initLoomEvents() {
     if (pick < 0 && !loomBuf?.big) { const i = past30.segs.findLastIndex(q => !q.silent); if (i < 0) return; pick = i; pickBeat = 0; }
     if (pick >= 0) { // loop exactly the picked bar
       const c = clipAt(pick); hush(); pick = -1; loomA = c.from / past30.len; loomB = c.to / past30.len; ui.loomActive = false;
-      loomBuf = { d: past30.d, sr: past30.sr, big: true };
+      loomBuf = { d: past30.d, sr: past30.sr, hits: past30.hits, big: true };
     }
-    loomHold = true; $('loomHold').setAttribute('aria-pressed', 'true'); sendLoomUpdate(true); $('eSay').textContent = LOOP_SAY;
+    loomOnHit = false; loomHold = true; $('loomHold').setAttribute('aria-pressed', 'true'); sendLoomUpdate(true); $('eSay').textContent = LOOP_SAY;
   };
   const setLoomRate = r => {
     loomRate = r;
@@ -1017,7 +1403,7 @@ function initLoomEvents() {
 initLoomEvents();
 function openTape() {
   if (ui.rewind || ui.placing) { closeRewind(); return; }
-  stopProbe(); if (ui.cable) cableNote();
+  stopProbe(); closeSlicer(); closeFxBay(); if (ui.cable) cableNote();
   ui.rewindSrc = ui.live ? ui.capSrc : 'all'; // never blank when Patch is off and drums play!
   ui.rewind = true; $('rewind').hidden = false; $('back').setAttribute('aria-expanded', 'true');
   readTape(); guide();
@@ -1050,7 +1436,7 @@ function clipAt(i) {
 const loudest = (d, a, b) => { let m = 0; for (let i = a; i < b; i += 4) m = Math.max(m, Math.abs(d[i])); return m; };
 function showEarlier() { // the tape has arrived: rule it off in bars
   const r = past30; if (!ui.rewind || !r) return;
-  r.ready = true; pick = -1;
+  r.ready = true; pick = -1; r.hits = Cuts.hits(r.d, r.sr);
   $('eBars').replaceChildren(...r.segs.map((q, i) => {
     q.silent = loudest(r.d, q.a, q.b) < .003;
     const back = Math.round((r.len - q.a) / r.sr), wide = (q.b - q.a) / r.len * 100;
@@ -1113,7 +1499,7 @@ $('ePatch').onclick = $('eAll').onclick = e => {
   const next = e.currentTarget.id === 'eAll' ? 'all' : 'patch'; if (next === ui.rewindSrc) return;
   ui.rewindSrc = ui.capSrc = next; pads(); readTape();
 };
-addEventListener('resize', () => { if (ui.rewind) drawTape(); });
+addEventListener('resize', () => { if (ui.rewind) drawTape(); if (sl) { $('slicer').classList.remove('cover'); renderSlicer(); } });
 
 /* ---------- drawing the patch ---------- */
 const jacks = {}, scopes = [], outs = [], mdots = {};
@@ -1564,7 +1950,7 @@ function wires(ghost) {
 function connect(a, b) {
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
   const isNew = !S.patch.cables.includes(c);
-  if (isNew) { S.patch.cables.push(c); did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
+  if (isNew) { S.patch.cables.push(c); if (c === 'lfo.out>filter.mod') did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
   arm(null); ui.cable = null; note(); wires(); say(`Connected ${portName(o)} to ${portName(i)}.`);
   if (isNew) {
     const col = COL[modOf(o).role];
@@ -1919,7 +2305,88 @@ function pads() {
   }));
   requestAnimationFrame(() => { for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); drawFamilyCords(); });
   document.querySelectorAll('#grid .rname').forEach((b, idx) => b.classList.toggle('sel', idx === ui.pad));
-  renderHandSteps();
+  renderHandSteps(); renderSlicer();
+}
+function drumControls(p) {
+  const spec = drumSpecOf(p);
+  if (!spec) return [];
+  const kitPick = el('select', { id: 'kitPick', title: 'Switch drum kit without changing patterns or captured sounds' });
+  kitPick.setAttribute('aria-label', 'Drum kit');
+  DRUM_KITS.forEach(k => kitPick.append(el('option', { value: String(k.id), textContent: k.name })));
+  kitPick.value = String(S.kit || 0);
+  kitPick.onchange = () => switchDrumKit(+kitPick.value);
+  const mkNum = (id, label, field, lo, hi, log, fmt, cur) => {
+    const toN = v => log ? Math.round(Math.log(Math.max(lo, Math.min(hi, v)) / lo) / Math.log(hi / lo) * 1000) : Math.round((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * 1000);
+    const frN = n => log ? lo * (hi / lo) ** (n / 1000) : lo + (hi - lo) * (n / 1000);
+    const out = el('output', { textContent: fmt(cur) });
+    const inp = el('input', { type: 'range', id, min: 0, max: 1000, step: field === 'tune' ? Math.round(1000 / Math.max(1, hi - lo)) : 1, value: toN(cur) });
+    inp.setAttribute('aria-label', `${p.name} ${label}`);
+    inp.setAttribute('aria-valuetext', fmt(cur));
+    const box = el('label', { className: 'num', title: `Drag sideways or use arrow keys to adjust ${label.toLowerCase()}` }, el('span', { textContent: label }), out, inp);
+    let raf = 0, pending = null, from = null;
+    const apply = (val, done, targetIdx = ui.pad, prevPad = null) => {
+      const v = field === 'tune' ? Math.round(val) : val;
+      out.textContent = fmt(v);
+      inp.value = toN(v);
+      inp.setAttribute('aria-valuetext', fmt(v));
+      if (done) {
+        cancelAnimationFrame(raf); raf = 0; pending = null;
+        editDrumPad(targetIdx, { [field]: v }, { commitNow: true, audition: true, prevPad });
+      } else {
+        pending = { v, targetIdx };
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (pending != null) { editDrumPad(pending.targetIdx, { [field]: pending.v }, { preview: true }); pending = null; } });
+      }
+    };
+    box.onpointerdown = e => {
+      if (e.button > 0) return;
+      e.preventDefault(); inp.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId); audio();
+      const padIdx = ui.pad, orig = S.pads[padIdx] ? clone(S.pads[padIdx]) : null;
+      from = { x: e.clientX, n: +inp.value, moved: false, padIdx, orig };
+    };
+    box.onpointermove = e => {
+      if (!from) return;
+      const dx = e.clientX - from.x;
+      if (!from.moved && Math.abs(dx) < 3) return;
+      from.moved = true;
+      const n = Math.max(0, Math.min(1000, from.n + dx * 4.5));
+      apply(frN(n), false, from.padIdx);
+      if (e.pointerType === 'pen') showTip(e.clientX, e.clientY, `${label} ${out.textContent}`);
+    };
+    box.onpointerup = () => {
+      if (!from) return;
+      const st = from; from = null;
+      cancelAnimationFrame(raf); raf = 0; pending = null;
+      clearAim();
+      if (st.moved) apply(frN(+inp.value), true, st.padIdx, st.orig);
+    };
+    box.onpointercancel = () => {
+      if (!from) return;
+      const st = from; from = null;
+      cancelAnimationFrame(raf); raf = 0; pending = null;
+      clearAim();
+      dropDrumPreview(st.padIdx);
+      if (st.moved && st.orig && S.pads[st.padIdx]) {
+        S.pads[st.padIdx] = st.orig;
+        sync('all'); edit(); pads(); drawSong();
+      }
+    };
+    inp.oninput = () => apply(frN(+inp.value), false);
+    inp.onchange = () => apply(frN(+inp.value), true);
+    inp.onkeydown = e => {
+      const dir = (e.key === 'ArrowRight' || e.key === 'ArrowUp') ? 1 : (e.key === 'ArrowLeft' || e.key === 'ArrowDown') ? -1 : e.key === 'PageUp' ? 3 : e.key === 'PageDown' ? -3 : 0;
+      if (!dir) return;
+      e.preventDefault(); audio();
+      const step = field === 'tune' ? (e.shiftKey ? 1 : 2) : (e.shiftKey ? 12 : 45);
+      const next = field === 'tune' ? Math.max(lo, Math.min(hi, Math.round(frN(+inp.value)) + dir * step)) : frN(Math.max(0, Math.min(1000, +inp.value + dir * step)));
+      apply(next, true);
+    };
+    return box;
+  };
+  const items = [kitPick];
+  if (spec.pitched) items.push(mkNum('d-tune', 'Tune', 'tune', spec.tune[0], spec.tune[1], false, semi, p.patch.p.oscTune));
+  items.push(mkNum('d-tone', 'Tone', 'tone', spec.tone[0], spec.tone[1], true, hz, p.patch.p.filtCut));
+  items.push(mkNum('d-decay', 'Decay', 'decay', spec.decay[0], spec.decay[1], true, sec, p.patch.p.envD));
+  return [el('div', { id: 'drumSculpt', role: 'group', 'aria-label': 'Drum kit and tone sculpting' }, ...items)];
 }
 let wave;
 function edit() {
@@ -1935,10 +2402,7 @@ function edit() {
   const sl = (t, k, lo, hi, st, f) => { const o = el('output', { textContent: f(p[k]) }), r = el('input', { type: 'range', min: lo, max: hi, step: st, id: 'e-' + k }); r.value = p[k]; r.oninput = () => { p[k] = +r.value; if (k === 'start') p.start = Math.min(p.start, p.end - .01); if (k === 'end') p.end = Math.max(p.end, p.start + .01); o.textContent = f(p[k]); up(); }; r.onchange = () => { commit(); send({ t: 'pad', i: ui.pad }); }; return el('label', { className: 'p' }, el('span', {}, t, o), r); };
   const dur = v => (v * smp[p.sid].d.length / smp[p.sid].sr).toFixed(2) + ' s', trim = () => ['start', 'end'].forEach(k => { const r = $('e-' + k); r.value = p[k]; r.previousSibling.lastChild.textContent = dur(p[k]); });
   const rev = btn('Reverse', () => { p.rev = !p.rev; sync('all'); commit(); edit(); send({ t: 'pad', i: ui.pad }); }); rev.setAttribute('aria-pressed', p.rev);
-  const chop = btn('Chop', () => { const free = S.pads.map((q, i) => q ? -1 : i).filter(i => i >= 0); const a = p.start, w = (p.end - a) / 4;
-    if (free.length < 3) return note('Chopping needs three empty pads.'); const base = p.name.slice(0, 13), sharedAid = aidOf(p);
-    [ui.pad, ...free.slice(0, 3)].forEach((i, k) => { S.pads[i] = { ...clone(p), aid: sharedAid, name: `${base} ${'abcd'[k]}`, start: a + w * k, end: a + w * (k + 1) }; }); sync('all'); commit(); pads(); edit(); pattern(); song(); });
-  chop.title = 'Split into four pads';
+  const chop = btn('Chop', () => openSlicer(ui.pad)); chop.id = 'chopBtn'; chop.title = 'Open the chop editor: cut on the hits, hear each slice, then send them to pads';
   const srcLabel = !p.patch ? 'Full mix' : p.changed ? 'Open start patch' : 'Open its patch';
   const src = btn(srcLabel, () => openPadPatch(p));
   src.disabled = !p.patch; if (!p.patch) src.title = 'Caught everything playing — no single patch rebuilds a full mix';
@@ -1952,9 +2416,18 @@ function edit() {
     sync('all'); commit(); edit(); song(); say(v ? `"${p.name}" moves when a song part changes key.` : `"${p.name}" stays put when a song part changes key.`);
   })] : [];
   if (kf[0]) { kf[0].setAttribute('aria-pressed', SongEngine.follows(p)); kf[0].title = 'Move this sound when a song part changes key'; }
-  const clr = btn('Clear', () => { S.pads[ui.pad] = null; sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar(); });
+  const clr = btn('Clear', () => {
+    const previous = S.pads[ui.pad];
+    S.pads[ui.pad] = null;
+    preserveDep(previous);
+    pruneDeps();
+    sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar();
+  });
   const more = el('details', { className: 'more' }, el('summary', { textContent: '⋯', title: 'More pad actions' }), el('div', { className: 'menu' }, ...lin, frz, ...kf, rev, clr));
-  box.replaceChildren(el('div', { className: 'row' }, name, src, toOsc, toLfo, chop, more), wave, el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct)));
+  if (p.send == null) p.send = 0;
+  const sendSl = sl('Send', 'send', 0, 1, .01, pct);
+  sendSl.querySelector('input').oninput = () => { p.send = Math.max(0, Math.min(1, +sendSl.querySelector('input').value)); sendSl.querySelector('output').textContent = pct(p.send); sync('all'); syncFxBtn(); if (ui.fxOpen) renderFxSends(); };
+  box.replaceChildren(el('div', { className: 'row' }, name, src, toOsc, toLfo, chop, more), wave, el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct), sendSl), ...drumControls(p));
   drawWave();
 }
 function fit(c) { const d = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * d)) c.width = Math.round(w * d); if (c.height !== Math.round(h * d)) c.height = Math.round(h * d); const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
@@ -1963,6 +2436,252 @@ function drawWave() {
   for (let x = 0; x < w; x += 3) { let m = 0; const a = Math.floor(x / w * d.length), b = Math.floor((x + 3) / w * d.length); for (let i = a; i < b; i += 4) m = Math.max(m, Math.abs(d[i] || 0)); const y = Math.max(1, m / top * h * .44); g.fillStyle = x / w >= p.start && x / w <= p.end ? COL.sound : COL.off; g.fillRect(x, h / 2 - y, 2, y * 2); }
   g.fillStyle = '#fff'; g.fillRect(Math.max(0, p.start * w - 1), 0, 4, h); g.fillRect(Math.min(w - 4, p.end * w - 2), 0, 4, h);
 }
+/* ---------- chop editor: a draft of one pad's cuts. Pads change only when you send the slices ---------- */
+let sl = null; // { i, sid, d, sr, hits, contour, m: [{ at, kind }] first is Start, last is End, mode, from, to (what is on screen), cur, sel, hist }
+const SL_MODES = { slEqual: 'equal', slSmart: 'smart', slFree: 'free' };
+const slMin = () => Math.max(64, sl.sr * .02, sl.d.length * .01); // pads store at least 1% between Start and End
+const slLen = () => sl.m[sl.m.length - 1].at - sl.m[0].at;
+const slRoom = () => Math.max(1, Math.floor(slLen() / slMin() + 1e-6)); // slices this selection is long enough for
+const slMax = () => Math.min(4, 1 + S.pads.filter(p => !p).length, slRoom());
+const slSound = () => { const n = sl.m.length - 1, gap = n > 1 ? slMin() - 1 : 1; return sl.m[0].at >= 0 && sl.m[n].at <= sl.d.length && sl.m.every((q, k) => !k || q.at - sl.m[k - 1].at >= gap); }; // in order and long enough; a pad left whole may already be shorter
+const slX = at => (at - sl.from) / (sl.to - sl.from), slAt = x => sl.from + x * (sl.to - sl.from);
+const slTime = n => n / sl.sr < 1 ? Math.round(n / sl.sr * 1000) + ' ms' : (n / sl.sr).toFixed(2) + ' s';
+function openSlicer(i) {
+  const p = S.pads[i], q = p && smp[p.sid]; if (!q) return;
+  closeRewind(); closeFxBay(); note();
+  const n = q.d.length, contour = Cuts.contour(q.d, q.sr);
+  sl = { i, sid: p.sid, d: q.d, sr: q.sr, contour, hits: Cuts.hits(q.d, q.sr, contour), m: [{ at: p.start * n }, { at: p.end * n }], mode: 'smart', from: 0, to: n, cur: -1, sel: -1, hist: [] };
+  $('slicer').hidden = false; $('slicer').classList.remove('cover');
+  cutInto(Math.min(4, slMax()));
+  $('slTitle').textContent = 'Chop ' + p.name;
+  slSay(slRoom() < 2 ? 'This sound is too short to cut again, but you can still trim it.' : slMax() < 2 ? 'All eight pads are full, so you can trim this one. Clear a pad to make room for slices.'
+    : sl.hits.length > 1 ? 'Tap a slice to hear it. Drag a line to move a cut, or drag anywhere else to scrub.' : 'This sound has no separate hits, so the cuts sit at quiet spots or even steps. Drag a line to move one.');
+  renderSlicer(); $('slTitle').focus({ preventScroll: true });
+}
+function closeSlicer(refocus) {
+  if (!sl) return;
+  endScrub(); hush(); sl = null; slPtrs.clear(); slDrag = null; clearAim();
+  $('slicer').hidden = true;
+  if (refocus === true) $('chopBtn')?.focus({ preventScroll: true });
+}
+const slSay = t => { $('slSay').textContent = t; };
+const slDraft = () => JSON.stringify([sl.m, sl.mode]);
+function slKeep(was = slDraft()) { if (sl.hist[sl.hist.length - 1] !== was) sl.hist.push(was); if (sl.hist.length > 60) sl.hist.shift(); }
+function slKept(was) { if (slDraft() !== was) slKeep(was); }
+function settle(undo) { // finish, or take back, whatever a finger is doing. Call it before changing the list of cuts
+  const g = slDrag; if (!g) return; slDrag = null; clearTimeout(g.timer); endScrub();
+  if (g.k != null) { if (undo) [sl.m, sl.mode] = JSON.parse(g.was); else slKept(g.was); }
+}
+function undoSlicer() {
+  if (!sl) return;
+  settle();
+  if (!sl.hist.length) { slSay('Nothing to undo in this editor. Close it to undo earlier changes.'); return; }
+  hush(); [sl.m, sl.mode] = JSON.parse(sl.hist.pop()); sl.sel = -1; slSay('Undid that change.'); renderSlicer();
+}
+const slKind = at => sl.hits.some(h => h.at === at) ? 'hit' : 'free';
+function cutInto(n) {
+  const a = sl.m[0], b = sl.m[sl.m.length - 1];
+  const cuts = n < 2 ? [] : sl.mode === 'equal' ? Cuts.equal(a.at, b.at, n) : Cuts.smart(sl.d, sl.sr, a.at, b.at, n, sl.hits, sl.contour, slMin());
+  sl.m = [a, ...cuts.map(at => ({ at, kind: slKind(at) })), b]; sl.sel = -1;
+  if (!slSound()) sl.m = [a, ...Cuts.equal(a.at, b.at, n).map(at => ({ at, kind: slKind(at) })), b]; // no room to be clever
+}
+function setSlices(n) { // Free keeps your cuts and adds or removes one at a time
+  settle(); if (n > sl.m.length - 1 && n > slMax()) return renderSlicer();
+  hush(); const was = slDraft();
+  if (sl.mode !== 'free') cutInto(n);
+  else {
+    while (sl.m.length - 1 > n) sl.m.splice(sl.sel > 0 && sl.sel < sl.m.length - 1 ? sl.sel : sl.m.length - 2, 1), sl.sel = -1;
+    while (sl.m.length - 1 < n) {
+      const gap = slMin(), open = sl.cur >= 0 && sl.m.every(q => Math.abs(q.at - sl.cur) >= gap) && sl.cur > sl.m[0].at && sl.cur < sl.m[sl.m.length - 1].at;
+      let at = sl.cur;
+      if (!open) { let k = 0; for (let i = 1; i < sl.m.length - 1; i++) if (sl.m[i + 1].at - sl.m[i].at > sl.m[k + 1].at - sl.m[k].at) k = i;
+        if (sl.m[k + 1].at - sl.m[k].at < gap * 2) { slSay('These slices are too short to cut again.'); break; }
+        at = (sl.m[k].at + sl.m[k + 1].at) / 2; }
+      sl.cur = -1; sl.m.push({ at, kind: 'free' }); sl.m.sort((x, y) => x.at - y.at);
+    }
+  }
+  slKept(was);
+  renderSlicer();
+}
+function moveCut(k, at, reach, snap = ui.snapOn) { // returns true when it lands on a new hit
+  const q = sl.m[k], n = sl.d.length, end = sl.m.length - 1, gap = slMin(), was = q.at, even = sl.mode === 'equal' && (!k || k === end);
+  const lo = !k ? 0 : even ? sl.m[0].at + gap * end : sl.m[k - 1].at + gap, hi = k === end ? n : even ? sl.m[end].at - gap * end : sl.m[k + 1].at - gap;
+  if (lo > hi) return false; // no room to move without crossing a neighbor
+  at = Math.max(lo, Math.min(hi, at));
+  let to = { at, kind: 'free' };
+  if (snap) {
+    const edge = !k && at <= reach ? 0 : k === end && at >= n - reach ? n : -1;
+    const s = edge >= 0 ? { at: edge, kind: 'free' } : Cuts.snap(sl.d, sl.sr, at, reach, sl.hits, sl.contour);
+    if (s.at >= lo && s.at <= hi) to = s;
+  }
+  q.at = to.at; q.kind = to.kind;
+  if (even) Cuts.equal(sl.m[0].at, sl.m[end].at, end).forEach((at, i) => { sl.m[i + 1] = { at, kind: slKind(at) }; }); // Equal stays equal
+  else if (to.at !== was && end > 1) sl.mode = 'free';
+  return to.kind === 'hit' && to.at !== was;
+}
+/* Sound: short overlapping grains while scrubbing, whole slices on a tap */
+let scrubT = 0, lastGrain = 0;
+function grain(at, gap = 45) {
+  const now = performance.now(); if (!sl || !ctx || ctx.state !== 'running' || now - lastGrain < gap) return; lastGrain = now;
+  const len = Math.floor(sl.sr * .09), a = Math.max(0, Math.min(sl.d.length - len, Math.round(at))); if (sl.d.length < len) return;
+  const b = ctx.createBuffer(1, len, sl.sr); b.copyToChannel(sl.d.subarray(a, a + len), 0);
+  const src = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.8, t + .004); g.gain.setValueAtTime(.8, t + .045); g.gain.linearRampToValueAtTime(0, t + .09);
+  src.buffer = b; src.connect(g); g.connect(ctx.destination); src.start();
+}
+function duck(on) { if (speaker && ctx) speaker.gain.setTargetAtTime(on ? .25 : 1, ctx.currentTime, .02); }
+function startScrub() { hush(); duck(true); clearInterval(scrubT); scrubT = setInterval(() => { if (sl && slDrag?.scrub) grain(sl.cur); }, 50); }
+function endScrub() { if (!scrubT) return; clearInterval(scrubT); scrubT = 0; duck(false); }
+async function hearSlice(k) {
+  const mine = sl; await audio(); if (!sl || sl !== mine || k < 0 || k > sl.m.length - 2) return;
+  const p = S.pads[sl.i], a = Math.round(sl.m[k].at), z = Math.round(sl.m[k + 1].at), d = sl.d.slice(a, z), n = d.length, f = Math.min(64, n >> 1);
+  if (p.rev) d.reverse();
+  for (let i = 0; i < f; i++) { d[i] *= i / f; d[n - 1 - i] *= i / f; }
+  hush();
+  const b = ctx.createBuffer(1, n, sl.sr), src = ctx.createBufferSource(), g = ctx.createGain(); b.copyToChannel(d, 0);
+  src.buffer = b; src.playbackRate.value = 2 ** (p.semi / 12); g.gain.value = Math.min(1, p.gain); src.connect(g); g.connect(ctx.destination); duck(true);
+  src.onended = () => { if (preview === src) { preview = null; duck(false); drawSlicer(); } };
+  preview = src; Object.assign(src, { t0: ctx.currentTime, k, a, z, back: p.rev, speed: src.playbackRate.value }); src.start();
+  slSay(`Slice ${k + 1}, ${slTime(z - a)}.`); drawSlicer();
+}
+function renderSlicer() {
+  if (!sl) return;
+  if (S.pads[sl.i]?.sid !== sl.sid) { closeSlicer(); note('The chop editor closed because that pad changed.'); return; }
+  const n = sl.m.length - 1, max = slMax();
+  for (const [id, m] of Object.entries(SL_MODES)) $(id).setAttribute('aria-pressed', sl.mode === m);
+  for (let i = 1; i <= 4; i++) { $('slN' + i).setAttribute('aria-pressed', n === i); $('slN' + i).disabled = i > Math.max(max, n); }
+  $('slSnap').setAttribute('aria-pressed', ui.snapOn); $('slUndo').disabled = !sl.hist.length;
+  $('slIn').disabled = sl.to - sl.from <= sl.sr * .012; $('slOut').disabled = $('slFit').disabled = sl.to - sl.from >= sl.d.length - 1;
+  $('slGo').textContent = n > 1 ? `Chop to ${n} pads` : 'Trim pad'; $('slGo').disabled = n > max;
+  slFitPanel();
+  const focus = document.activeElement?.dataset?.cut;
+  $('slCuts').replaceChildren(...sl.m.map((q, k) => {
+    const b = el('button', { className: 'slcut' + (k === sl.sel ? ' sel' : '') }), x = slX(q.at), name = !k ? 'Start' : k === n ? 'End' : 'Cut ' + k;
+    b.dataset.cut = k; b.style.left = x * 100 + '%'; b.hidden = x < -.001 || x > 1.001;
+    b.setAttribute('role', 'slider'); b.setAttribute('aria-label', name);
+    b.setAttribute('aria-valuemin', 0); b.setAttribute('aria-valuemax', Math.round(sl.d.length / sl.sr * 1000)); b.setAttribute('aria-valuenow', Math.round(q.at / sl.sr * 1000));
+    b.setAttribute('aria-valuetext', slTime(q.at) + (q.kind === 'hit' ? ', on a hit' : q.kind === 'quiet' ? ', at a quiet spot' : ''));
+    b.onfocus = () => { if (sl && sl.sel !== k) { sl.sel = k; drawSlicer(); } };
+    b.onkeydown = e => cutKey(e, k); return b;
+  }));
+  if (focus != null) $('slCuts').children[Math.min(focus, n)]?.focus({ preventScroll: true });
+  $('slPlay').replaceChildren(...sl.m.slice(0, -1).map((q, k) => {
+    const x0 = Math.max(0, slX(q.at)), x1 = Math.min(1, slX(sl.m[k + 1].at)), b = btn('▶ ' + (k + 1), () => hearSlice(k));
+    b.style.left = x0 * 100 + '%'; b.style.width = Math.max(0, x1 - x0) * 100 + '%'; b.hidden = x1 <= x0;
+    b.setAttribute('aria-label', `Hear slice ${k + 1}, ${slTime(sl.m[k + 1].at - q.at)}`); return b;
+  }));
+  drawSlicer();
+}
+function slFitPanel() { // stay on screen: shrink the wave first, and cover the deck when there is no room above it
+  const box = $('slicer'), c = $('slWave'), room = $('deckWrap').getBoundingClientRect().top - 12;
+  const others = () => box.lastElementChild.getBoundingClientRect().bottom - box.firstElementChild.getBoundingClientRect().top - c.offsetHeight + 24;
+  if (others() + 80 > room) box.classList.add('cover'); // stays that way until reopened or resized, so it never flips mid-edit
+  const cover = box.classList.contains('cover'), rest = others(); box.style.maxHeight = cover ? '' : room + 'px';
+  const want = Math.max(96, Math.min(220, innerHeight * (cover ? .6 : .24)));
+  c.style.height = Math.max(64, Math.min(want, (cover ? box.clientHeight : room) - rest)) + 'px';
+}
+function cutKey(e, k) {
+  settle(); if (!sl.m[k]) return;
+  const dir = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0, hop = e.key === 'PageUp' ? 1 : e.key === 'PageDown' ? -1 : 0;
+  const inner = k > 0 && k < sl.m.length - 1;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && inner) { e.preventDefault(); e.stopPropagation(); slKeep(); sl.m.splice(k, 1); sl.mode = 'free'; sl.sel = -1; renderSlicer(); return; }
+  if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); hearSlice(Math.min(k, sl.m.length - 2)); return; }
+  if ((!dir && !hop) || e.metaKey || e.ctrlKey) return;
+  e.preventDefault(); e.stopPropagation();
+  const at = sl.m[k].at, was = slDraft();
+  if (hop) { const h = hop > 0 ? sl.hits.find(q => q.at > at + 1) : sl.hits.findLast(q => q.at < at - 1); if (h) moveCut(k, h.at, 1, true); }
+  else moveCut(k, at + dir * (e.shiftKey ? sl.sr * .001 : Math.max(sl.sr * .001, (sl.to - sl.from) / 200)), 0, false);
+  slKept(was); audio(); grain(sl.m[k].at);
+  if (slX(sl.m[k].at) < 0 || slX(sl.m[k].at) > 1) slView(sl.m[k].at - (sl.to - sl.from) / 2, sl.to - sl.from);
+  else renderSlicer();
+}
+function slView(from, span) {
+  span = Math.max(sl.sr * .01, Math.min(sl.d.length, span));
+  sl.from = Math.max(0, Math.min(sl.d.length - span, from)); sl.to = sl.from + span; renderSlicer();
+}
+function slZoom(k, x = null) { // toward the pointer, or the chosen cut
+  const at = x != null ? slAt(x) : sl.sel >= 0 ? sl.m[sl.sel].at : sl.cur >= 0 ? sl.cur : (sl.from + sl.to) / 2, pos = x ?? .5, span = Math.max(sl.sr * .01, Math.min(sl.d.length, (sl.to - sl.from) * k));
+  slView(at - pos * span, span);
+}
+function drawSlicer() {
+  if (!sl) return; const c = $('slWave'); if (!c.clientWidth) return;
+  const [g, w, h] = fit(c), d = sl.d, n = d.length, per = (sl.to - sl.from) / w, a = sl.m[0].at, z = sl.m[sl.m.length - 1].at;
+  if (!sl.top) sl.top = Math.max(.01, loudest(d, 0, n));
+  const playing = preview?.k ?? -1, mid = h / 2 + 5, amp = h * .42;
+  sl.m.slice(0, -1).forEach((q, k) => { const x0 = slX(q.at) * w, x1 = slX(sl.m[k + 1].at) * w; if (k % 2 || k === playing) { g.fillStyle = k === playing ? '#FF6E5040' : '#FFFFFF0D'; g.fillRect(x0, 0, x1 - x0, h); } });
+  if (per > 6) for (let x = 0; x < w; x += 3) {
+    const i0 = Math.floor(sl.from + x * per), i1 = Math.floor(sl.from + (x + 3) * per); let m = 0; const skip = Math.max(1, (i1 - i0) >> 7);
+    for (let i = i0; i < i1; i += skip) m = Math.max(m, Math.abs(d[i] || 0));
+    const y = Math.max(1, m / sl.top * amp); g.fillStyle = i0 >= a && i0 <= z ? COL.sound : COL.off; g.fillRect(x, mid - y, 2, y * 2);
+  } else { // close enough to see the wave itself, with its zero line
+    g.fillStyle = COL.grid; g.fillRect(0, mid, w, 1); g.strokeStyle = COL.sound; g.lineWidth = 1.6; g.beginPath();
+    for (let i = Math.floor(sl.from); i <= Math.ceil(sl.to) && i < n; i++) { const x = (i - sl.from) / per, y = mid - d[i] / sl.top * amp; i === Math.floor(sl.from) ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.stroke();
+  }
+  for (const q of sl.hits) { const x = slX(q.at) * w; if (x >= 0 && x <= w) { g.globalAlpha = ui.snapOn ? 1 : .35; g.fillStyle = COL.time; g.fillRect(x - 1, 0, 2, 4 + q.s * 9); g.globalAlpha = 1; } }
+  if (sl.cur >= 0) { g.fillStyle = '#FFFFFF88'; g.fillRect(slX(sl.cur) * w, 0, 1, h); }
+  if (preview?.k != null && ctx) { const done = (ctx.currentTime - preview.t0) * sl.sr * preview.speed, at = preview.back ? preview.z - done : preview.a + done; if (at >= preview.a && at <= preview.z) { g.fillStyle = COL.time; g.fillRect(slX(at) * w, 0, 2, h); } }
+  g.font = '700 12px "Familjen Grotesk",system-ui,sans-serif';
+  sl.m.forEach((q, k) => {
+    const x = Math.max(1, Math.min(w - 2, slX(q.at) * w)); if (slX(q.at) < -.001 || slX(q.at) > 1.001) return;
+    const hot = q.kind === 'hit' ? COL.time : q.kind === 'quiet' ? COL.modu : COL.ink, held = slDrag?.k === k;
+    g.fillStyle = hot; g.fillRect(x - (held ? 2 : 1), 0, held ? 4 : 2, h); g.beginPath(); g.arc(Math.max(8, Math.min(w - 8, x)), h - 10, k === sl.sel || held ? 8 : 6, 0, 6.283); g.fill();
+    if (held) { const t = (q.kind === 'hit' ? 'Hit · ' : q.kind === 'quiet' ? 'Quiet · ' : '') + slTime(q.at), tw = g.measureText(t).width + 12, lx = x + tw + 8 < w ? x + 6 : x - tw - 6; g.fillStyle = '#1E1A22EE'; g.fillRect(lx, 18, tw, 21); g.fillStyle = hot; g.fillText(t, lx + 6, 33); }
+  });
+  const mc = $('slMap'), [q, mw, mh] = fit(mc); q.fillStyle = COL.off;
+  for (let x = 0; x < mw; x += 3) { const y = Math.max(.5, loudest(d, Math.floor(x / mw * n), Math.floor((x + 3) / mw * n)) / sl.top * mh * .45); q.fillRect(x, mh / 2 - y, 2, y * 2); }
+  q.fillStyle = COL.time; for (const m of sl.m.slice(1, -1)) q.fillRect(m.at / n * mw, 0, 1, mh);
+  q.strokeStyle = COL.ink; q.lineWidth = 2; q.strokeRect(sl.from / n * mw + 1, 1, Math.max(4, (sl.to - sl.from) / n * mw - 2), mh - 2);
+}
+const slPtrs = new Map(); let slDrag = null;
+{
+  const c = $('slWave'), at = e => { const r = c.getBoundingClientRect(); return (e.clientX - r.x) / r.width; };
+  c.onpointerdown = e => {
+    if (!sl || e.button > 0) return; e.preventDefault(); c.setPointerCapture(e.pointerId); audio();
+    slPtrs.set(e.pointerId, at(e));
+    if (slPtrs.size === 2) { settle(true); hush(); const [a, b] = [...slPtrs.values()]; slDrag = { pinch: [slAt(a), slAt(b)] }; renderSlicer(); return; }
+    if (slPtrs.size > 2 || slDrag) return;
+    const w = c.clientWidth, x = at(e) * w, reach = e.pointerType === 'touch' ? 22 : 12; let k = -1, near = reach;
+    sl.m.forEach((q, i) => { const far = Math.abs(slX(q.at) * w - x); if (far < near || (far === near && i === sl.sel)) { near = far; k = i; } });
+    if (k >= 0) { sl.sel = k; slDrag = { k, was: slDraft(), off: slX(sl.m[k].at) * w - x, x0: e.clientX, px: reach, moved: false }; hush(); drawSlicer(); }
+    else { sl.cur = Math.max(0, Math.min(sl.d.length - 1, slAt(at(e)))); const g = slDrag = { x0: e.clientX, scrub: false }; g.timer = setTimeout(() => { if (slDrag === g) { g.scrub = true; startScrub(); } }, 260); drawSlicer(); }
+  };
+  c.onpointermove = e => {
+    if (!sl || !slPtrs.has(e.pointerId)) return; slPtrs.set(e.pointerId, at(e)); const g = slDrag; if (!g) return;
+    if (g.pinch) { if (slPtrs.size < 2) return; const [x0, x1] = [...slPtrs.values()], [s0, s1] = g.pinch; if (Math.abs(x1 - x0) < .02 || (s1 - s0) * (x1 - x0) <= 0) return; const span = (s1 - s0) / (x1 - x0); slView(s0 - x0 * span, span); return; }
+    if (!g.moved && Math.abs(e.clientX - g.x0) < 4) return; g.moved = true;
+    const w = c.clientWidth;
+    if (g.k != null) { const per = (sl.to - sl.from) / w; if (moveCut(g.k, slAt(at(e) + g.off / w), Math.min(sl.sr * .12, 10 * per), ui.snapOn && !e.altKey)) grain(sl.m[g.k].at, 70); renderSlicer(); }
+    else { if (!g.scrub) { g.scrub = true; clearTimeout(g.timer); startScrub(); } sl.cur = Math.max(0, Math.min(sl.d.length - 1, slAt(at(e)))); if (g.scrub) grain(sl.cur); drawSlicer(); }
+  };
+  const end = e => {
+    if (!slPtrs.delete(e.pointerId) || !sl) return; const g = slDrag; if (!g) return;
+    if (g.pinch) { if (!slPtrs.size) slDrag = null; return; } // the last finger of a pinch does nothing on its way out
+    const tap = e.type === 'pointerup' && !g.moved && !g.scrub; settle(e.type !== 'pointerup'); renderSlicer();
+    if (g.k != null) { $('slCuts').children[g.k]?.focus({ preventScroll: true }); if (e.type === 'pointerup' && g.moved) hearSlice(Math.min(g.k, sl.m.length - 2)); }
+    else if (tap) { const k = sl.m.findIndex((q, i) => i < sl.m.length - 1 && sl.cur >= q.at && sl.cur < sl.m[i + 1].at); if (k >= 0) hearSlice(k); else slSay('That part is trimmed off. Drag Start or End to bring it back.'); }
+  };
+  c.onpointerup = c.onpointercancel = c.onlostpointercapture = end;
+  c.addEventListener('wheel', e => { if (!sl) return; e.preventDefault(); if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) slView(sl.from + e.deltaX / c.clientWidth * (sl.to - sl.from), sl.to - sl.from); else slZoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .006), at(e)); }, { passive: false });
+  const mp = $('slMap'), pan = e => { const r = mp.getBoundingClientRect(), span = sl.to - sl.from; slView((e.clientX - r.x) / r.width * sl.d.length - span / 2, span); };
+  mp.onpointerdown = e => { if (!sl) return; e.preventDefault(); mp.setPointerCapture(e.pointerId); pan(e); }; mp.onpointermove = e => { if (sl && mp.hasPointerCapture(e.pointerId)) pan(e); };
+  for (const [id, mode] of Object.entries(SL_MODES)) $(id).onclick = () => { settle(); if (sl.mode === mode) return renderSlicer(); hush(); slKeep(); sl.mode = mode; if (mode !== 'free') cutInto(sl.m.length - 1); slSay(mode === 'smart' ? 'Cuts land on the strongest hits near an even split.' : mode === 'equal' ? 'Every slice is the same length.' : 'Your cuts stay where you put them. Tap a spot, then choose a higher number to cut there.'); renderSlicer(); };
+  for (let i = 1; i <= 4; i++) $('slN' + i).onclick = () => setSlices(i);
+  $('slIn').onclick = () => slZoom(.5); $('slOut').onclick = () => slZoom(2); $('slFit').onclick = () => slView(0, sl.d.length);
+  $('slUndo').onclick = undoSlicer; $('slClose').onclick = () => closeSlicer(true);
+  $('slGo').onclick = () => {
+    settle(); if (!slSound()) { slSay('Two cuts are too close together. Move one, or choose fewer slices.'); return renderSlicer(); }
+    const p = S.pads[sl.i], i = sl.i, len = sl.d.length, e = sl.m.map(q => q.at / len), n = e.length - 1, free = S.pads.map((q, k) => q ? -1 : k).filter(k => k >= 0);
+    if (free.length < n - 1) return renderSlicer();
+    const base = p.name.slice(0, 13), aid = aidOf(p), to = [i, ...free.slice(0, n - 1)]; closeSlicer(); ui.pad = i;
+    if (n < 2) { p.start = e[0]; p.end = e[1]; } else to.forEach((t, k) => { S.pads[t] = { ...clone(p), aid, name: `${base} ${'abcd'[k]}`, start: e[k], end: e[k + 1] }; });
+    sync('all'); commit(); pads(); edit(); pattern(); song(); $('pad' + i).focus({ preventScroll: true });
+    say(n < 2 ? `Trimmed "${p.name}".` : `Chopped to pads ${to.map(t => t + 1).join(', ')}.`);
+  };
+}
+function setSnap(on) { ui.snapOn = on; $('tapeSnap').setAttribute('aria-pressed', on); if (sl) renderSlicer(); if (ui.rewind) drawTape(); say(on ? 'Snap on. Cuts and loops stick to hits.' : 'Snap off.'); }
+$('slSnap').onclick = $('tapeSnap').onclick = () => setSnap(!ui.snapOn);
+
 function launchPat(i) {
   if (ui.playing && ui.mode === 'loop') {
     send({ t: 'queue', pat: i });
@@ -1974,9 +2693,10 @@ function launchPat(i) {
 }
 function setStepState(r, s, on, acc) {
   const p = ui.editPat;
+  const added = on && !(S.pats[p][r] & (1 << s));
   if (on) S.pats[p][r] |= 1 << s; else S.pats[p][r] &= ~(1 << s);
   if (on && acc) S.acc[p][r] |= 1 << s; else S.acc[p][r] &= ~(1 << s);
-  sync('all'); if (r > 2 && on && S.pads[r]) did('step'); commit(); pattern(); song();
+  sync('all'); if (added && S.pads[r]) did('step', r); commit(); pattern(); song();
 }
 /* ---------- Pencil and trackpad ---------- */
 const penTip = $('penTip'), penAim = $('penAim');
@@ -2023,7 +2743,7 @@ function samples(e) {
 }
 
 // Only guard editing surfaces. The other hand can still play keys, pads and cues.
-const drawingSurface = '#mods canvas,.num,.mvpad,#edit canvas,#perfXY,#liveTape,#bigTape,#grid [data-s],#handSteps [data-hs]';
+const drawingSurface = '#mods canvas,.num,.mvpad,#edit canvas,#slWave,#slMap,#perfXY,#liveTape,#bigTape,#grid [data-s],#handSteps [data-hs]';
 let penContact = null;
 const ignoredTouches = new Set();
 function penGuard(e) {
@@ -2097,7 +2817,7 @@ function paintSteps(e, b, row, first) {
     events.abort(); ui.stepPress--; clearAim();
     if (p.type === 'pointerup' && pat === ui.editPat && b.isConnected && (orig !== hits || origAcc !== accents)) {
       S.pats[pat][row] = hits; S.acc[pat][row] = accents;
-      sync('all'); if (row > 2 && hits && S.pads[row]) did('step'); commit(); song();
+      sync('all'); if ((hits & ~orig) && S.pads[row]) did('step', row); commit(); song();
     }
     pattern();
   };
@@ -2343,7 +3063,7 @@ function keyNote() { // say plainly what a key change leaves alone
 function song() { keepFocus(drawParts); }
 function drawParts() {
   const b = bars(), t = Math.round(b * 240 / S.bpm); $('len').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} / 1:00 · ${b === 1 ? '1 bar' : b + ' bars'}${t >= 60 ? ' ✓' : ''}`;
-  const mine = S.pads.some(p => p && !p.sid.startsWith('start'));
+  const mine = S.pads.some(p => p && !isKitDrumPad(p));
   $('rule').replaceChildren('The song plays only your pads. ', mine ? keyNote() || 'Each strip shows every hit. Tap or drag across a row to mute it.' : el('b', { textContent: 'Your patch is not on a pad yet, so catch it first or it will be missing here.' }));
   if (ui.draw) $('rule').replaceChildren(...drawBar()); $('rule').classList.toggle('drawing', !!ui.draw);
   const names = el('div', { className: 'names' }, el('span'), ...S.pads.map((p, i) => el('span', { textContent: p ? p.name : 'Pad ' + (i + 1), className: p ? '' : 'dim' })));
@@ -2378,13 +3098,13 @@ function drawParts() {
 
 /* ---------- guide & predict-then-repair challenges ---------- */
 const STEPS = [
- ['play', 'Hear it.', 'Press Play loop. The Sequencer is playing a bass patch over three drum pads.', 'play', 'patch'],
- ['cable', 'Make it move.', 'Drag a cable from LFO Out to Filter Sweep. The slow wave now opens and closes the Filter.', 'm-lfo', 'patch'],
+ ['play', 'Hear it.', 'Press Play loop and listen for the repeating beat.', 'play', 'patch'],
+ ['cable', 'Make it move.', 'Connect LFO Out to Filter Sweep. Listen for the sound opening and closing.', 'm-lfo', 'patch'],
  ['shape', 'Shape the note.', 'Drag the middle dot on the Envelope screen. Low plucks, high sings.', 'm-env', 'patch'],
- ['capture', 'Keep it.', 'When you like a bar, press Catch. You are always being recorded, so you can decide afterward.', 'capture', 'patch'],
- ['step', 'Play it back.', 'Switch on a step in your new sound’s row of the pattern (turn Patch off anytime to hear it solo).', 'grid', 'pads'],
+ ['capture', 'Keep it.', 'Press Catch to save the bar you just heard.', 'capture', 'patch'],
+ ['step', 'Play it back.', 'Turn on a step in a sound’s row in Pattern.', 'grid', 'pads'],
  ['mute', 'Take something away.', 'In the song, silence a sound in one part. What you remove makes its return matter.', 'lanes', 'song'],
- ['song', 'Hear the whole thing.', 'Open Song and play it to the end. Then add parts until it passes one minute.', 'play', 'song'],
+ ['song', 'Hear the whole thing.', 'Stop the loop, then play the song to the end. Listen for the muted sound’s return.', 'play', 'song'],
 ];
 const reachesOut = () => S.patch.cables.includes('amp.out>out.in') || (S.patch.cables.includes('amp.out>fx.in') && S.patch.cables.includes('fx.out>out.in'));
 const CHALLENGES = [
@@ -2565,12 +3285,14 @@ function checkChallenge(ev) {
 }
 function spotlight() {
   if (!ui.g) return;
-  const wide = innerWidth > 1240; if (!(wide && ui.g[4] === 'pads')) view(ui.g[4]);
+  if (ui.g[4] !== 'pads' || !$('grid').clientWidth) view(ui.g[4]);
   const t = $(ui.g[3]); t.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
   t.classList.remove('point'); void t.offsetWidth; t.classList.add('point'); setTimeout(() => t.classList.remove('point'), 4200);
 }
 function guide() {
   const acts = $('gActs');
+  $('guide').classList.toggle('lesson', !ui.ch);
+  $('replayG').textContent = S.done.guideStep > 0 && S.done.guideStep < STEPS.length ? 'Resume guide' : 'Show guide';
   applyEar();
   if (ui.ch) {
     const close = el('button', { className: 'quiet', textContent: 'Exit', onclick: () => exitChallenge(true) });
@@ -2671,16 +3393,42 @@ function guide() {
     return;
   }
   if (!ui.showGuide || ui.rewind || ui.editingAnc || ui.sharedSnap) { $('guide').hidden = true; $('guide').style.display = 'none'; return; }
-  let lastDone = -1;
-  STEPS.forEach((s, i) => { if (S.done[s[0]]) lastDone = i; });
-  const g = STEPS.slice(lastDone + 1).find(s => !S.done[s[0]]);
-  $('guide').hidden = !g; $('guide').style.display = g ? '' : 'none'; ui.g = g;
-  if (g) {
-    $('gText').replaceChildren(el('b', { textContent: g[1] + ' ' }), g[2]);
-    acts.replaceChildren(btn('Show me', spotlight), el('button', { className: 'quiet', textContent: 'Challenges', onclick: () => loadChallenge(0) }), el('button', { className: 'quiet', textContent: 'Skip', onclick: () => ui.g && did(ui.g[0]) }), el('button', { className: 'quiet', textContent: 'Hide', onclick: () => { ui.showGuide = false; guide(); } }));
+  const index = S.done.guideStep || 0;
+  const g = ui.g = STEPS[index];
+  $('guide').hidden = false; $('guide').style.display = '';
+  const hide = btn('Hide', () => { ui.showGuide = false; guide(); });
+  const restart = btn('Restart guide', () => { setGuideStep(0); view('patch'); });
+  if (!g) {
+    $('gText').textContent = 'End of guide. Try a challenge or keep making music.';
+    acts.replaceChildren(btn('Challenges', () => loadChallenge(0)), restart, hide);
+    return;
   }
+  let prompt = g[2];
+  if (g[0] === 'step' && S.pads[S.done.guidePad]) prompt = 'In Pattern, turn on a step for pad ' + (S.done.guidePad + 1) + '.';
+  if (g[0] === 'cable' && S.patch.cables.includes('lfo.out>filter.mod')) prompt = 'LFO Out already reaches Filter Sweep. Unplug and reconnect it to hear the difference, or skip.';
+  $('gText').replaceChildren(el('b', { textContent: (index + 1) + '/' + STEPS.length + ' · ' + g[1] + ' ' }), prompt);
+  acts.replaceChildren(btn('Show me', spotlight), btn('Skip', () => setGuideStep(index + 1)), ...(index ? [restart] : []), hide);
 }
-function did(k) { if (S.done[k]) return; S.done[k] = 1; const o = JSON.parse(last); o.done = S.done; last = JSON.stringify(o); save(); guide(); }
+// Guide progress is independent of song milestones and musical undo history.
+function saveProgress() {
+  const o = JSON.parse(last); o.done = S.done; last = JSON.stringify(o);
+  save(); guide();
+}
+function setGuideStep(index, padIndex) {
+  S.done.guideStep = index;
+  if (padIndex == null) delete S.done.guidePad;
+  else S.done.guidePad = padIndex;
+  saveProgress();
+}
+function did(k, row) {
+  if (ui.ch || ui.sharedSnap) return;
+  const finishedSong = k === 'song' && !S.done.song;
+  if (finishedSong) S.done.song = 1;
+  if (ui.showGuide && !$('guide').hidden && ui.g?.[0] === k) {
+    if (k === 'step' && S.pads[S.done.guidePad] && row !== S.done.guidePad) return;
+    setGuideStep((S.done.guideStep || 0) + 1, k === 'capture' ? row : undefined);
+  } else if (finishedSong) saveProgress();
+}
 
 /* ---------- playable Filter XY & Envelope ADSR displays ---------- */
 function syncParamUI(key) {
@@ -3241,6 +3989,7 @@ function frame() {
       if ($('reelR')) $('reelR').style.transform = tf;
     }
     if (ui.rewind && (preview || (ui.loomActive && loomBuf?.big))) drawTape();
+    if (sl && preview) drawSlicer();
     for (const f of flows) {
       let v = 0;
       if (alive) {
@@ -3279,15 +4028,152 @@ function frame() {
   if (!calm && vis.wasAlive) for (const f of flows) { f[2] -= .25 + (f[3] || 0) * 1.45; f[0].style.strokeDashoffset = f[2] % 24; }
 }
 
+/* ---------- Collapsible Pad FX Send Bus & Perform-ready action API ---------- */
+function syncFxBtn() {
+  const b = $('fxBtn'); if (!b) return;
+  const f = S.fx || defaultPadFx();
+  const hasSend = f.on && S.pads.some(p => p && p.send > 0);
+  b.classList.toggle('hot', hasSend);
+  b.setAttribute('aria-expanded', String(!!ui.fxOpen));
+  b.textContent = hasSend ? `FX · ${PAD_FX_META[f.type].name.split(' ')[0]}` : 'FX';
+}
+function closeFxBay(refocus) {
+  if (!ui.fxOpen) return;
+  const hadFocus = $('fxBay')?.contains(document.activeElement);
+  ui.fxOpen = false;
+  $('fxBay').hidden = true;
+  syncFxBtn();
+  if (refocus || hadFocus) $('fxBtn')?.focus({ preventScroll: true });
+}
+function openFxBay() {
+  if (ui.fxOpen) { closeFxBay(true); return; }
+  closeRewind(); closeSlicer(); stopProbe();
+  ui.fxOpen = true;
+  $('fxBay').hidden = false;
+  renderFxBay();
+  syncFxBtn();
+  $('pfxTitle')?.focus({ preventScroll: true });
+}
+function makeFxNum(id, label, val, stepN, fmt, onVal, onCommit, disabled = false) {
+  const out = el('output', { textContent: fmt(val) });
+  const inp = el('input', { type: 'range', id, min: 0, max: 1000, step: stepN, value: Math.round(val * 1000), disabled });
+  inp.setAttribute('aria-label', label);
+  inp.setAttribute('aria-valuetext', fmt(val));
+  const box = el('label', { className: 'num' + (disabled ? ' empty' : '') + (!disabled && val > 0 ? ' hot' : ''), title: disabled ? label : `Drag sideways or use arrow keys to adjust ${label}` }, el('span', { textContent: label }), out, inp);
+  if (disabled) return box;
+  let from = null;
+  const setV = (v, done) => {
+    const c = Math.max(0, Math.min(1, v));
+    out.textContent = fmt(c);
+    inp.value = Math.round(c * 1000);
+    inp.setAttribute('aria-valuetext', fmt(c));
+    box.classList.toggle('hot', c > 0);
+    onVal(c);
+    if (done) onCommit(c);
+  };
+  box.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); inp.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId); audio(); from = { x: e.clientX, n: +inp.value, moved: false }; };
+  box.onpointermove = e => { if (!from) return; const dx = e.clientX - from.x; if (!from.moved && Math.abs(dx) < 3) return; from.moved = true; const n = Math.max(0, Math.min(1000, from.n + dx * 4.5)); setV(n / 1000, false); if (e.pointerType === 'pen') showTip(e.clientX, e.clientY, `${label} ${out.textContent}`); };
+  box.onpointerup = box.onpointercancel = () => { if (!from) return; const m = from.moved; from = null; clearAim(); if (m) setV(+inp.value / 1000, true); };
+  inp.oninput = () => setV(+inp.value / 1000, false);
+  inp.onchange = () => setV(+inp.value / 1000, true);
+  inp.onkeydown = e => {
+    const dir = (e.key === 'ArrowRight' || e.key === 'ArrowUp') ? 1 : (e.key === 'ArrowLeft' || e.key === 'ArrowDown') ? -1 : e.key === 'PageUp' ? 3 : e.key === 'PageDown' ? -3 : 0;
+    if (!dir) return;
+    e.preventDefault(); audio();
+    const st = stepN > 10 ? stepN : (e.shiftKey ? 10 : 50);
+    setV(Math.max(0, Math.min(1000, +inp.value + dir * st)) / 1000, true);
+  };
+  return box;
+}
+function renderFxSends() {
+  const row = $('pfxSends'); if (!row) return;
+  row.replaceChildren(...S.pads.map((p, i) => {
+    const lbl = p ? p.name : 'Pad ' + (i + 1);
+    return makeFxNum('pfxS' + i, lbl, p ? (p.send || 0) : 0, 10, pct,
+      v => dispatchFxAction({ type: 'setPadSend', pad: i, send: v, commitNow: false }),
+      v => dispatchFxAction({ type: 'setPadSend', pad: i, send: v, commitNow: true }),
+      !p);
+  }));
+}
+function renderFxBay() {
+  const bay = $('fxBay'); if (!bay) return;
+  S.fx = cleanPadFx(S.fx);
+  const f = S.fx, meta = PAD_FX_META[f.type];
+  bay.classList.toggle('bypassed', !f.on);
+  $('pfxOn').textContent = f.on ? 'On' : 'Bypass';
+  $('pfxOn').setAttribute('aria-pressed', String(f.on));
+  for (let t = 0; t < 4; t++) $('pfxT' + t)?.setAttribute('aria-pressed', String(f.type === t));
+  $('pfxSay').textContent = `${meta.name} — ${meta.why}`;
+  const step1 = f.type === 0 ? 250 : 10;
+  $('pfxParams').replaceChildren(
+    makeFxNum('pfxTime', meta.p1[0], f.time, step1, meta.p1[1], v => dispatchFxAction({ type: 'setFx', time: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', time: v, commitNow: true })),
+    makeFxNum('pfxFeed', meta.p2[0], f.feed, 10, meta.p2[1], v => dispatchFxAction({ type: 'setFx', feed: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', feed: v, commitNow: true })),
+    makeFxNum('pfxWet', 'Wet', f.wet, 10, pct, v => dispatchFxAction({ type: 'setFx', wet: v, commitNow: false }), v => dispatchFxAction({ type: 'setFx', wet: v, commitNow: true })),
+  );
+  renderFxSends();
+}
+// Explicit action API shared by the FX bay and future Perform/Pocket controllers
+function dispatchFxAction(action) {
+  if (!action || typeof action !== 'object') return false;
+  S.fx = cleanPadFx(S.fx);
+  let changed = false;
+  if (action.type === 'toggleFx') {
+    S.fx.on = action.on != null ? !!action.on : !S.fx.on;
+    changed = true;
+  } else if (action.type === 'setFxType' && [0, 1, 2, 3].includes(+action.fxType)) {
+    S.fx.type = +action.fxType;
+    changed = true;
+  } else if (action.type === 'setFx') {
+    if (action.on != null) { S.fx.on = !!action.on; changed = true; }
+    if ([0, 1, 2, 3].includes(+action.fxType)) { S.fx.type = +action.fxType; changed = true; }
+    if (Number.isFinite(+action.time)) { S.fx.time = Math.max(0, Math.min(1, +action.time)); changed = true; }
+    if (Number.isFinite(+action.feed)) { S.fx.feed = Math.max(0, Math.min(1, +action.feed)); changed = true; }
+    if (Number.isFinite(+action.wet)) { S.fx.wet = Math.max(0, Math.min(1, +action.wet)); changed = true; }
+  } else if (action.type === 'setPadSend') {
+    const i = Math.round(+action.pad);
+    const p = S.pads[i];
+    if (!p || !Number.isFinite(+action.send)) return false;
+    p.send = Math.max(0, Math.min(1, +action.send));
+    changed = true;
+    if (i === ui.pad && $('e-send')) {
+      $('e-send').value = p.send;
+      $('e-send').previousSibling.lastChild.textContent = pct(p.send);
+    }
+  }
+  if (!changed) return false;
+  sync('all');
+  syncFxBtn();
+  if (ui.fxOpen && (action.type === 'toggleFx' || action.type === 'setFxType')) renderFxBay();
+  if (action.commitNow !== false) commit();
+  return true;
+}
+
 /* ---------- wiring up ---------- */
-function all() { controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); sync(); }
+function all() { controls(); wires(); pads(); edit(); pattern(); song(); transport(); guide(); hist(); note(); syncFxBtn(); if (ui.fxOpen) renderFxBay(); sync(); }
 buildMods(); dragJacks(); view('patch');
 const closeMenu = () => { document.querySelectorAll('details.more[open]').forEach(d => { d.open = false; }); };
 addEventListener('pointerdown', e => {
   document.querySelectorAll('details.more[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
 });
-$('preset').append(el('option', { textContent: 'Presets', value: '' }), ...Object.keys(PRESETS).map(n => el('option', { textContent: n, value: n })));
-$('preset').onchange = e => { const n = e.target.value; e.target.value = ''; if (!n) return; stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null; const sc = S.patch.p.scale; S.patch = clone(PRESETS[n]); if (sc) S.patch.p.scale = sc; ui.cable = null; sync('patch'); commit(); controls(); wires(); renderRippleBar(); guide(); note(); flash(...MODS.map(m => 'm-' + m.id)); say(`Loaded ${n}.`); };
+$('preset').append(
+  el('option', { textContent: 'Presets', value: '' }),
+  ...PRESET_GROUPS.map(g => {
+    const og = el('optgroup', { label: g.label });
+    for (const n of g.items) og.append(el('option', { textContent: n, value: n }));
+    return og;
+  }),
+);
+$('preset').onchange = e => {
+  const n = e.target.value; e.target.value = ''; if (!n || !PRESETS[n]) return;
+  stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null;
+  const sc = S.patch.p.scale; S.patch = clone(PRESETS[n]); if (sc) S.patch.p.scale = sc;
+  ui.cable = null; ui.presetInfo = { name: n, ...(PRESET_META[n] || {}) };
+  sync('patch'); commit(); controls(); wires(); renderRippleBar(); guide();
+  const why = PRESET_META[n]?.why || '';
+  if (why) note(`${n} — ${why}`); else note();
+  flash(...MODS.map(m => 'm-' + m.id));
+  say(why ? `Loaded ${n}. ${why}` : `Loaded ${n}.`);
+};
 $('nudge').onclick = () => { closeMenu(); const a = [...outs].filter(([d]) => !['outVol', 'ampLevel', 'oscTune'].includes(d[0])).sort(() => Math.random() - .5).slice(0, 3);
   for (const [d, r] of a) S.patch.p[d[0]] = toVal(d, Math.max(0, Math.min(1000, +r.value + (Math.random() - .5) * 500))); const i = Math.floor(Math.random() * 8); S.patch.p.notes[i] = Math.floor(Math.random() * 11);
   sync('patch'); commit(); controls(); note(); flash('m-seq', ...a.map(x => x[1].closest('.mod').id)); say(`Changed ${a.map(x => x[0][1]).join(', ')} and note ${i + 1}.`); };
@@ -3303,6 +4189,10 @@ $('wideBtn').onclick = () => {
   requestAnimationFrame(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); });
 };
 $('play').onclick = () => ui.playing ? stop() : play(ui.view === 'song' || (ui.view === 'perform' && ui.perfMode === 'song') ? 'song' : 'loop');
+$('fxBtn').onclick = openFxBay;
+$('pfxClose').onclick = () => closeFxBay(true);
+$('pfxOn').onclick = () => { dispatchFxAction({ type: 'toggleFx' }); say(S.fx.on ? `Pad FX on (${PAD_FX_META[S.fx.type].name}).` : 'Pad FX bypassed.'); };
+for (let t = 0; t < 4; t++) $('pfxT' + t).onclick = () => { dispatchFxAction({ type: 'setFxType', fxType: t }); say(`${PAD_FX_META[t].name} — ${PAD_FX_META[t].why}`); };
 $('tPatch').onclick = () => view('patch'); $('tPads').onclick = () => view('pads'); $('tSong').onclick = () => view('song'); $('tPerform').onclick = () => view('perform');
 $('dareBtn').onclick = () => ui.dare ? stopDare() : startDare('nervous');
 $('tryDare').onclick = () => { closeMenu(); startDare(ui.dare ? ui.dare.kind : 'nervous'); };
@@ -3342,8 +4232,152 @@ $('drawMv').onclick = () => setDraw(!ui.draw);
 $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart('Part ' + (S.song.length + 1), ui.editPat, 4)); sync('all'); commit(); song(); };
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.playPat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
 $('demoSong').onclick = () => { closeMenu(); loadDemo(); };
-$('replayG').onclick = () => { closeMenu(); ui.showGuide = true; S.done = {}; ui.ch = ui.chSnap = null; const o = JSON.parse(last); o.done = {}; last = JSON.stringify(o); save(); guide(); view('patch'); };
-let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); stopDare(); ui.nudgeBars = 0; ui.nudgeDismissed = false; if ($('dareNudge')) $('dareNudge').hidden = true; ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); };
+$('replayG').onclick = () => {
+  closeMenu();
+  if (ui.sharedSnap) return note('Leave the shared preview to use the guide.');
+  if (ui.ch) exitChallenge(true);
+  if (ui.rewind) closeRewind();
+  if (ui.editingAnc) { stopRipplePreview(); ui.editingAnc = null; renderRippleBar(); }
+  ui.showGuide = true;
+  guide();
+  if (ui.g) spotlight();
+};
+/* ---------- My projects ---------- */
+const projectDialog = $('projects');
+function showLibrary(book) {
+  const current = book.entries.find(e => e.id === projectId);
+  $('projectName').value = current.name;
+  $('projectStatus').textContent = 'Saved here. Anyone using this browser profile can open these songs.';
+  const others = book.entries.filter(e => e !== current).sort((a, b) => b.updated - a.updated);
+  $('projectList').replaceChildren(...others.map(e => {
+    const b = el('button', { type: 'button', onclick: () => projectAction('open', e.id) },
+      el('strong', { textContent: e.name }),
+      el('small', { textContent: e.updated ? new Date(e.updated).toLocaleString() : 'Earlier song' }));
+    b.setAttribute('aria-label', 'Open ' + e.name);
+    return b;
+  }));
+  $('otherProjects').hidden = !others.length;
+}
+async function projectAction(kind, id) {
+  if (changingProject) return;
+  const name = $('projectName').value.trim();
+  if (!name) { $('projectStatus').textContent = 'Give your current song a name first.'; $('projectName').focus(); return; }
+  changingProject = true;
+  projectDialog.setAttribute('aria-busy', 'true');
+  try {
+    const book = await libraryTransaction('readwrite', (book, store) => {
+      const entry = book.entries.find(e => e.id === projectId);
+      if (entry.revision !== projectRevision && kind !== 'open') throw new Error('Another tab changed this song. Reload to see its edits.');
+      if (entry.revision === projectRevision) entry.name = name;
+      if (kind === 'new' || kind === 'copy') {
+        const data = snapshot(kind === 'new' ? fresh() : JSON.parse(last));
+        const created = addProject(book, store, kind === 'new' ? 'Song ' + (book.entries.length + 1) : name + ' (copy)', data);
+        book.active = created.id;
+      } else if (kind === 'open') {
+        if (!book.entries.some(e => e.id === id)) throw new Error('Song unavailable.');
+        const read = store.get(id);
+        read.onsuccess = () => {
+          if (read.result?.s?.v !== 1 || !read.result.smp) store.transaction.abort();
+        };
+        book.active = id;
+      }
+      return book;
+    });
+    if (kind !== 'rename') {
+      // Start with a fresh audio engine, tape and undo history.
+      history.replaceState(null, '', location.pathname);
+      location.reload();
+      return;
+    }
+    showLibrary(book);
+    $('projectStatus').textContent = 'Name saved.';
+  } catch (err) {
+    $('projectStatus').textContent = err.message.startsWith('Another tab') ? err.message : 'Could not change projects. Your current song is still open.';
+  }
+  changingProject = false;
+  projectDialog.removeAttribute('aria-busy');
+}
+$('myProjects').onclick = async () => {
+  closeMenu();
+  if (!libraryReady) return note('Projects need browser storage. Your saved songs have not been changed.');
+  if (ui.sharedSnap || ui.ch || ui.take || ui.rec || ui.dare || ui.placing || ui.editingAnc || ui.rewind || sl)
+    return note('Finish the current recording, preview or edit before opening projects.');
+  closeFxBay();
+  if (ui.playing) stop();
+  const dialog = projectDialog;
+  dialog.showModal();
+  dialog.setAttribute('aria-busy', 'true');
+  $('projectStatus').textContent = 'Saving…';
+  try {
+    if (!await writeWork()) throw new Error();
+    showLibrary(await libraryTransaction('readonly', book => book));
+    dialog.removeAttribute('aria-busy');
+    $('projectName').focus();
+  } catch {
+    dialog.close();
+    note('Unable to save. Your current song is still open.');
+  }
+};
+projectDialog.addEventListener('cancel', e => { if (changingProject) e.preventDefault(); });
+$('closeProjects').onclick = () => { if (!changingProject) projectDialog.close(); };
+$('projectForm').onsubmit = e => { e.preventDefault(); projectAction('rename'); };
+$('newProject').onclick = () => projectAction('new');
+$('copyProject').onclick = () => projectAction('copy');
+$('exportProject').onclick = async () => {
+  if (changingProject || typeof ProjectFile === 'undefined') return;
+  const status = $('projectStatus');
+  status.textContent = 'Exporting…';
+  try {
+    if (!await writeWork()) throw new Error('Could not save before export.');
+    const name = $('projectName').value.trim() || 'My song';
+    const bytes = ProjectFile.encodeProject(snapshot(JSON.parse(last)), { name, savedAt: Date.now() });
+    const filename = ProjectFile.fileName(name);
+    const blob = new Blob([bytes], { type: ProjectFile.MIME });
+    const sizeLabel = bytes.length >= 1048576 ? (bytes.length / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes.length / 1024)) + ' KB';
+    let shared = false;
+    try {
+      const file = new File([blob], filename, { type: ProjectFile.MIME });
+      if (!navigator.webdriver && matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] }) && navigator.share) {
+        await navigator.share({ files: [file], title: name });
+        shared = true;
+      }
+    } catch (e) { if (e?.name === 'AbortError') { status.textContent = 'Export canceled.'; return; } }
+    if (!shared) browserSave({ filename, data: blob });
+    status.textContent = `Exported ${filename} (${sizeLabel}).`;
+  } catch (e) {
+    status.textContent = e instanceof ProjectFile.ProjectError ? e.message : 'Could not export this project.';
+  }
+};
+$('importProject').onclick = () => {
+  if (changingProject || typeof ProjectFile === 'undefined') return;
+  $('importProjectFile').value = '';
+  $('importProjectFile').click();
+};
+$('importProjectFile').onchange = async e => {
+  const file = e.target.files?.[0];
+  if (!file || changingProject || typeof ProjectFile === 'undefined') return;
+  const status = $('projectStatus');
+  projectDialog.setAttribute('aria-busy', 'true');
+  status.textContent = 'Checking project file…';
+  try {
+    const buf = await file.arrayBuffer();
+    const { meta, data } = ProjectFile.decodeProject(buf);
+    if (!await writeWork()) throw new Error('Could not save current song before import.');
+    changingProject = true;
+    await libraryTransaction('readwrite', (book, store) => {
+      const entry = addProject(book, store, meta.name, data);
+      book.active = entry.id;
+      return entry;
+    });
+    location.reload();
+  } catch (err) {
+    changingProject = false;
+    projectDialog.removeAttribute('aria-busy');
+    status.textContent = err instanceof ProjectFile.ProjectError ? err.message : 'Could not open that project file.';
+  }
+};
+
+let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } keepPrevious('before reset'); clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); stopDare(); ui.nudgeBars = 0; ui.nudgeDismissed = false; if ($('dareNudge')) $('dareNudge').hidden = true; ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); if (backups.length) save(); };
 
 const KEYS = 'asdfghjk', held = new Set();
 let kbFocus = false;
@@ -3357,13 +4391,16 @@ async function key(i, on) { const b = $('keys').children[i]; b.classList.toggle(
 for (let i = 0; i < 8; i++) { const b = el('button', {}, '', el('small', { textContent: KEYS[i].toUpperCase() }));
   b.onpointerdown = e => { b.setPointerCapture(e.pointerId); key(i, true); }; b.onpointerup = b.onpointercancel = () => key(i, false); b.oncontextmenu = e => e.preventDefault(); b.onkeydown = e => { if (e.key === 'Enter' && !e.repeat) key(i, true); }; b.onkeyup = e => { if (e.key === 'Enter') key(i, false); }; $('keys').append(b); }
 addEventListener('keydown', e => {
-  if (e.target.matches('input[type=text],select')) return; const k = e.key.toLowerCase();
+  if (projectDialog.open || e.target.matches('input[type=text],select')) return; const k = e.key.toLowerCase();
   if (k === 'escape') {
     if (padDrag) { clearPeel(); return; }
     const openMenus = document.querySelectorAll('details.more[open]');
     if (openMenus.length) { openMenus.forEach(d => { d.open = false; }); return; }
+    if (sl) { closeSlicer(true); return; }
+    if (ui.fxOpen) { closeFxBay(true); return; }
     if (ui.rewind || ui.placing) { closeRewind(); return; }
   }
+  if ((e.ctrlKey || e.metaKey) && k === 'z' && sl) { e.preventDefault(); undoSlicer(); return; } // the open editor has its own undo
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? travel(future, past) : travel(past, future); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   if (k === ' ') { if (kbFocus && e.target.matches('button,summary,a,[role=button]')) return; e.preventDefault(); $('play').click(); return; }
@@ -3430,7 +4467,7 @@ async function renderSong() {
   const sr = 44100, e = new SongEngine(sr); let done = false; e.emit = m => { if (m.t === 'stopped') done = true; };
   e.msg({ t: 'patch', patch: S.patch }); for (const p of S.pads) if (p) e.msg({ t: 'sample', id: p.sid, ...smp[p.sid] });
   for (const id in variants) e.msg({ t: 'sample', id, ...variants[id] });
-  e.msg({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song } }); e.msg({ t: 'play', mode: 'song' });
+  e.msg({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx: S.fx, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song } }); e.msg({ t: 'play', mode: 'song' });
   const parts = []; while (!done && parts.length < 4000) { const b = new Float32Array(8192); e.render(b, 8192); parts.push(b); if (ui.engine === 'fallback' || parts.length % 40 === 0) await new Promise(r => setTimeout(r)); }
   return encodeWav(parts, sr);
 }
@@ -3474,42 +4511,68 @@ function patchEdits(p) { // knob moves and re-plugs made while the sound was bei
   }
   return out;
 }
+function encodeRecipeItem(p, base) {
+  const sr = p.recipe.sr || 44100;
+  const len = Math.min(sr * MAX_TAKE, p.recipe.len || Math.round(sr * 240 / S.bpm));
+  const ke = (p.recipe.evs || []).filter(e => e.t === 'key').map(e => [e.at, e.deg]), pe = patchEdits(p);
+  const rSt = p.recipe.st || {};
+  const k0 = p.recipe.hand && rSt.key != null ? rSt.key : 0;
+  const lp = +(rSt.lfoPhase || 0).toFixed(9), ph = +(rSt.phase || 0).toFixed(6);
+  const stStep = rSt.step ?? -1, stBar = rSt.bar ?? 0;
+  const ss = [+(rSt.env || 0).toFixed(6), rSt.envUp ? 1 : 0, rSt.gateWas ? 1 : 0, +(rSt.toNext || 0).toFixed(6), +(rSt.sm?.fxT ?? .28).toFixed(6), +(rSt.hold || 0).toFixed(6), +(rSt.ic1 || 0).toFixed(6), +(rSt.ic2 || 0).toFixed(6), +(rSt.oscPos || 0).toFixed(4), rSt.oscGateWas ? 1 : 0];
+  const sv = (rSt.v || []).map(x => +(x || 0).toFixed(6));
+  return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, ...(pe.length ? { pe } : {}), da: p.recipe.drumAmp || 0, ...(p.drum ? { dm: [p.drum.kit || 0, p.drum.role || 0] } : {}) };
+}
 function encodeSongPayload() {
   const skipped = [], shareableSids = new Set();
-  // First pass: identify which pads can be shared (starter drums + recipe pads whose parents are also shareable)
+  // First pass: identify which pads & detached parent deps can be shared (built-in kit drums are always resolvable)
   const canShare = Array(8).fill(false);
-  S.pads.forEach((p, i) => { if (p && /^start[012]$/.test(p.sid) && !p.changed) { canShare[i] = true; shareableSids.add(p.sid); } });
-  for (;;) { // each pass can unlock one more generation
+  const canShareDep = new Set();
+  const depEntries = Object.values(S.deps || {});
+  const isResolvable = id => shareableSids.has(id) || !!stockDrumInfo(id);
+  S.pads.forEach((p, i) => { if (p && !p.changed && stockDrumInfo(p.sid)) { canShare[i] = true; shareableSids.add(p.sid); } });
+  for (;;) { // each pass can unlock one more generation across detached deps and pads
     let added = false;
+    for (const d of depEntries) {
+      if (!d || canShareDep.has(d.sid) || !d.recipe || !shareableTake(d.recipe)) continue;
+      if (padNeeds(d).every(isResolvable)) { canShareDep.add(d.sid); shareableSids.add(d.sid); added = true; }
+    }
     S.pads.forEach((p, i) => {
       if (!p || canShare[i] || !p.recipe || !shareableTake(p.recipe)) return;
-      const need = [p.patch?.p?.oscWave === 5 && p.patch.p.oscSrc?.sid, p.patch?.p?.lfoShape === 4 && p.patch.p.lfoSrc?.sid].filter(Boolean);
-      if (need.every(id => shareableSids.has(id))) { canShare[i] = true; shareableSids.add(p.sid); added = true; }
+      if (padNeeds(p).every(isResolvable)) { canShare[i] = true; shareableSids.add(p.sid); added = true; }
     });
     if (!added) break;
   }
+  const padSids = new Set();
   const padsOut = S.pads.map((p, idx) => {
     if (!p) return null;
     if (!canShare[idx]) { skipped.push(p.name); return null; }
-    const base = { n: p.name, a: +p.start.toFixed(3), b: +p.end.toFixed(3), s: p.semi, g: +p.gain.toFixed(2), r: p.rev ? 1 : 0, aid: aidOf(p), f: p.frozen ? 1 : 0, ...(p.kt != null ? { kt: p.kt ? 1 : 0 } : {}) };
+    padSids.add(p.sid);
+    const base = { n: p.name, a: +p.start.toFixed(6), b: +p.end.toFixed(6), s: p.semi, g: +p.gain.toFixed(2), r: p.rev ? 1 : 0, aid: aidOf(p), f: p.frozen ? 1 : 0, ...(p.send > 0 ? { fx: +p.send.toFixed(2) } : {}), ...(p.kt != null ? { kt: p.kt ? 1 : 0 } : {}) };
     if (/^start[012]$/.test(p.sid) && !p.changed) return { ...base, k: 'd', di: +p.sid[5], sid: p.sid };
-    const sr = p.recipe.sr || 44100;
-    const len = Math.min(sr * MAX_TAKE, p.recipe.len || Math.round(sr * 240 / S.bpm));
-    const ke = (p.recipe.evs || []).filter(e => e.t === 'key').map(e => [e.at, e.deg]), pe = patchEdits(p);
-    const rSt = p.recipe.st || {};
-    const k0 = p.recipe.hand && rSt.key != null ? rSt.key : 0;
-    const lp = +(rSt.lfoPhase || 0).toFixed(9), ph = +(rSt.phase || 0).toFixed(6);
-    const stStep = rSt.step ?? -1, stBar = rSt.bar ?? 0;
-    const ss = [+(rSt.env || 0).toFixed(6), rSt.envUp ? 1 : 0, rSt.gateWas ? 1 : 0, +(rSt.toNext || 0).toFixed(6), +(rSt.sm?.fxT ?? .28).toFixed(6), +(rSt.hold || 0).toFixed(6), +(rSt.ic1 || 0).toFixed(6), +(rSt.ic2 || 0).toFixed(6), +(rSt.oscPos || 0).toFixed(4), rSt.oscGateWas ? 1 : 0];
-    const sv = (rSt.v || []).map(x => +(x || 0).toFixed(6));
-    return { ...base, k: 'r', sid: p.sid, patch: p.patch, len, sr, bpm: rSt.bpm || S.bpm, ...(rSt.swing ? { sw: rSt.swing } : {}), rng: rSt.rng || 0x12345678, lp, ph, st: stStep, br: stBar, ss, sv, hand: p.recipe.hand ? 1 : 0, k0, ke, ...(pe.length ? { pe } : {}), da: p.recipe.drumAmp || 0 };
+    const mkKit = /^kit([123])-([012])$/.exec(p.sid);
+    if (mkKit && !p.changed) return { ...base, k: 'd', di: +mkKit[2], dk: +mkKit[1], sid: p.sid };
+    return encodeRecipeItem(p, base);
+  });
+  // Include only detached parent deps actually needed by shareable pads
+  const neededDeps = new Set(), walk = [];
+  const markDep = id => { if (id && !padSids.has(id) && canShareDep.has(id) && !neededDeps.has(id)) { neededDeps.add(id); walk.push(id); } };
+  S.pads.forEach((p, i) => { if (p && canShare[i]) for (const id of padNeeds(p)) markDep(id); });
+  while (walk.length) { const d = S.deps?.[walk.pop()]; if (d) for (const id of padNeeds(d)) markDep(id); }
+  const depsOut = [...neededDeps].map(id => {
+    const d = S.deps[id];
+    return encodeRecipeItem(d, { n: d.name, aid: d.aid || d.sid });
   });
   const hasAcc = S.acc && S.acc.some(row => row.some(Boolean));
-  const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.mv ? [b.tr || 0, b.mv] : b.tr ? [b.tr] : [])]), skipped };
+  const fx = cleanPadFx(S.fx), hasFx = S.pads.some((p, i) => p && canShare[i] && p.send > 0) || !fx.on || fx.type !== 0 || Math.abs(fx.time - .5) > 1e-3 || Math.abs(fx.feed - .45) > 1e-3 || Math.abs(fx.wet - .65) > 1e-3;
+  const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), ...(S.kit ? { dk: S.kit } : {}), ...(hasFx ? { pfx: [fx.on ? 1 : 0, fx.type, +fx.time.toFixed(3), +fx.feed.toFixed(3), +fx.wet.toFixed(3)] } : {}), ...(depsOut.length ? { deps: depsOut } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.mv ? [b.tr || 0, b.mv] : b.tr ? [b.tr] : [])]), skipped };
   const s = JSON.stringify(payload);
   const code = btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   if (code.length + 6 > MAX_SONG_HASH) return { err: 'Song recipe is too large for a URL link — use Save as WAV instead.' };
   return { code, skipped };
+}
+function setSpan(p, { a, b }) { // keep the slice exactly as sent; the floor only guards against broken links
+  p.start = Math.max(0, Math.min(.999, +a || 0)); p.end = Math.max(p.start + .001, Math.min(1, b == null ? 1 : +b || 0));
 }
 function decodeSongUrl(hash) {
   try {
@@ -3523,15 +4586,30 @@ function decodeSongUrl(hash) {
     const localSmp = {}; // strictly import-local asset table (never leaks recipient's old smp!)
     const sidRemap = new Map();
     const aidRemap = new Map();
+    const decodedDeps = {};
     const pending = [];
     const omitted = Array.isArray(obj.skipped) ? obj.skipped.map(x => String(x).slice(0, 16)) : [];
+    const ensureStockDep = id => {
+      if (!id || sidRemap.has(id)) return;
+      const info = stockDrumInfo(id);
+      if (!info) return;
+      const sp = starterPad(null, info.role, info.kit);
+      localSmp[sp.sid] = smp[sp.sid];
+      sidRemap.set(id, sp.sid);
+      if (!aidRemap.has(id)) aidRemap.set(id, sp.aid);
+    };
+    if (Array.isArray(obj.deps)) {
+      for (const item of obj.deps.slice(0, 16)) if (item && typeof item === 'object' && item.k === 'r') pending.push({ item, idx: -1 });
+    }
     obj.pads.slice(0, 8).forEach((item, idx) => {
       if (!item || typeof item !== 'object') return;
       if (item.k === 'd' && [0, 1, 2].includes(item.di)) {
-        const sp = starterPad(['Kick drum', 'Snare', 'Hi-hat'][item.di], item.di);
+        const dk = [0, 1, 2, 3].includes(+item.dk) ? +item.dk : 0;
+        const sp = starterPad(null, item.di, dk);
         sp.name = String(item.n || sp.name).slice(0, 16);
-        sp.start = Math.max(0, Math.min(.99, +item.a || 0)); sp.end = Math.max(sp.start + .01, Math.min(1, item.b == null ? 1 : +item.b));
+        setSpan(sp, item);
         sp.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); sp.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
+        sp.send = Math.max(0, Math.min(1, +item.fx || 0));
         sp.rev = !!item.r; sp.frozen = !!item.f; if (item.kt != null) sp.kt = item.kt ? 1 : 0;
         newPads[idx] = sp; localSmp[sp.sid] = smp[sp.sid];
         if (item.sid) sidRemap.set(item.sid, sp.sid);
@@ -3544,6 +4622,8 @@ function decodeSongUrl(hash) {
         const { item, idx } = pending[k];
         const q = sanitizePatch(item.patch); if (!q) { pending.splice(k, 1); continue; }
         const oSid = q.p.oscWave === 5 && q.p.oscSrc?.sid, lSid = q.p.lfoShape === 4 && q.p.lfoSrc?.sid;
+        // Lazily materialize any referenced built-in kit drum (even if that starter slot was edited or switched)
+        ensureStockDep(oSid); ensureStockDep(lSid);
         // Resolve strictly against import-local sidRemap/localSmp!
         if ((oSid && !sidRemap.has(oSid)) || (lSid && !sidRemap.has(lSid))) continue;
         if (oSid) { q.p.oscSrc.sid = sidRemap.get(oSid); if (aidRemap.has(q.p.oscSrc.aid)) q.p.oscSrc.aid = aidRemap.get(q.p.oscSrc.aid); }
@@ -3583,7 +4663,7 @@ function decodeSongUrl(hash) {
         if (Array.isArray(item.pe)) for (const x of item.pe.slice(0, MAX_EDITS)) {
           if (!Array.isArray(x) || !Number.isFinite(+x[0]) || !x[1] || typeof x[1] !== 'object') continue;
           const n = sanitizePatch({ p: { ...live.p, ...x[1] }, cables: Array.isArray(x[2]) ? x[2] : live.cables }); if (!n) continue;
-          for (const k of ['oscSrc', 'lfoSrc']) if (n.p[k] && n.p[k].sid !== q.p[k]?.sid) { const id = sidRemap.get(n.p[k].sid); if (id) n.p[k].sid = id; else delete n.p[k]; }
+          for (const k of ['oscSrc', 'lfoSrc']) if (n.p[k] && n.p[k].sid !== q.p[k]?.sid) { ensureStockDep(n.p[k].sid); const id = sidRemap.get(n.p[k].sid); if (id) n.p[k].sid = id; else delete n.p[k]; }
           evs.push({ at: Math.max(0, Math.min(len, Math.round(+x[0]))), t: 'patch', patch: JSON.stringify(live = n) });
         }
         const edited = live !== q; if (edited) evs.sort((m, n) => m.at - n.at);
@@ -3591,31 +4671,44 @@ function decodeSongUrl(hash) {
         const rec = { v: 1, len, sr, hand: !!item.hand, patch: clone(q), st, evs, parents, drumAmp: +item.da || 0 };
         if (!nid) {
           const res = SongEngine.regrow(rec, localSmp, edited ? undefined : q);
-          if (!res) { pending.splice(k, 1); omitted.push(String(item.n || 'Sound').slice(0, 16)); continue; }
+          if (!res) { pending.splice(k, 1); if (idx >= 0) omitted.push(String(item.n || 'Sound').slice(0, 16)); continue; }
           if (rec.drumAmp) { let pk = 1e-6; for (const x of res.d) pk = Math.max(pk, Math.abs(x)); for (let j = 0; j < res.d.length; j++) res.d[j] *= rec.drumAmp / pk * Math.min(1, (res.d.length - j) / 800); }
           nid = newId(); localSmp[nid] = res;
           if (item.sid) sidRemap.set(item.sid, nid);
         }
         const naid = (item.aid && aidRemap.get(item.aid)) || nid;
         if (item.aid && !aidRemap.has(item.aid)) aidRemap.set(item.aid, naid);
-        const made = pad(String(item.n || 'Sound').slice(0, 16), nid, q, edited, rec, naid);
-        made.start = Math.max(0, Math.min(.99, +item.a || 0)); made.end = Math.max(made.start + .01, Math.min(1, item.b == null ? 1 : +item.b));
-        made.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); made.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
-        made.rev = !!item.r; made.frozen = !!item.f; if (item.kt != null) made.kt = item.kt ? 1 : 0;
-        newPads[idx] = made;
+        if (idx < 0) {
+          decodedDeps[nid] = {
+            name: String(item.n || 'Sound').slice(0, 16), sid: nid, aid: naid,
+            patch: q, recipe: rec, changed: edited,
+            ...(Array.isArray(item.dm) && [0, 1, 2, 3].includes(+item.dm[0]) && [0, 1, 2].includes(+item.dm[1]) ? { drum: { kit: +item.dm[0], role: +item.dm[1], edited: true } } : {}),
+          };
+        } else {
+          const made = pad(String(item.n || 'Sound').slice(0, 16), nid, q, edited, rec, naid);
+          setSpan(made, item);
+          made.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); made.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
+          made.send = Math.max(0, Math.min(1, +item.fx || 0));
+          made.rev = !!item.r; made.frozen = !!item.f; if (item.kt != null) made.kt = item.kt ? 1 : 0;
+          if (Array.isArray(item.dm) && [0, 1, 2, 3].includes(+item.dm[0]) && [0, 1, 2].includes(+item.dm[1])) made.drum = { kit: +item.dm[0], role: +item.dm[1], edited: true };
+          newPads[idx] = made;
+        }
         pending.splice(k, 1);
         progress = true;
       }
       if (!progress) break;
     }
-    for (const { item } of pending) omitted.push(String(item.n || 'Sound').slice(0, 16));
+    for (const { item, idx } of pending) if (idx >= 0) omitted.push(String(item.n || 'Sound').slice(0, 16));
     const pats = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.pats[pi]?.[r] | 0) & 0xffff));
     const acc = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.acc?.[pi]?.[r] | 0) & pats[pi][r]));
     const swing = Math.max(0, Math.min(100, Math.round(+obj.sw || 0)));
     const songParts = obj.song.slice(0, 32).map((b, i) => mkPart(String(b[0] || 'Part ' + (i + 1)).slice(0, 16), Math.max(0, Math.min(3, b[1] | 0)), Math.max(1, Math.min(16, b[2] | 0)), (b[3] | 0) & 255, partKey(b[4]), partMove(b[5])));
     if (!songParts.length) return null;
-    const firstPatch = newPads.find(p => p && p.patch && !/^start/.test(p.sid))?.patch || clone(PRESETS['Rubber bass']);
-    return { data: { v: 1, bpm, swing, patch: clone(firstPatch), pads: newPads, pats, acc, song: songParts, done: S.done }, localSmp, omitted };
+    const kit = [0, 1, 2, 3].includes(+obj.dk) ? +obj.dk : 0;
+    const fx = Array.isArray(obj.pfx) && obj.pfx.length >= 5 ? cleanPadFx({ on: !!obj.pfx[0], type: +obj.pfx[1], time: +obj.pfx[2], feed: +obj.pfx[3], wet: +obj.pfx[4] }) : defaultPadFx();
+    const firstPatch = newPads.find(p => p && p.patch && !/^(?:start|kit[123]-)/.test(p.sid) && !p.drum)?.patch || clone(PRESETS['Rubber bass']);
+    const data = { v: 1, bpm, swing, kit, fx, ...(Object.keys(decodedDeps).length ? { deps: decodedDeps } : {}), patch: clone(firstPatch), pads: newPads, pats, acc, song: songParts, done: S.done };
+    return { data, localSmp, omitted };
   } catch (e) { return null; }
 }
 function renderSharedBar() {
@@ -3628,6 +4721,7 @@ function renderSharedBar() {
       btn('Keep this song', () => {
         const prev = ui.sharedSnap; ui.sharedSnap = null;
         past = [...prev.past, prev.last]; if (past.length > 100) past.shift(); future = [];
+        keepPrevious('before shared song', prev.last);
         last = JSON.stringify(S); save(); hist(); renderSharedBar();
         say('Kept the shared song. Undo still returns to your previous song.');
       }),
@@ -3914,7 +5008,9 @@ function syncPerfUI() {
   if ($('perfHold')) $('perfHold').setAttribute('aria-pressed', ui.perfHold);
   const cue = $('perfCue');
   if (cue) {
-    cue.replaceChildren(...'ABCD'.split('').map((n, i) => {
+    cue.hidden = ui.perfMode === 'song';
+    const patterns = cue.hidden ? [] : [...'ABCD'];
+    cue.replaceChildren(...patterns.map((n, i) => {
       const b = btn(n, () => launchPat(i));
       b.classList.toggle('queued', i === ui.queued);
       b.setAttribute('aria-pressed', i === ui.playPat);
@@ -4375,7 +5471,7 @@ function exportCoverArt() {
   }, 'image/png');
 }
 
-window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt };
+window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes')); 
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCords(); });
@@ -4385,7 +5481,7 @@ all(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   if (sh) loadSharedSong(sh);
   else if (pz) { all(); openFriendPuzzle(pz); }
   else if (new URLSearchParams(location.search).get('demo') === 'ratchet-teeth') loadDemo();
-  else { all(); badLink(); }
+  else { all(); badLink(); if (!libraryReady) note("Unable to open storage. This session will not overwrite saved work."); }
 });
 function badLink() {
   if (!/^#(song|puzzle)=/.test(location.hash)) return;

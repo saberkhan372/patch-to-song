@@ -77,18 +77,41 @@ function render(patch, groove) {
 }
 const patchOf = (p) => p.evaluate(() => app.S.patch);
 test('every preset and Space algorithm produces distinct finite PCM', async ({ page: p }) => {
+  const groups = await p
+    .locator('#preset optgroup')
+    .evaluateAll((ogs) => ogs.map((g) => g.label));
+  expect(groups).toEqual([
+    'Bass',
+    'Keys & Plucks',
+    'Leads',
+    'Pads & Textures',
+    'Experimental',
+    'Drums & Utility',
+  ]);
   const names = await p
     .locator('#preset option')
     .evaluateAll((opts) => opts.map((o) => o.value).filter(Boolean));
   expect(names).toEqual([
     'Rubber bass',
+    'Acid 303',
+    'Sub 808',
+    'Wobble bass',
+    'Growl',
+    'Plucked kalimba',
+    'Tremolo keys',
+    'Glass bell',
+    'Dub echo',
+    'Warm lead',
+    'Hollow flute',
+    'Breathing pad',
+    'Shimmer mist',
+    'Tape drift',
+    'Robot chatter',
+    'Laser zap',
+    'Radio storm',
     'Kick drum',
     'Snare',
     'Hi-hat',
-    'Glass bell',
-    'Breathing pad',
-    'Dub echo',
-    'Growl',
     'Bare parts',
   ]);
   const sounds = new Map();
@@ -98,7 +121,12 @@ test('every preset and Space algorithm produces distinct finite PCM', async ({ p
     const d = render(patch);
     const repeat = diff(d, render(patch));
     const result = check(d, bar);
-    expect(result.rms, name).toBeCloseTo(reference[name], 5);
+    if (reference[name] != null) expect(result.rms, name).toBeCloseTo(reference[name], 5);
+    else {
+      expect(result.rms, name + ' loudness floor').toBeGreaterThanOrEqual(0.06);
+      expect(result.rms, name + ' loudness ceiling').toBeLessThanOrEqual(0.14);
+      expect(result.peak, name + ' headroom').toBeLessThan(0.6);
+    }
     metrics(name, { ...result, repeat });
     expect(repeat).toBe(0);
     for (const other of sounds.values()) expect(diff(d, other)).toBeGreaterThan(0.001);

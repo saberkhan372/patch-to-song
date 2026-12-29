@@ -41,6 +41,11 @@ async function menu(p, id) {
   await p.click('#appMenu summary');
   await p.click('#' + id);
 }
+async function chopEqually(p) {
+  await button(p, 'Chop', '#edit');
+  await p.click('#slEqual');
+  await p.click('#slGo');
+}
 const jack = (id) => `[data-j="${id}"]`;
 const cables = (p) => p.evaluate(() => app.S.patch.cables.slice().sort());
 const point = (loc) =>
@@ -351,7 +356,7 @@ test('three generations, Lineage, Chop, cycle prevention, Freeze and atomic Ripp
   await generations(p);
   await padAction(p, 'Lineage');
   await expect(p.locator('#say')).toContainText('Kick drum → Sound 1 → Sound 2');
-  await button(p, 'Chop', '#edit');
+  await chopEqually(p);
   await padAction(p, 'Freeze');
   await expect(p.locator('#pad4')).toHaveClass(/frozen/);
   const before = await family(p);
@@ -615,7 +620,7 @@ test.describe('adversarial', () => {
   test('rapid undo and redo spanning three-generation Ripple and Chop', async ({ page: p }) => {
     await generations(p);
     const original = await family(p);
-    await button(p, 'Chop', '#edit');
+    await chopEqually(p);
     const chopped = await family(p);
     expect(chopped.filter(Boolean)).toHaveLength(8);
     await root(p);
@@ -726,7 +731,7 @@ test.describe('keyboard only and accessibility', () => {
     await tabSequence(p, ['#tPatch', '#tSong', '#tPerform', '#preset', '#dareBtn', '#wideBtn', '#earBtn', '#appMenu summary']);
     await expect(p.locator(':focus')).toHaveAccessibleName('More tools and menu');
     await p.keyboard.press('Enter');
-    await tabSequence(p, ['#take', '#nudge', '#tryDare', '#tryCh']);
+    await tabSequence(p, ['#myProjects', '#take', '#nudge', '#tryDare', '#tryCh']);
     await p.keyboard.press('Escape');
     await expect(p.locator('#tryCh')).toBeHidden();
     await tabSequence(p, ['#scaleSel', '#n0']);
@@ -1354,4 +1359,81 @@ test('A pen move without pointerout clears stale targets and previews', async ({
   await expect(p.locator('#penTip')).toBeHidden();
   await expect(p.locator('#penAim')).toBeHidden();
   await expect(p.locator(jack('filter.mod'))).toHaveClass(/aim/);
+});
+
+test('Perform reserves pattern launches for Loop and queues them at the bar', async ({ page: p }) => {
+  await p.click('#tPerform');
+  await p.click('#pmSong');
+  await p.click('#play');
+  await expect(p.locator('#stagePart')).toContainText('Intro');
+  await expect(p.locator('#perfCue')).toBeHidden();
+  await expect(p.locator('#perfCue button')).toHaveCount(0);
+  await p.click('#pmLoop');
+  await p.waitForFunction(() => app.ui.snap?.playing && app.ui.snap.mode === 'loop');
+  const d = p.locator('#perfCue button').last();
+  await d.click();
+  await expect(d).toHaveClass(/queued/);
+  await expect(d).toHaveAttribute('aria-pressed', 'false');
+  await expect(d).toHaveAttribute('aria-pressed', 'true');
+  await expect(d).not.toHaveClass(/queued/);
+});
+
+test('Guide resumes after hiding and reload, and requires the named cable', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1180, height: 820 });
+  await menu(p, 'replayG');
+  await button(p, 'Skip');
+  await button(p, 'Hide');
+  await menu(p, 'replayG');
+  await expect(p.locator('#gText')).toContainText('Make it move');
+  const guide = await p.locator('#guide').boundingBox();
+  expect(guide.y + guide.height).toBeLessThanOrEqual((await p.locator('#m-env').boundingBox()).y);
+  await wire(p, 'lfo.out', 'osc.mod');
+  await expect(p.locator('#gText')).toContainText('Make it move');
+  await wire(p, 'lfo.out', 'filter.mod');
+  await expect(p.locator('#gText')).toContainText('Shape the note');
+  await p.click('#undo');
+  await p.waitForTimeout(850);
+  await p.reload();
+  await ready(p);
+  await menu(p, 'replayG');
+  await expect(p.locator('#gText')).toContainText('Shape the note');
+  await button(p, 'Restart guide');
+  await expect(p.locator('#gText')).toContainText('Hear it');
+  expect(await cables(p)).toContain('lfo.out>osc.mod');
+});
+
+test('Guide skips do not count as natural song completion', async ({ page: p }) => {
+  await menu(p, 'replayG');
+  for (let i = 0; i < 7; i++) await button(p, 'Skip');
+  expect(await p.evaluate(() => !!app.S.done.song)).toBe(false);
+  await expect(p.locator('#gText')).toContainText('End of guide');
+});
+
+test('Guide follows a caught pad through Pattern and a complete Song', async ({ page: p }) => {
+  await p.setViewportSize({ width: 820, height: 1000 });
+  await menu(p, 'replayG');
+  await p.click('#play');
+  await expect(p.locator('#gText')).toContainText('Make it move');
+  await wire(p, 'lfo.out', 'filter.mod');
+  await p.locator('#p-envS').press('ArrowRight');
+  await expect(p.locator('#gText')).toContainText('Keep it');
+  await waitBar(p, 1);
+  await catchPad(p, 3);
+  await expect(p.locator('#gText')).toContainText('pad 4');
+  await button(p, 'Show me');
+  const cells = p.locator('#grid [data-s]');
+  await cells.nth(1).click();
+  await expect(p.locator('#gText')).toContainText('pad 4');
+  await cells.nth(48).click();
+  await expect(p.locator('#gText')).toContainText('Take something away');
+  await p.click('#play');
+  await button(p, 'Show me');
+  await p.click('#lanes .cell[data-bi="0"][data-r="0"]');
+  await expect(p.locator('#gText')).toContainText('Hear the whole thing');
+  for (let i = 3; i > 0; i--) await p.click(`#blk${i} [aria-label^="Remove "]`);
+  for (let i = 0; i < 3; i++) await p.click('#blk0 [aria-label="Shorter"]');
+  await p.click('#play');
+  await expect(p.locator('#gText')).toContainText('End of guide');
+  await button(p, 'Restart guide');
+  expect(await p.evaluate(() => !!app.S.done.song)).toBe(true);
 });
