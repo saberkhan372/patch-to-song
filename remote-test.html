@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Patch to song · Remote Controller Harness</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;height:100dvh;background:#17141C;color:#F7F2EB;font:500 13px/1.35 system-ui,-apple-system,sans-serif;overflow:hidden}
+    body{display:flex;flex-direction:column}
+    body.panel-only #hostBar,body.panel-only #tracePane{display:none}
+    #hostBar{
+      flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+      padding:8px 10px;background:#221D2A;border-bottom:1px solid #3A3346;
+    }
+    #hostBar strong{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#F4C83B;margin-right:4px}
+    #hostBar button,#hostBar select{
+      min-height:30px;padding:0 9px;border-radius:6px;border:1px solid #4A4258;
+      background:#2E2838;color:#F7F2EB;font:600 12px/1 inherit;cursor:pointer;
+    }
+    #hostBar button[aria-pressed="true"]{background:#F4C83B;color:#17141C;border-color:#F4C83B}
+    #hostBar .sep{width:1px;height:20px;background:#3A3346}
+    #work{flex:1 1 0;min-height:0;display:flex;overflow:hidden}
+    #mount{flex:1 1 0;min-width:0;min-height:0;display:flex}
+    #tracePane{
+      width:300px;flex:0 0 300px;display:flex;flex-direction:column;
+      background:#141118;border-left:1px solid #3A3346;
+    }
+    #traceHead{
+      display:flex;align-items:center;justify-content:space-between;
+      padding:7px 10px;border-bottom:1px solid #2D2736;font-size:12px;font-weight:700;
+    }
+    #traceHead button{
+      min-height:24px;padding:0 8px;border-radius:5px;border:1px solid #4A4258;
+      background:#262030;color:#CFC7DA;font:600 11px/1 inherit;cursor:pointer;
+    }
+    #traceLog{
+      flex:1 1 0;margin:0;padding:8px 10px;overflow:auto;
+      font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#DDD6E8;
+      white-space:pre-wrap;word-break:break-word;
+    }
+    @media(max-width:860px){
+      #tracePane{display:none}
+    }
+  </style>
+</head>
+<body>
+  <div id="hostBar" role="region" aria-label="Fake host controls">
+    <strong>Fake Host</strong>
+    <button id="hConn" aria-pressed="true">Connected</button>
+    <button id="hPlay" aria-pressed="true">Playing</button>
+    <button id="hMode" aria-pressed="false">Mode: Loop</button>
+    <button id="hBar">Next bar</button>
+    <button id="hAutoAck" aria-pressed="true" title="Automatically echo cue/fill/mix into host state">Auto-ack</button>
+    <span class="sep"></span>
+    <button id="hDestroy">Destroy</button>
+    <button id="hRemount">Remount</button>
+  </div>
+  <div id="work">
+    <div id="mount"></div>
+    <aside id="tracePane" aria-label="Sent events trace">
+      <div id="traceHead"><span>Event Trace (<span id="traceCount">0</span>)</span><button id="hClear">Clear</button></div>
+      <pre id="traceLog"></pre>
+    </aside>
+  </div>
+  <script type="module">
+    import { mountRemote } from './remote-panel.mjs';
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('panelOnly') === '1') document.body.classList.add('panel-only');
+
+    const mount = document.getElementById('mount');
+    const traceLog = document.getElementById('traceLog');
+    const traceCount = document.getElementById('traceCount');
+    const hConn = document.getElementById('hConn');
+    const hPlay = document.getElementById('hPlay');
+    const hMode = document.getElementById('hMode');
+    const hAutoAck = document.getElementById('hAutoAck');
+
+    let autoAck = params.get('autoAck') !== '0';
+    let trace = [];
+    let state = {
+      connected: params.get('connected') !== '0',
+      playing: params.get('playing') !== '0',
+      mode: params.get('mode') || 'loop',
+      bpm: Number(params.get('bpm') || 108),
+      current: 0,
+      queued: null,
+      fill: false,
+      mix: false,
+      scale: 0,
+      scaleName: 'Minor',
+      notes: ['A', 'C', 'D', 'E', 'G', 'A', 'C', 'D'],
+      patchGen: 0,
+      oscWave: 2,
+      synthY: 'Filter Peak',
+      key: null,
+      synth: false,
+    };
+
+    let ctrl = null;
+
+    function paintHost() {
+      hConn.textContent = state.connected ? 'Connected' : 'Disconnected';
+      hConn.setAttribute('aria-pressed', String(state.connected));
+      hPlay.textContent = state.playing ? 'Playing' : 'Stopped';
+      hPlay.setAttribute('aria-pressed', String(state.playing));
+      hMode.textContent = 'Mode: ' + (state.mode === 'loop' ? 'Loop' : 'Song');
+      hMode.setAttribute('aria-pressed', String(state.mode !== 'loop'));
+      hAutoAck.setAttribute('aria-pressed', String(autoAck));
+    }
+
+    function pushState(patch) {
+      if (patch) state = { ...state, ...patch };
+      if (!state.connected) { state.fill = false; state.mix = false; state.key = null; state.synth = false; }
+      paintHost();
+      ctrl?.update({ ...state });
+    }
+
+    function onSend(ev) {
+      const entry = { t: Math.round(performance.now()), ...ev };
+      trace.push(entry);
+      traceCount.textContent = String(trace.length);
+      traceLog.textContent += JSON.stringify(ev) + '\n';
+      traceLog.scrollTop = traceLog.scrollHeight;
+
+      if (!autoAck || !state.connected || !state.playing || state.mode !== 'loop') return;
+      if (ev.type === 'cue') {
+        const next = ev.pattern === state.current ? null : ev.pattern;
+        pushState({ queued: next });
+      } else if (ev.type === 'fill') {
+        pushState({ fill: !!ev.down });
+      } else if (ev.type === 'mix') {
+        pushState({ mix: !!ev.down });
+      } else if (ev.type === 'key') {
+        pushState({ key: ev.down ? ev.i : (state.key === ev.i ? null : state.key) });
+      } else if (ev.type === 'synth') {
+        pushState({ synth: !!ev.down });
+      } else if (ev.type === 'release') {
+        pushState({ fill: false, mix: false, key: null, synth: false });
+      }
+    }
+
+    function startMount() {
+      ctrl?.destroy();
+      ctrl = mountRemote(mount, onSend);
+      pushState();
+    }
+
+    hConn.onclick = () => pushState({ connected: !state.connected });
+    hPlay.onclick = () => pushState({ playing: !state.playing, fill: false, mix: false, key: null, synth: false });
+    hMode.onclick = () => pushState({ mode: state.mode === 'loop' ? 'song' : 'loop', fill: false, mix: false, key: null, synth: false });
+    hAutoAck.onclick = () => { autoAck = !autoAck; paintHost(); };
+    document.getElementById('hBar').onclick = () => {
+      if (state.queued != null) pushState({ current: state.queued, queued: null });
+    };
+    document.getElementById('hClear').onclick = () => {
+      trace = []; traceCount.textContent = '0'; traceLog.textContent = '';
+    };
+    document.getElementById('hDestroy').onclick = () => { ctrl?.destroy(); };
+    document.getElementById('hRemount').onclick = () => startMount();
+
+    startMount();
+
+    window.remoteHarness = {
+      update: (next) => { state = { ...state, ...next }; paintHost(); ctrl?.update({ ...state }); },
+      replaceState: (exact) => { state = { ...exact }; paintHost(); ctrl?.update({ ...state }); },
+      setAutoAck: (v) => { autoAck = !!v; paintHost(); },
+      advanceBar: () => { if (state.queued != null) pushState({ current: state.queued, queued: null }); },
+      destroy: () => ctrl?.destroy(),
+      remount: () => startMount(),
+      getTrace: () => trace.map(({ t, ...rest }) => rest),
+      getTimedTrace: () => [...trace],
+      clearTrace: () => { trace = []; traceCount.textContent = '0'; traceLog.textContent = ''; },
+      getState: () => ({ ...state }),
+    };
+  </script>
+</body>
+</html>

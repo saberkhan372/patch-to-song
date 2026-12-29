@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Patch to song · Pairing & Recovery Harness</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;height:100dvh;background:#EAE6DA;color:#201F1D;font:500 14px/1.35 system-ui,-apple-system,sans-serif;overflow:hidden}
+    body{display:flex;flex-direction:column}
+    body.panel-only #simBar{display:none}
+    #simBar{
+      flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+      padding:8px 10px;background:#221D2A;color:#F7F2EB;border-bottom:1px solid #3A3346;
+    }
+    #simBar strong{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#F4C83B}
+    #simBar button,#simBar select{
+      min-height:30px;padding:0 9px;border-radius:6px;border:1px solid #4A4258;
+      background:#2E2838;color:#F7F2EB;font:600 12px/1 inherit;cursor:pointer;
+    }
+    #simBar button[aria-pressed="true"]{background:#F4C83B;color:#17141C;border-color:#F4C83B}
+    #mockHostHeader{
+      flex:0 0 auto;display:none;align-items:center;gap:8px;flex-wrap:wrap;
+      padding:8px 12px;background:#DFDACB;border-bottom:1.5px solid #C4BDA8;
+    }
+    body[data-role="host"] #mockHostHeader{display:flex}
+    #mockPlay,#mockPairTrigger{
+      min-height:40px;padding:0 14px;border-radius:8px;border:1.5px solid #201F1D;
+      background:#201F1D;color:#F5F2EA;font:700 14px/1 inherit;cursor:pointer;
+    }
+    #mockPairTrigger{background:#F5F2EA;color:#201F1D;border-color:#C4BDA8}
+    #stage{flex:1 1 0;min-height:0;display:flex;flex-direction:column;position:relative;overflow:auto}
+    body[data-role="host"] #stage{padding:12px;gap:12px}
+    body[data-role="phone"] #stage{overflow:hidden}
+    #pairSlot{flex:0 0 auto;width:100%}
+    body[data-role="phone"] #pairSlot{flex:1 1 0;min-height:0;display:flex}
+    body[data-role="phone"] #pairSlot:has(.p2s-pair[hidden]){display:none}
+    #remoteSlot{display:none;flex:1 1 0;min-height:0}
+    body[data-role="phone"].is-connected #remoteSlot{display:flex}
+    #hostCanvas{
+      flex:1 1 0;min-height:120px;border-radius:12px;
+      border:1.5px dashed #C4BDA8;background:#F5F2EA88;
+      display:none;align-items:center;justify-content:center;
+      color:#59554C;font-weight:600;padding:16px;text-align:center;
+    }
+    body[data-role="host"] #hostCanvas{display:flex}
+  </style>
+</head>
+<body data-role="host">
+  <div id="simBar" role="region" aria-label="Pairing state simulator">
+    <strong>Simulator</strong>
+    <select id="simRole" aria-label="Role">
+      <option value="host">Host (Mac)</option>
+      <option value="phone">Phone / iPad</option>
+    </select>
+    <select id="simPhase" aria-label="Phase">
+      <option value="idle">idle</option>
+      <option value="opening">opening</option>
+      <option value="invite">invite</option>
+      <option value="confirm">confirm</option>
+      <option value="connected">connected</option>
+      <option value="expired">expired</option>
+      <option value="disconnected">disconnected</option>
+      <option value="error">error</option>
+    </select>
+    <select id="simReason" aria-label="Reason">
+      <option value="">(no reason)</option>
+      <option value="wrong-code">wrong-code</option>
+      <option value="blocked-network">blocked-network</option>
+      <option value="host-busy">host-busy</option>
+      <option value="backgrounded">backgrounded</option>
+      <option value="cancelled">cancelled</option>
+    </select>
+    <button id="simApply">Apply</button>
+    <button id="simDestroy">Destroy</button>
+    <button id="simRemount">Remount</button>
+  </div>
+  <header id="mockHostHeader" aria-label="Simulated Mac transport bar">
+    <button id="mockPlay" type="button">Play loop</button>
+    <button id="mockPairTrigger" type="button">Pair phone</button>
+    <span style="color:#59554C;font-size:13px;font-weight:600">Simulated Mac host · Play must stay uncovered</span>
+  </header>
+  <main id="stage">
+    <div id="pairSlot"></div>
+    <div id="remoteSlot"></div>
+    <div id="hostCanvas">Mac instrument rack &amp; pads area</div>
+  </main>
+  <script type="module">
+    import { mountPairing } from './pairing-panel.mjs';
+    import { mountRemote } from './remote-panel.mjs';
+
+    // Synthetic 21x21 QR-like binary test pattern (version 1 dimensions with valid finder patterns)
+    function makeSyntheticQr(size = 21) {
+      const g = Array.from({ length: size }, () => Array(size).fill('0'));
+      const finder = (ox, oy) => {
+        for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+          const edge = x === 0 || x === 6 || y === 0 || y === 6;
+          const core = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+          g[oy + y][ox + x] = edge || core ? '1' : '0';
+        }
+      };
+      finder(0, 0); finder(size - 7, 0); finder(0, size - 7);
+      for (let i = 8; i < size - 8; i++) g[6][i] = g[i][6] = i % 2 === 0 ? '1' : '0';
+      for (let y = 8; y < size; y++) for (let x = 8; x < size; x++) {
+        g[y][x] = ((x * 7 + y * 13 + x * y) % 3 === 0) ? '1' : '0';
+      }
+      return g.map(r => r.join(''));
+    }
+
+    const SAMPLE_ROWS = makeSyntheticQr(21);
+    const params = new URLSearchParams(location.search);
+    if (params.get('panelOnly') === '1') document.body.classList.add('panel-only');
+
+    const pairSlot = document.getElementById('pairSlot');
+    const remoteSlot = document.getElementById('remoteSlot');
+    const simRole = document.getElementById('simRole');
+    const simPhase = document.getElementById('simPhase');
+    const simReason = document.getElementById('simReason');
+
+    let role = params.get('role') === 'phone' ? 'phone' : 'host';
+    let actions = [];
+    let remoteEvents = [];
+    let pairing = null;
+    let remote = null;
+    let curState = { phase: params.get('phase') || 'idle' };
+
+    function syncPhoneRemote(phase) {
+      const showRemote = role === 'phone' && phase === 'connected';
+      document.body.classList.toggle('is-connected', showRemote);
+      if (showRemote) {
+        if (!remote) {
+          remote = mountRemote(remoteSlot, ev => remoteEvents.push(ev));
+          remote.update({ connected: true, playing: true, mode: 'loop', bpm: 108, current: 0, queued: null, fill: false, mix: false });
+        }
+      } else if (remote) {
+        remote.destroy();
+        remote = null;
+      }
+    }
+
+    function applyState(next) {
+      curState = { ...next };
+      simPhase.value = curState.phase || 'idle';
+      pairing?.update(curState);
+      syncPhoneRemote(curState.phase);
+    }
+
+    function startMount(nextRole = role) {
+      role = nextRole === 'phone' ? 'phone' : 'host';
+      document.body.dataset.role = role;
+      simRole.value = role;
+      pairing?.destroy();
+      if (remote) { remote.destroy(); remote = null; }
+      pairing = mountPairing(pairSlot, {
+        role,
+        onAction: action => actions.push(action),
+      });
+      applyState(curState);
+    }
+
+    document.getElementById('mockPairTrigger').onclick = () => {
+      applyState({ phase: 'invite', rows: SAMPLE_ROWS, secondsLeft: 60 });
+    };
+    document.getElementById('simApply').onclick = () => {
+      const phase = simPhase.value;
+      const reason = simReason.value || undefined;
+      const st = { phase, reason };
+      if (phase === 'invite') { st.rows = SAMPLE_ROWS; st.secondsLeft = 48; }
+      if (phase === 'confirm') { st.code = '482913'; st.secondsLeft = 36; }
+      if (simRole.value !== role) { curState = st; startMount(simRole.value); }
+      else applyState(st);
+    };
+    document.getElementById('simDestroy').onclick = () => { pairing?.destroy(); };
+    document.getElementById('simRemount').onclick = () => startMount(role);
+
+    if (curState.phase === 'invite') { curState.rows = SAMPLE_ROWS; curState.secondsLeft = 52; }
+    if (curState.phase === 'confirm') { curState.code = '482913'; curState.secondsLeft = 40; }
+    if (params.get('reason')) curState.reason = params.get('reason');
+    startMount(role);
+
+    window.pairHarness = {
+      SAMPLE_ROWS,
+      setRole: (r, st = { phase: 'idle' }) => { curState = st; startMount(r); },
+      update: (st) => applyState(st),
+      destroy: () => { pairing?.destroy(); if (remote) { remote.destroy(); remote = null; } },
+      remount: () => startMount(role),
+      getActions: () => [...actions],
+      clearActions: () => { actions = []; },
+      getRemoteEvents: () => [...remoteEvents],
+    };
+  </script>
+</body>
+</html>

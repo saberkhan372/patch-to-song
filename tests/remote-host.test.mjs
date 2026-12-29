@@ -1,0 +1,376 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHost } from '../remote-host.mjs';
+import { connect } from '../remote-client.mjs';
+
+const cue = {type:'cue',pattern:2};
+const fillDown = {type:'fill',down:true};
+const mixDown = {type:'mix',down:true,x:.2,y:.8};
+
+function pairHost(t) {
+  t.mock.timers.enable({apis:['setInterval','Date'], now:0});
+  let message, fill = false, mix = false;
+  const cues = [];
+  const port = {postMessage: value => message = value, close() {}};
+  const host = createHost({
+    state: () => Object.freeze({playing:true,mode:'loop',queued:null,fill}),
+    cue: pattern => cues.push(pattern),
+    fill: down => { fill = down; },
+    mix: down => { mix = down; return down; }
+  }, () => {}, Date.now);
+  t.after(() => host.disconnect());
+  assert.ok(host.pair(port));
+  return {
+    host, cues,
+    get message() { return message; },
+    get holds() { return {fill,mix}; },
+    send(seq, gesture, ticket = message.ticket, holds) {
+      const data = {ticket,seq,gesture};
+      if (holds !== undefined) data.holds = holds;
+      port.onmessage({data});
+    },
+    tick: ms => t.mock.timers.tick(ms)
+  };
+}
+
+test('only a fresh, valid command from the paired port can cue or hold', t => {
+  const remote = pairHost(t);
+  assert.equal(remote.host.pair({}),false);
+  remote.send(2,{type:'cue',pattern:4});
+  remote.send(3,{type:'cue',pattern:1.5});
+  remote.send(4,{type:'mix',down:true,x:NaN,y:1});
+  remote.send(5,{type:'fill',down:1});
+  remote.send(6,{type:'play'});
+  remote.send(7,{...cue,extra:true});
+  assert.deepEqual(remote.cues,[]);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+  remote.send(1,cue);
+  remote.send(1,cue);
+  assert.deepEqual(remote.cues,[2]);
+});
+
+test('a 700ms-old heartbeat refreshes liveness and keeps both holds active', t => {
+  const remote = pairHost(t);
+  const {ticket} = remote.message;
+  remote.tick(200);
+  remote.send(1,fillDown);
+  remote.send(2,mixDown);
+  remote.tick(500);
+  remote.send(3,null,ticket);
+  remote.send(4,null,ticket);
+  remote.tick(100);
+  assert.equal(remote.message.state.connected,true);
+  assert.deepEqual(remote.holds,{fill:true,mix:true});
+  assert.deepEqual(remote.host.report(),{samples:1,median:700,p95:700,landed:0,missed:0,stale:0});
+});
+
+test('700ms-old mix, fill, and release gestures lift holds with the session active', t => {
+  const remote = pairHost(t);
+  const {ticket} = remote.message;
+  remote.tick(200);
+  remote.send(1,fillDown);
+  remote.send(2,mixDown);
+  remote.tick(500);
+  remote.send(3,{type:'mix',down:false},ticket);
+  assert.deepEqual(remote.holds,{fill:true,mix:false});
+  remote.send(4,{type:'fill',down:false},ticket);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+  remote.send(5,fillDown);
+  remote.send(6,mixDown);
+  remote.send(7,{type:'release'},ticket);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+  remote.tick(100);
+  assert.equal(remote.message.state.connected,true);
+  assert.equal(remote.host.report().stale,0);
+});
+
+test('700ms-old down gestures count as stale and refresh liveness', t => {
+  const remote = pairHost(t);
+  const {ticket} = remote.message;
+  remote.tick(700);
+  remote.send(1,cue,ticket);
+  assert.equal(remote.host.report().stale,1);
+  remote.send(2,fillDown,ticket);
+  remote.send(3,mixDown,ticket);
+  remote.send(3,cue);
+  assert.deepEqual(remote.cues,[]);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+  assert.equal(remote.host.report().stale,3);
+  remote.tick(800);
+  assert.equal(remote.message.state.connected,true);
+});
+
+test('an unknown ticket leaves active holds to the idle timeout', t => {
+  const remote = pairHost(t);
+  remote.send(1,fillDown);
+  remote.send(2,mixDown);
+  remote.tick(500);
+  remote.send(3,{type:'release'},'wrong');
+  remote.send(4,null,null);
+  assert.equal(remote.host.report().stale,2);
+  assert.deepEqual(remote.holds,{fill:true,mix:true});
+  remote.tick(100);
+  assert.equal(remote.message.state.connected,true);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+});
+
+test('silence releases Fill and Mix at 600ms and disconnects at 1500ms', t => {
+  const remote = pairHost(t);
+  remote.send(1,fillDown);
+  remote.send(2,mixDown);
+  remote.tick(500);
+  remote.send(3,{type:'fill',down:1});
+  remote.tick(99);
+  assert.deepEqual(remote.holds,{fill:true,mix:true});
+  remote.tick(1);
+  assert.equal(remote.message.state.connected,true);
+  assert.equal(remote.message.state.fill,false);
+  assert.equal(remote.message.state.mix,false);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+  remote.tick(899);
+  assert.equal(remote.message.state.connected,true);
+  remote.tick(1);
+  assert.deepEqual(remote.message,{connected:false});
+});
+
+test('a ticket expires at 1500ms even while the session is active', t => {
+  const remote = pairHost(t);
+  const {ticket} = remote.message;
+  remote.tick(1000);
+  remote.send(1,null);
+  remote.tick(499);
+  remote.send(2,null,ticket);
+  assert.equal(remote.host.report().p95,1499);
+  remote.tick(1);
+  remote.send(3,null,ticket);
+  assert.equal(remote.host.report().stale,1);
+  remote.send(3,cue);
+  assert.deepEqual(remote.cues,[2]);
+});
+
+test('a fresh heartbeat releases holds after their lifts arrive on an expired ticket', t => {
+  const remote = pairHost(t);
+  const {ticket} = remote.message;
+  remote.tick(1400);
+  remote.send(1,fillDown);
+  remote.send(2,mixDown);
+  remote.tick(100);
+
+  const released = {fill:false,mix:false};
+  remote.send(3,{type:'fill',down:false},ticket,{fill:false,mix:true});
+  remote.send(4,{type:'mix',down:false},ticket,released);
+  assert.equal(remote.host.report().stale,2);
+  assert.deepEqual(remote.holds,{fill:true,mix:true});
+
+  remote.send(5,null,remote.message.ticket,released);
+  assert.deepEqual(remote.holds,released);
+});
+
+test('a heartbeat snapshot cannot start holds or restore preempted Mix', t => {
+  const remote = pairHost(t);
+  const held = {fill:true,mix:true};
+  remote.send(1,null,remote.message.ticket,held);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+
+  remote.send(2,fillDown);
+  remote.send(3,mixDown);
+  assert.deepEqual(remote.holds,held);
+  remote.host.localMix();
+  remote.tick(100);
+  remote.send(4,null,remote.message.ticket,held);
+  assert.deepEqual(remote.holds,{fill:true,mix:false});
+  remote.send(5,mixDown,remote.message.ticket,held);
+  assert.deepEqual(remote.holds,{fill:true,mix:false});
+});
+
+test('malformed snapshots leave holds, sequence, and liveness untouched', t => {
+  const remote = pairHost(t);
+  remote.send(1,fillDown);
+  remote.send(2,mixDown);
+  remote.tick(500);
+  remote.send(3,null,remote.message.ticket,{fill:1,mix:false});
+  remote.send(4,{type:'release'},remote.message.ticket,{fill:false,mix:false,extra:true});
+  assert.deepEqual(remote.holds,{fill:true,mix:true});
+  assert.equal(remote.host.report().samples,0);
+
+  remote.tick(100);
+  assert.deepEqual(remote.holds,{fill:false,mix:false});
+  remote.send(3,cue);
+  assert.deepEqual(remote.cues,[2]);
+});
+
+const keyDown = i => ({ type: 'key', i, down: true });
+const keyUp = i => ({ type: 'key', i, down: false });
+const synthDown = gen => ({ type: 'synth', down: true, x: .2, y: .8, gen });
+const synthUp = { type: 'synth', down: false };
+const released = { fill: false, mix: false, key: null, synth: false };
+
+function pairLeadHost(t) {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 });
+  const state = { playing: true, mode: 'loop', queued: null, fill: false, scale: 0, patchGen: 2 };
+  const keys = [], synth = [];
+  let message, seq = 0;
+  const port = { postMessage(value) { message = value; }, close() {} };
+  const host = createHost({
+    state: () => Object.freeze({ ...state }),
+    fill(down) { state.fill = down; },
+    mix: down => down,
+    key(i, down) { keys.push([i, down]); },
+    synth(down, ...xy) { synth.push([down, ...xy]); return down; }
+  }, () => {}, Date.now);
+  t.after(() => host.disconnect());
+  assert.ok(host.pair(port));
+  return {
+    host, state, keys, synth,
+    get message() { return message; },
+    send(gesture, holds, ticket = message.ticket) {
+      port.onmessage({ data: { ticket, seq: ++seq, gesture, holds } });
+    },
+    tick: ms => t.mock.timers.tick(ms)
+  };
+}
+
+test('lead keys dedupe, switch and survive transient idle until disconnect', t => {
+  const remote = pairLeadHost(t);
+  remote.send(keyDown(0));
+  remote.send(keyDown(0));
+  remote.send(keyDown(7));
+  remote.send(keyUp(0));
+  remote.send(keyUp(7));
+  remote.send(keyUp(7));
+  remote.send(keyDown(3));
+  const played = [[0, true], [7, true], [7, false], [3, true]];
+  assert.deepEqual(remote.keys, played);
+
+  remote.send(fillDown);
+  remote.send(mixDown);
+  remote.send(synthDown(2));
+  remote.tick(599);
+  assert.deepEqual(
+    { fill: remote.message.state.fill, mix: remote.message.state.mix, key: remote.message.state.key, synth: remote.message.state.synth },
+    { fill: true, mix: true, key: 3, synth: true }
+  );
+  remote.tick(1);
+  assert.deepEqual(remote.synth, [[true, .2, .8], [false]]);
+  assert.equal(remote.message.state.fill, false);
+  assert.equal(remote.message.state.mix, false);
+  assert.equal(remote.message.state.synth, false);
+  assert.equal(remote.message.state.key, 3);
+  remote.tick(899);
+  assert.deepEqual(remote.keys, played);
+  remote.tick(1);
+  assert.deepEqual(remote.message, { connected: false });
+  assert.deepEqual(remote.keys, [...played, [null, false]]);
+});
+
+test('scale changes lift the lead key and heartbeat snapshots only reconcile releases', t => {
+  const remote = pairLeadHost(t);
+  remote.send(null, { ...released, key: 3, synth: true, gen: 2 });
+  assert.deepEqual(remote.keys, []);
+  assert.deepEqual(remote.synth, []);
+
+  remote.send(keyDown(3));
+  remote.state.scale = 1;
+  remote.tick(100);
+  assert.equal(remote.message.state.scale, 1);
+  assert.equal(remote.message.state.key, null);
+  assert.deepEqual(remote.keys, [[3, true], [null, false]]);
+
+  remote.send(keyDown(4));
+  remote.send(synthDown(2));
+  remote.send(null, { ...released, key: 3, synth: true });
+  assert.deepEqual(remote.keys, [[3, true], [null, false], [4, true]]);
+  remote.send(null, released);
+  assert.deepEqual(remote.keys, [[3, true], [null, false], [4, true], [null, false]]);
+  assert.deepEqual(remote.synth, [[true, .2, .8], [false]]);
+});
+
+test('Synth checks patch generation and local preemption lasts until lift', t => {
+  const remote = pairLeadHost(t);
+  remote.send(synthDown(1));
+  assert.deepEqual(remote.synth, []);
+  remote.send(synthDown(2));
+  remote.state.patchGen = 3;
+  remote.send(synthDown(2));
+  assert.deepEqual(remote.synth, [[true, .2, .8], [false]]);
+
+  remote.send(synthDown(3));
+  remote.host.localPatch();
+  const preempted = [[true, .2, .8], [false], [true, .2, .8], [false]];
+  remote.send(synthDown(3));
+  assert.deepEqual(remote.synth, preempted);
+  remote.send(synthUp);
+  remote.send(synthDown(3));
+  assert.deepEqual(remote.synth, [...preempted, [true, .2, .8]]);
+});
+
+test('malformed lead gestures and snapshots leave active Lead controls alone', t => {
+  const remote = pairLeadHost(t);
+  const invalidGestures = [
+    keyDown(-1), keyDown(8), keyDown(1.5), { ...keyDown(1), down: 1 }, { ...keyDown(1), extra: true },
+    synthDown(-1), synthDown(2 ** 53), { ...synthDown(2), x: 1.1 }, { ...synthDown(2), y: NaN },
+    { ...synthUp, gen: 2 }
+  ];
+  for (const gesture of invalidGestures) remote.send(gesture);
+  assert.deepEqual(remote.keys, []);
+  assert.deepEqual(remote.synth, []);
+
+  remote.send(keyDown(1));
+  remote.send(synthDown(2));
+  for (const invalid of [{ key: 8 }, { key: undefined }, { synth: 0 }, { gen: -1 }, { gen: 2 ** 53 }]) {
+    remote.send({ type: 'release' }, { ...released, ...invalid });
+  }
+  assert.deepEqual(remote.keys, [[1, true]]);
+  assert.deepEqual(remote.synth, [[true, .2, .8]]);
+});
+
+test('client snapshots track Lead lifts and clear holds on host state changes', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.addEventListener = () => {};
+  globalThis.document = { addEventListener() {} };
+  t.after(() => {
+    delete globalThis.addEventListener;
+    delete globalThis.document;
+  });
+  const messages = [], updates = [];
+  const port = { postMessage(value) { messages.push(value); }, close() {} };
+  let send;
+  const close = connect(port, {}, (_, emit) => {
+    send = emit;
+    return { update: state => updates.push(state), destroy() {} };
+  });
+  t.after(close);
+  const state = { connected: true, playing: true, mode: 'loop', scale: 0, patchGen: 2 };
+  const update = changes => {
+    Object.assign(state, changes);
+    const ticket = 'ticket-' + updates.length;
+    port.onmessage({ data: { ticket, state: { ...state } } });
+    assert.equal(messages.at(-1).ticket, ticket);
+    assert.equal(messages.at(-1).gesture, null);
+    assert.deepEqual(updates.at(-1), state);
+  };
+  const holds = () => messages.at(-1).holds;
+  update();
+  assert.deepEqual(holds(), released);
+  send(keyDown(1));
+  send(keyDown(3));
+  send(keyUp(1));
+  send(synthDown(2));
+  assert.deepEqual(holds(), { ...released, key: 3, synth: true });
+  update({ scale: 1 });
+  assert.deepEqual(holds(), { ...released, synth: true });
+  send(keyDown(5));
+  update({ patchGen: 3 });
+  assert.deepEqual(holds(), { ...released, key: 5 });
+  send(keyUp(5));
+  assert.deepEqual(holds(), released);
+  send(synthDown(3));
+  send(synthUp);
+  assert.deepEqual(holds(), released);
+  send(fillDown);
+  send(mixDown);
+  send(keyDown(7));
+  send(synthDown(3));
+  update({ playing: false });
+  assert.deepEqual(holds(), released);
+});

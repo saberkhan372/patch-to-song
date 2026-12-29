@@ -17,10 +17,10 @@ jobs:
         with:
           node-version: 24
       - name: Check syntax and test the engine
-        run: node --check engine.js && node --check project-file.js && node --check app.js && node --test tests/fill.test.mjs tests/step-fx.test.mjs tests/fm.test.mjs tests/engine.test.js tests/cuts.test.js tests/phase1-sound.test.mjs tests/phase2-fx.test.mjs tests/project-file.test.mjs
+        run: node --check engine.js && node --check project-file.js && node --check app.js && node --check remote-host.mjs && node --check remote-client.mjs && node --check remote-panel.mjs && node --check pair.mjs && node --test tests/fill.test.mjs tests/step-fx.test.mjs tests/fm.test.mjs tests/engine.test.js tests/cuts.test.js tests/phase1-sound.test.mjs tests/phase2-fx.test.mjs tests/project-file.test.mjs tests/remote-host.test.mjs
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save --no-package-lock @playwright/test@1.56.1
           npx playwright install --with-deps --only-shell chromium
       - name: Run headless E2E tests
-        run: npx playwright test tests/fill.spec.mjs tests/step-fx.spec.mjs tests/fm.spec.mjs tests/perform-fm.spec.mjs tests/perform.spec.mjs tests/e2e.spec.mjs tests/sampling.spec.mjs tests/phase1-review.spec.mjs tests/phase2-fx.spec.mjs tests/projects.spec.mjs tests/project-file.spec.mjs tests/audio-regression.spec.mjs tests/layout-matrix.spec.mjs --workers=1 --retries=0 --reporter=list
+        run: npx playwright test tests/fill.spec.mjs tests/step-fx.spec.mjs tests/fm.spec.mjs tests/perform-fm.spec.mjs tests/perform.spec.mjs tests/e2e.spec.mjs tests/sampling.spec.mjs tests/phase1-review.spec.mjs tests/phase2-fx.spec.mjs tests/projects.spec.mjs tests/project-file.spec.mjs tests/audio-regression.spec.mjs tests/layout-matrix.spec.mjs tests/studio-desk.spec.mjs tests/remote.spec.mjs tests/remote-panel.spec.mjs tests/pairing-panel.spec.mjs tests/backup-clock.spec.mjs --workers=1 --retries=0 --reporter=list
