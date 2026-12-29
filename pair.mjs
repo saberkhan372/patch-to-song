@@ -1,5 +1,5 @@
 import {mountPairing} from './pairing-panel.mjs';
-import {createHost} from './remote-host.mjs';
+import {createHost,createMultiSurface} from './remote-host.mjs';
 import {socketPort} from './port.mjs';
 
 export function installWifi(surface,play,makeHost=createHost) {
@@ -9,6 +9,12 @@ export function installWifi(surface,play,makeHost=createHost) {
   stats.textContent = 'Link stats';
   stats.hidden = true;
   const hdr = play.closest?.('header');
+  const multi = Boolean(hdr) && makeHost === createHost;
+  let slots = [];
+  const coord = multi ? createMultiSurface(surface, () => slots.filter(slot => slot.connected).length) : null;
+  const addBtn = document.createElement('button');
+  addBtn.textContent = 'Add 2nd device';
+  addBtn.hidden = true;
   let led, label;
   if (hdr) {
     const bar = document.createElement('div');
@@ -20,10 +26,11 @@ export function installWifi(surface,play,makeHost=createHost) {
     led.setAttribute('aria-hidden','true');
     led.style.cssText = 'width:9px;height:9px;border-radius:50%;flex:none;background:var(--soft)';
     label = document.createElement('span');
-    label.textContent = 'Phone remote · Ready';
+    label.textContent = multi ? 'Remote · Ready' : 'Phone remote · Ready';
     label.style.cssText = 'color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto';
-    for (const b of [button,stats]) b.style.cssText = 'min-height:30px;padding:0 10px;font-size:var(--t3);font-weight:700;white-space:nowrap';
+    for (const b of [button,stats,addBtn]) b.style.cssText = 'min-height:30px;padding:0 10px;font-size:var(--t3);font-weight:700;white-space:nowrap';
     bar.append(led,label,stats,button);
+    if (multi) bar.append(addBtn);
     hdr.after(bar);
   } else {
     play.after(button);
@@ -42,15 +49,34 @@ export function installWifi(surface,play,makeHost=createHost) {
   document.body.append(dialog);
   const summary = document.createElement('dialog');
   summary.style.cssText = dialog.style.cssText;
-  summary.innerHTML = '<h2>Phone link</h2><p></p><p></p><p></p><button>Done</button>';
+  summary.innerHTML = '<h2>Phone link</h2><div></div><button>Done</button>';
   document.body.append(summary);
-  const [latency, cues, drops] = summary.querySelectorAll('p');
+  const statsBody = summary.querySelector('div');
+  function reports() {
+    const active = slots.filter(slot => slot.connected);
+    return (active.length ? active : slots).flatMap((slot) =>
+      slot.paired && slot.host.report ? [{ device: slots.indexOf(slot) + 1, ...slot.host.report() }] : []);
+  }
   function updateStats() {
-    const s = host.report();
-    latency.textContent = s.samples ? 'Round trip · median ' + s.median + ' ms · 95th percentile ' +
-      s.p95 + ' ms (' + s.samples + ' recent replies)' : 'Waiting for a reply';
-    cues.textContent = 'Next bar · ' + s.landed + ' landed · ' + s.missed + ' missed';
-    drops.textContent = 'Expired messages · ' + s.stale;
+    const entries = reports();
+    statsBody.replaceChildren();
+    for (const s of entries) {
+      if (entries.length > 1) {
+        const heading = document.createElement('h3');
+        heading.textContent = 'Device ' + s.device;
+        statsBody.append(heading);
+      }
+      for (const line of [
+        s.samples ? 'Round trip · median ' + s.median + ' ms · 95th percentile ' +
+          s.p95 + ' ms (' + s.samples + ' recent replies)' : 'Waiting for a reply',
+        'Next bar · ' + s.landed + ' landed · ' + s.missed + ' missed',
+        'Expired messages · ' + s.stale
+      ]) {
+        const p = document.createElement('p');
+        p.textContent = line;
+        statsBody.append(p);
+      }
+    }
   }
   let refresh;
   stats.onclick = () => {
@@ -60,26 +86,42 @@ export function installWifi(surface,play,makeHost=createHost) {
   };
   summary.onclose = () => clearInterval(refresh);
   summary.querySelector('button').onclick = () => summary.close();
-  let socket;
-  const host = makeHost(surface, connected => {
-    button.textContent = connected ? 'Disconnect phone' : 'Pair phone';
-    stats.hidden = !host.report;
-    stats.textContent = connected ? 'Link stats' : 'Last link';
-    if (led && label) {
-      led.style.background = connected ? '#2FB36D' : 'var(--soft)';
-      led.style.boxShadow = connected ? '0 0 0 3px rgba(47,179,109,.28)' : 'none';
-      label.textContent = connected ? 'Phone remote · Connected' : 'Phone remote · Disconnected';
-      label.style.color = connected ? 'var(--ink)' : 'var(--soft)';
-    }
-    if (connected) { clear(); dialog.close(); }
+  let target;
+  slots = Array.from({length:multi ? 2 : 1}, (_,id) => {
+    const slot = { connected:false, paired:false, socket:null };
+    slot.host = makeHost(coord ? coord.forSlot(id) : surface, connected => {
+      slot.connected = connected;
+      if (connected) {
+        slot.paired = true;
+        if (target === slot) closeInvitation();
+      }
+      updateBar();
+    });
+    coord?.attach(slot.host);
+    return slot;
   });
+  function updateBar() {
+    const count = slots.filter(slot => slot.connected).length;
+    button.textContent = count === 2 ? 'Disconnect all' : count ? 'Disconnect phone' : 'Pair phone';
+    addBtn.hidden = count !== 1;
+    stats.hidden = !reports().length;
+    stats.textContent = count ? 'Link stats' : 'Last link';
+    if (led && label) {
+      led.style.background = count ? '#2FB36D' : 'var(--soft)';
+      led.style.boxShadow = count ? '0 0 0 3px rgba(47,179,109,.28)' : 'none';
+      label.textContent = multi
+        ? (count ? 'Remote · ' + count + (count === 1 ? ' device' : ' devices') + ' connected' : 'Remote · Ready')
+        : (count ? 'Phone remote · Connected' : 'Phone remote · Disconnected');
+      label.style.color = count ? 'var(--ink)' : 'var(--soft)';
+    }
+  }
   let countdown, deadline, code, state;
   const panel = mountPairing(root,{role:'host',onAction(action) {
     if (action === 'start' || action === 'retry') openInvitation();
-    else if (action === 'approve' && socket && code && Date.now() < deadline) {
-      socket.send(JSON.stringify({approve:code}));
+    else if (action === 'approve' && target?.socket && code && Date.now() < deadline) {
+      target.socket.send(JSON.stringify({approve:code}));
       code = null;
-    } else stop();
+    } else cancelInvitation();
   }});
   function show(next) {
     state = next;
@@ -97,41 +139,62 @@ export function installWifi(surface,play,makeHost=createHost) {
     code = null;
     show({phase:'idle'});
   }
-  function stop() {
-    const old = socket;
-    socket = null;
-    host.disconnect();
-    old?.close();
+  function closeInvitation() {
+    target = null;
     clear();
     dialog.close();
   }
-  dialog.oncancel = stop;
-  button.onclick = () => {
-    if (socket) return stop();
+  function closeSocket(slot) {
+    const ws = slot.socket;
+    slot.socket = null;
+    ws?.close();
+  }
+  function cancelInvitation() {
+    if (target) closeSocket(target);
+    closeInvitation();
+  }
+  function stop() {
+    if (coord) coord.disconnect();
+    else slots[0].host.disconnect();
+    for (const slot of slots) closeSocket(slot);
+    closeInvitation();
+  }
+  dialog.oncancel = cancelInvitation;
+  function invite() {
+    target = slots.find(slot => !slot.connected);
+    if (!target) return;
     clear();
     dialog.showModal();
+  }
+  button.onclick = () => {
+    if (slots.some(slot => slot.connected)) return stop();
+    invite();
   };
+  addBtn.onclick = invite;
   function openInvitation() {
-    if (socket) return;
+    const slot = target;
+    if (!slot || slot.socket) return;
     clear();
     show({phase:'opening'});
-    const ws = socket = new WebSocket('ws://' + location.host + '/link');
+    const ws = slot.socket = new WebSocket('ws://' + location.host + '/link');
     ws.onclose = () => {
-      if (socket !== ws) return;
-      socket = null;
-      host.disconnect();
-      clear();
-      if (dialog.open) show({phase:'disconnected'});
+      if (slot.socket !== ws) return;
+      slot.socket = null;
+      slot.host.disconnect();
+      if (target === slot) {
+        clear();
+        show({phase:'disconnected'});
+      }
     };
     function tick() {
       if (state.phase === 'invite' || state.phase === 'confirm')
         panel.update({...state,secondsLeft:Math.max(0,Math.ceil((deadline-Date.now())/1000))});
     }
     ws.onmessage = event => {
-      if (ws !== socket) return;
+      if (ws !== slot.socket) return;
       const m = JSON.parse(event.data);
       if (m.error || m.expired) {
-        socket = null;
+        closeSocket(slot);
         clear();
         show(m.expired ? {phase:'expired'} : {phase:'error',reason:m.error.includes('Another')?'busy':m.error});
       } else if (m.rows) {
@@ -149,10 +212,11 @@ export function installWifi(surface,play,makeHost=createHost) {
         code = m.code;
         show({phase:'confirm',code});
         tick();
-      } else if (m.paired) host.pair(socketPort(ws));
+      } else if (m.paired) slot.host.pair(socketPort(ws));
     };
   }
   addEventListener('pagehide',stop);
   document.addEventListener('visibilitychange',() => { if (document.hidden) stop(); });
-  return host;
+  if (!coord) return slots[0].host;
+  return { ...coord, disconnect:stop, report:reports };
 }

@@ -451,7 +451,7 @@ for (const [width, height, wideFont] of VIEWPORTS) {
           const r = e.getBoundingClientRect();
           const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
           return {
-            name: e.dataset.pattern != null ? 'pat-' + e.dataset.pattern : e.dataset.key != null ? 'key-' + e.dataset.key : e.dataset.control || e.className,
+            name: e.dataset.pattern != null ? 'pat-' + e.dataset.pattern : e.dataset.key != null ? 'key-' + e.dataset.key : e.dataset.pad != null ? 'pad-' + e.dataset.pad : e.dataset.control || e.className,
             w: Math.round(r.width),
             h: Math.round(r.height),
             out: r.left < rr.left - 1 || r.right > rr.right + 1 || r.top < rr.top - 1 || r.bottom > rr.bottom + 1,
@@ -486,6 +486,19 @@ for (const [width, height, wideFont] of VIEWPORTS) {
       expect(Math.min(...leadAudit.rects.filter((x) => x.name.startsWith('key-')).map((x) => x.w))).toBeGreaterThanOrEqual(60);
       expect(Math.min(...leadAudit.rects.filter((x) => x.name.startsWith('key-')).map((x) => x.h))).toBeGreaterThanOrEqual(56);
       expect(leadAudit.rects.find((x) => x.name === 'synth').h).toBeGreaterThanOrEqual(128);
+
+      await page.locator('.rm-mode-btn[data-mode="pads"]').click();
+      expect(await page.locator('.p2s-remote').getAttribute('data-panel-mode')).toBe('pads');
+      const padsAudit = await auditSelectors('.rm-pad, .rm-padfx-xy, .rm-rel');
+      expect(padsAudit.scrollX).toBeLessThanOrEqual(1);
+      expect(padsAudit.scrollY).toBeLessThanOrEqual(1);
+      expect(padsAudit.outCount).toBe(0);
+      expect(padsAudit.blocked).toEqual([]);
+      expect(padsAudit.overlaps).toBe(0);
+      expect(Math.min(...padsAudit.rects.filter((x) => x.name.startsWith('pad-')).map((x) => x.w))).toBeGreaterThanOrEqual(60);
+      expect(Math.min(...padsAudit.rects.filter((x) => x.name.startsWith('pad-')).map((x) => x.h))).toBeGreaterThanOrEqual(56);
+      expect(padsAudit.rects.find((x) => x.name === 'padFx').h).toBeGreaterThanOrEqual(128);
+
       await page.locator('.rm-mode-btn[data-mode="groove"]').click();
       expect(await page.locator('.p2s-remote').getAttribute('data-panel-mode')).toBe('groove');
     }
@@ -514,7 +527,7 @@ test('iPad Lead Console plays keys, glides, latches, sweeps Synth XY with patchG
   }));
 
   await expect(page.locator('.p2s-remote')).toHaveAttribute('data-panel-mode', 'lead');
-  await expect(page.locator('.rm-scale-pill')).toHaveText('Major');
+  await expect(page.locator('.rm-lead-keys-card .rm-scale-pill')).toHaveText('Major');
   await expect(page.locator('.rm-key[data-key="2"] .rm-key-note')).toHaveText('C#');
   await expect(page.locator('.rm-lead-synth-card .rm-ax-top')).toHaveText('Sharp FM');
 
@@ -555,6 +568,83 @@ test('iPad Lead Console plays keys, glides, latches, sweeps Synth XY with patchG
   await page.locator('.rm-mode-btn[data-mode="groove"]').click();
   expect(await page.evaluate(() => remoteHarness.getTrace())).toEqual([{ type: 'release' }]);
   await expect(page.locator('.p2s-remote')).toHaveAttribute('data-panel-mode', 'groove');
+  expect(errors).toEqual([]);
+});
+
+test('iPad Pads Bank triggers multi-touch sample pads, sweeps Pad FX with fxGen, and respects Mac FX preemption', async ({ page, remoteURL }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const errors = await openPanel(page, remoteURL);
+  await page.evaluate(() => remoteHarness.update({
+    connected: true, playing: true, mode: 'loop', bpm: 120,
+    pads: ['Kick', 'Snare', 'Hat', 'Chord', null, null, null, null],
+    fxName: 'Chorus', fxOn: true, fxGen: 3, padFx: false,
+  }));
+
+  await page.locator('.rm-mode-btn[data-mode="pads"]').click();
+  await expect(page.locator('.p2s-remote')).toHaveAttribute('data-panel-mode', 'pads');
+  await expect(page.locator('.rm-pad[data-pad="0"]')).toBeEnabled();
+  await expect(page.locator('.rm-pad[data-pad="4"]')).toBeDisabled();
+  await expect(page.locator('.rm-pads-fx-card .rm-scale-pill')).toHaveText('Chorus');
+
+  // Simultaneous multi-touch hits on Pad 1 + Pad 4 while sweeping Pad FX XY
+  const p0 = await page.locator('.rm-pad[data-pad="0"]').boundingBox();
+  const p3 = await page.locator('.rm-pad[data-pad="3"]').boundingBox();
+  const fx = await page.locator('.rm-padfx-xy').boundingBox();
+  await ptr(page, '.rm-pad[data-pad="0"]', 'pointerdown', { pointerId: 1, clientX: p0.x + p0.width / 2, clientY: p0.y + p0.height / 2 });
+  await ptr(page, '.rm-pad[data-pad="3"]', 'pointerdown', { pointerId: 2, clientX: p3.x + p3.width / 2, clientY: p3.y + p3.height / 2 });
+  await ptr(page, '.rm-padfx-xy', 'pointerdown', { pointerId: 3, clientX: fx.x + fx.width * 0.6, clientY: fx.y + fx.height * 0.3 });
+  await ptr(page, 'window', 'pointerup', { pointerId: 3, clientX: fx.x + fx.width * 0.6, clientY: fx.y + fx.height * 0.3 });
+
+  const trace = await page.evaluate(() => remoteHarness.getTrace());
+  expect(trace[0]).toEqual({ type: 'pad', i: 0 });
+  expect(trace[1]).toEqual({ type: 'pad', i: 3 });
+  expect(trace[2]).toMatchObject({ type: 'padFx', down: true, gen: 3 });
+  expect(trace[3]).toEqual({ type: 'padFx', down: false });
+
+  // Mac fxGen bump releases active Pad FX drag cleanly
+  await page.evaluate(() => remoteHarness.clearTrace());
+  await ptr(page, '.rm-padfx-xy', 'pointerdown', { pointerId: 4, clientX: fx.x + fx.width * 0.4, clientY: fx.y + fx.height * 0.5 });
+  await expect(page.locator('.rm-padfx-xy')).toHaveClass(/is-active/);
+  await page.evaluate(() => remoteHarness.update({ fxGen: 4, padFx: false }));
+  await expect(page.locator('.rm-padfx-xy')).not.toHaveClass(/is-active/);
+  expect(errors).toEqual([]);
+});
+
+test('second tablet defaults to Pads, shows P2 badge, and dims busy controls owned by P1', async ({ page, remoteURL }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const errors = await openPanel(page, remoteURL);
+  await page.evaluate(() => remoteHarness.update({
+    connected: true, playing: true, mode: 'loop', bpm: 120,
+    slot: 1, peers: 2,
+    pads: ['Kick', 'Snare', 'Hat', null, null, null, null, null],
+    busy: { fill: true, mix: true, key: true, synth: true, padFx: true },
+  }));
+
+  await expect(page.locator('.p2s-remote')).toHaveAttribute('data-panel-mode', 'pads');
+  await expect(page.locator('.rm-peer-pill')).toHaveText('P2');
+  await expect(page.locator('.rm-padfx-xy')).toHaveClass(/is-busy/);
+  await expect(page.locator('.rm-padfx-xy .rm-xy-idle')).toHaveText('In use · P1');
+
+  // Competing drag on busy Pad FX emits nothing, while one-shot Pad 1 still triggers freely
+  await page.evaluate(() => remoteHarness.clearTrace());
+  const fx = await page.locator('.rm-padfx-xy').boundingBox();
+  const p0 = await page.locator('.rm-pad[data-pad="0"]').boundingBox();
+  await ptr(page, '.rm-padfx-xy', 'pointerdown', { pointerId: 1, clientX: fx.x + fx.width / 2, clientY: fx.y + fx.height / 2 });
+  await ptr(page, '.rm-pad[data-pad="0"]', 'pointerdown', { pointerId: 2, clientX: p0.x + p0.width / 2, clientY: p0.y + p0.height / 2 });
+  expect(await page.evaluate(() => remoteHarness.getTrace())).toEqual([{ type: 'pad', i: 0 }]);
+
+  // Switching to Lead and Groove shows busy pills and blocks competing touches until cleared
+  await page.locator('.rm-mode-btn[data-mode="lead"]').click();
+  await expect(page.locator('.rm-busy-pill')).toHaveText('In use · P1');
+  await expect(page.locator('.rm-synth-xy')).toHaveClass(/is-busy/);
+  await page.locator('.rm-mode-btn[data-mode="groove"]').click();
+  await expect(page.locator('.rm-fill')).toHaveClass(/is-busy/);
+  await expect(page.locator('.rm-xy-wrap')).toHaveClass(/is-busy/);
+
+  // Releasing busy unlocks immediately
+  await page.evaluate(() => remoteHarness.update({ busy: { fill: false, mix: false, key: false, synth: false, padFx: false } }));
+  await expect(page.locator('.rm-fill')).not.toHaveClass(/is-busy/);
+  await expect(page.locator('.rm-xy-wrap')).not.toHaveClass(/is-busy/);
   expect(errors).toEqual([]);
 });
 

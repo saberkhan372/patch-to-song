@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHost } from '../remote-host.mjs';
+import { createHost, createMultiSurface } from '../remote-host.mjs';
 import { connect } from '../remote-client.mjs';
 
 const cue = {type:'cue',pattern:2};
@@ -203,7 +203,7 @@ const keyDown = i => ({ type: 'key', i, down: true });
 const keyUp = i => ({ type: 'key', i, down: false });
 const synthDown = gen => ({ type: 'synth', down: true, x: .2, y: .8, gen });
 const synthUp = { type: 'synth', down: false };
-const released = { fill: false, mix: false, key: null, synth: false };
+const released = { fill: false, mix: false, key: null, synth: false, padFx: false };
 
 function pairLeadHost(t) {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 });
@@ -373,4 +373,196 @@ test('client snapshots track Lead lifts and clear holds on host state changes', 
   send(synthDown(3));
   update({ playing: false });
   assert.deepEqual(holds(), released);
+
+  update({ playing: true, fxGen: 4 });
+  send({ type: 'padFx', down: true, x: .3, y: .7, gen: 4 });
+  assert.deepEqual(holds(), { ...released, padFx: true });
+  update({ fxGen: 5 });
+  assert.deepEqual(holds(), released);
+  send({ type: 'padFx', down: true, x: .3, y: .7, gen: 5 });
+  send({ type: 'release' });
+  assert.deepEqual(holds(), released);
+});
+
+const pad = i => ({ type: 'pad', i });
+const fxDown = gen => ({ type: 'padFx', down: true, x: .3, y: .7, gen });
+const fxUp = { type: 'padFx', down: false };
+
+function connectFakeHost(t, surface, coord) {
+  let message, seq = 0;
+  const port = { postMessage(value) { message = value; }, close() {} };
+  const host = createHost(surface, () => {}, Date.now);
+  coord?.attach(host);
+  t.after(() => host.disconnect());
+  assert.ok(host.pair(port));
+  return {
+    host,
+    get message() { return message; },
+    send(gesture, holds, ticket = message.ticket) {
+      port.onmessage({ data: { ticket, seq: ++seq, gesture, holds } });
+    }
+  };
+}
+
+function performanceSurface(t) {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 0 });
+  const state = { playing: true, mode: 'loop', queued: null, fill: false, patchGen: 2, fxGen: 4 };
+  const calls = [];
+  const surface = {
+    state: () => ({ ...state }),
+    pad: i => calls.push(['pad', i]),
+    fill(down) { state.fill = down; calls.push(['fill', down]); },
+    mix(down, ...xy) { calls.push(['mix', down, ...xy]); return down; },
+    key: (i, down) => calls.push(['key', i, down]),
+    synth(down, ...xy) { calls.push(['synth', down, ...xy]); return down; },
+    padFx(down, ...xy) { calls.push(['padFx', down, ...xy]); return down; }
+  };
+  return { surface, state, calls, tick: ms => t.mock.timers.tick(ms) };
+}
+
+test('valid one-shot pad taps fire once and tickets become stale at 600ms', t => {
+  const { surface, calls, tick } = performanceSurface(t);
+  const remote = connectFakeHost(t, surface);
+  const { ticket } = remote.message;
+  for (const i of [-1, 8, 1.5]) remote.send(pad(i));
+  remote.send({ ...pad(3), extra: true });
+  tick(599);
+  remote.send(pad(0), released, ticket);
+  tick(1);
+  remote.send(pad(1), released, ticket);
+  remote.send(pad(7), released);
+  tick(100);
+  assert.deepEqual(calls.filter(([type]) => type === 'pad'), [['pad', 0], ['pad', 7]]);
+  assert.equal(remote.host.report().stale, 1);
+});
+
+test('Pad FX checks generation, lifts on idle and reconciliation, and honors local preemption', t => {
+  const { surface, state, calls, tick } = performanceSurface(t);
+  const remote = connectFakeHost(t, surface);
+  const fxCalls = () => calls.filter(([type]) => type === 'padFx');
+  const start = ['padFx', true, .3, .7], stop = ['padFx', false];
+
+  remote.send(fxDown(3));
+  assert.deepEqual(fxCalls(), []);
+  remote.send(fxDown(4));
+  tick(599);
+  assert.equal(remote.message.state.padFx, true);
+  assert.deepEqual(fxCalls(), [start]);
+  tick(1);
+  assert.equal(remote.message.state.padFx, false);
+  assert.deepEqual(fxCalls(), [start, stop]);
+
+  remote.send(fxDown(4));
+  remote.send(null, { ...released, padFx: true });
+  assert.deepEqual(fxCalls().slice(2), [start]);
+  remote.send(null, released);
+  assert.deepEqual(fxCalls().slice(2), [start, stop]);
+
+  remote.send(fxDown(4));
+  state.fxGen++;
+  remote.send(fxDown(4));
+  assert.deepEqual(fxCalls().slice(4), [start, stop]);
+  remote.send(fxDown(5));
+  remote.host.localFx();
+  remote.send(fxDown(5));
+  assert.deepEqual(fxCalls().slice(6), [start, stop]);
+  remote.send(fxUp);
+  remote.send(fxDown(5));
+  assert.deepEqual(fxCalls().slice(6), [start, stop, start]);
+});
+
+test('companion heartbeats and disconnects release only controls owned by that slot', t => {
+  const { surface, state, calls, tick } = performanceSurface(t);
+  const coord = createMultiSurface(surface);
+  const a = connectFakeHost(t, coord.forSlot(0), coord);
+  const b = connectFakeHost(t, coord.forSlot(1), coord);
+  a.send(fillDown);
+  a.send(mixDown);
+  b.send(keyDown(2));
+  b.send(synthDown(2));
+  b.send(fxDown(4));
+  b.send(null, { ...released, key: 2, synth: true, padFx: true });
+  tick(100);
+  assert.equal(a.message.state.fill, true);
+  assert.equal(b.message.state.fill, false);
+
+  calls.length = 0;
+  b.host.disconnect();
+  assert.deepEqual(calls, [['key', null, false], ['synth', false], ['padFx', false]]);
+  assert.equal(state.fill, true);
+  tick(100);
+  assert.equal(a.message.state.mix, true);
+
+  coord.reset();
+  assert.deepEqual(calls.slice(3), [['fill', false], ['mix', false]]);
+  assert.equal(state.fill, false);
+});
+
+test('first-touch keeps shared controls until release and reports busy + slot + peers', t => {
+  const { surface, calls, tick } = performanceSurface(t);
+  let peers = 2;
+  const coord = createMultiSurface(surface, () => peers);
+  const a = connectFakeHost(t, coord.forSlot(0), coord);
+  const b = connectFakeHost(t, coord.forSlot(1), coord);
+
+  a.send(fillDown);
+  a.send(mixDown);
+  a.send(keyDown(1));
+  a.send(synthDown(2));
+  a.send(fxDown(4));
+  tick(100);
+
+  assert.equal(a.message.state.slot, 0);
+  assert.equal(a.message.state.peers, 2);
+  assert.deepEqual(a.message.state.busy, { fill: false, mix: false, key: false, synth: false, padFx: false });
+  assert.equal(b.message.state.slot, 1);
+  assert.equal(b.message.state.peers, 2);
+  assert.deepEqual(b.message.state.busy, { fill: true, mix: true, key: true, synth: true, padFx: true });
+
+  // Competing touches from slot B are cleanly rejected without jumping; one-shot pad still works
+  calls.length = 0;
+  b.send(fillDown);
+  b.send({ type: 'mix', down: true, x: .9, y: .1 });
+  b.send(keyDown(5));
+  b.send({ type: 'synth', down: true, x: .9, y: .1, gen: 2 });
+  b.send({ type: 'padFx', down: true, x: .9, y: .1, gen: 4 });
+  b.send(pad(3));
+  assert.deepEqual(calls, [['pad', 3]]);
+  tick(100);
+  assert.equal(b.message.state.key, null);
+  assert.equal(b.message.state.mix, false);
+  assert.equal(b.message.state.synth, false);
+  assert.equal(b.message.state.padFx, false);
+
+  // Lifting on A clears busy so B can take over cleanly on a fresh touch
+  calls.length = 0;
+  a.send({ type: 'release' });
+  tick(100);
+  assert.deepEqual(b.message.state.busy, { fill: false, mix: false, key: false, synth: false, padFx: false });
+  b.send({ type: 'mix', down: false });
+  b.send(synthUp);
+  b.send(fxUp);
+  calls.length = 0;
+  b.send(mixDown);
+  b.send(keyDown(5));
+  b.send(synthDown(2));
+  b.send(fxDown(4));
+  assert.deepEqual(calls, [
+    ['mix', true, .2, .8], ['key', 5, true], ['synth', true, .2, .8], ['padFx', true, .3, .7]
+  ]);
+  tick(100);
+  assert.deepEqual(a.message.state.busy, { fill: false, mix: true, key: true, synth: true, padFx: true });
+
+  // Local Mac preemption clears ownership and busy on both slots
+  calls.length = 0;
+  coord.localMix();
+  coord.localPatch();
+  coord.localFx();
+  coord.localFill();
+  b.send(mixDown);
+  b.send(synthDown(2));
+  b.send(fxDown(4));
+  assert.deepEqual(calls, []);
+  tick(100);
+  assert.deepEqual(a.message.state.busy, { fill: false, mix: false, key: true, synth: false, padFx: false });
 });
