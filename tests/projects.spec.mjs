@@ -119,3 +119,133 @@ test('Export file and Import file preserve FX sends and edited drums without ove
   await p.waitForFunction(() => window.app?.ui.ready);
   expect(await p.evaluate(() => [app.S.kit, app.S.fx.type, app.S.pads[1].send])).toEqual([2, 3, 0.65]);
 });
+
+const readBook = (p) => p.evaluate(async () => {
+  const db = await new Promise((resolve) => { const r = indexedDB.open('patch-to-song'); r.onsuccess = () => resolve(r.result); });
+  const read = (k) => new Promise((resolve) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => resolve(r.result); });
+  const l = await read('library'), out = [];
+  for (const e of l.entries) out.push([e.name, (await read(e.id))?.s.bpm, e.id === l.active]);
+  db.close();
+  return out;
+});
+
+test('Demo URL consumes query param on load and edited demo survives reload and a second Demo', async ({ page: p, appURL }) => {
+  await loadApp(p, appURL + '?demo=ratchet-teeth');
+  expect(new URL(p.url()).searchParams.has('demo')).toBe(false);
+  await p.locator('#bpm').press('Home');
+  await library(p);
+  await p.reload();
+  await p.waitForFunction(() => window.app?.ui.ready);
+  expect(await bpm(p)).toBe(60);
+
+  // Loading Demo a second time preserves the 60 BPM edited demo as a backup
+  await p.click('#appMenu summary');
+  await p.click('#demoSong');
+  await library(p);
+  await p.reload();
+  await p.waitForFunction(() => window.app?.ui.ready);
+  const entries = await readBook(p);
+  expect(entries.some((x) => x[1] === 60)).toBe(true);
+});
+
+test('Full browser storage keeps Export file available and rescues pending edits into a clean context', async ({ page: p, browser, appURL }) => {
+  await p.locator('#bpm').press('End');
+  await p.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (data, key) {
+      if (key === 'work') throw new DOMException('Full', 'QuotaExceededError');
+      return put.apply(this, arguments);
+    };
+  });
+  await p.click('#appMenu summary');
+  await p.click('#myProjects');
+  await expect(p.locator('#exportProject')).toBeVisible();
+  await expect(p.locator('#exportProject')).toBeEnabled();
+  await expect(p.locator('#newProject')).toBeDisabled();
+  await expect(p.locator('#copyProject')).toBeDisabled();
+  await expect(p.locator('#importProject')).toBeDisabled();
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.click('#exportProject')]);
+  const rescuedPath = await dl.path();
+
+  // Verify the rescued file imports cleanly into a brand-new browser context with the pending 160 BPM edit
+  const clean = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+  try {
+    const p2 = await clean.newPage();
+    await loadApp(p2, appURL);
+    await library(p2);
+    await Promise.all([p2.waitForEvent('load'), p2.setInputFiles('#importProjectFile', rescuedPath)]);
+    await p2.waitForFunction(() => window.app?.ui.ready);
+    expect(await bpm(p2)).toBe(160);
+  } finally {
+    await clean.close();
+  }
+});
+
+test('Import from a demo link, cancel during read, size guard, and typed export name all behave safely', async ({ page: p, appURL }) => {
+  // Typed name persists to both exported file and local library
+  await p.locator('#bpm').press('End');
+  await library(p);
+  await p.fill('#projectName', 'My edit');
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.click('#exportProject')]);
+  expect(dl.suggestedFilename()).toBe('My edit.patchsong');
+  const exportedPath = await dl.path();
+  await p.click('#closeProjects');
+  await library(p);
+  await expect(p.locator('#projectName')).toHaveValue('My edit');
+
+  // Oversized file is rejected before allocating arrayBuffer
+  await p.evaluate(() => {
+    Object.defineProperty(File.prototype, 'size', { configurable: true, get() { return 129 * 1024 * 1024; } });
+    window._origArrayBuffer = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () { window._readAttempted = true; throw new Error('large allocation'); };
+  });
+  await p.setInputFiles('#importProjectFile', { name: 'large.zip', mimeType: 'application/zip', buffer: Buffer.from('stub') });
+  await expect(p.locator('#projectStatus')).toContainText('too big');
+  expect(await p.evaluate(() => !!window._readAttempted)).toBe(false);
+
+  // Restore File prototype, then verify Escape cancels a pending file read
+  await p.evaluate(() => {
+    delete File.prototype.size;
+    const orig = window._origArrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await new Promise((r) => (window._releaseRead = r));
+      return orig.call(this);
+    };
+  });
+  await p.setInputFiles('#importProjectFile', exportedPath);
+  await p.waitForFunction(() => !!window._releaseRead);
+  await p.keyboard.press('Escape');
+  await expect(p.locator('#projects')).toBeHidden();
+  const reloaded = p.waitForEvent('load', { timeout: 1500 }).then(() => true, () => false);
+  await p.evaluate(() => window._releaseRead());
+  expect(await reloaded).toBe(false);
+
+  // Importing from a ?demo=ratchet-teeth link activates the imported 160 BPM file, not the demo
+  await loadApp(p, appURL + '?demo=ratchet-teeth');
+  await library(p);
+  await Promise.all([p.waitForEvent('load'), p.setInputFiles('#importProjectFile', exportedPath)]);
+  await p.waitForFunction(() => window.app?.ui.ready);
+  expect(await bpm(p)).toBe(160);
+});
+
+test('Reopening an untouched demo adds no backups, and one changed step is always kept', async ({ page: p, appURL }) => {
+  const names = async () => (await readBook(p)).map((e) => e[0]).filter((n) => n.includes('before demo')).length;
+  const flush = async () => { await library(p); await expect(p.locator('#projects')).not.toHaveAttribute('aria-busy', 'true'); await p.click('#closeProjects'); };
+  const menuDemo = async () => { await p.click('#appMenu summary'); await p.click('#demoSong'); };
+  for (let i = 0; i < 3; i++) { await loadApp(p, appURL + '?demo=ratchet-teeth'); await flush(); }
+  expect(await names()).toBe(1); // the starter song it replaced the first time
+  await loadApp(p, appURL); // a plain reload, then Demo from the menu, having played it
+  await p.click('#play'); await p.waitForFunction(() => app.ui.snap?.step >= 4); await p.click('#play');
+  await menuDemo(); await flush();
+  expect(await names()).toBe(1);
+
+  await p.click('#tPads');
+  await p.locator('#grid button[data-s="1"]').first().click(); // one step is enough to be yours
+  const mine = await p.evaluate(() => JSON.stringify(app.S.pats));
+  await flush();
+  await loadApp(p, appURL + '?demo=ratchet-teeth'); await flush();
+  expect(await names()).toBe(2);
+  await library(p);
+  await switchTo(p, p.getByRole('button', { name: /before demo/ }).first());
+  expect(await p.evaluate(() => JSON.stringify(app.S.pats))).toBe(mine);
+});
