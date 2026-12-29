@@ -7,6 +7,7 @@ const INS = ['osc.pitch', 'osc.mod', 'lfo.rate', 'env.gate', 'filter.in', 'filte
 const SCALES = [[0, 3, 5, 7, 10], [0, 2, 4, 7, 9], [0, 2, 5, 7, 10], [0, 3, 5, 8, 10], [0, 2, 5, 7, 9]]; // Minor, Major, Open, Deep, Folk
 const degToOct = (d, scale) => ((SCALES[scale] || SCALES[0])[d % 5] + 12 * Math.floor(d / 5)) / 12;
 
+const STEP_FX_SEND = .85; // how much of a marked step goes to Pad FX, when its pad sends less
 class SongEngine {
   constructor(sr, emit) {
     this.sr = sr; this.emit = emit || (() => {});
@@ -28,7 +29,7 @@ class SongEngine {
     this.rng = 0x12345678;
     this.playing = false; this.mode = 'loop'; this.patchOn = true; this.swing = 0;
     this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
-    this.pats = []; this.acc = []; this.cur = 0; this.queued = null; this.song = [];
+    this.pats = []; this.acc = []; this.fxSteps = []; this.cur = 0; this.queued = null; this.song = [];
     this.pads = []; this.voices = []; this.buses = []; this.bus = null; // a bus is one playing song part, so its move reaches its own sounds only
     this.samples = Object.create(null); // ids can come from a link, so no inherited names
     this.loom = null;
@@ -248,8 +249,8 @@ class SongEngine {
     if (this.mode === 'song' && !this.song[this.block]) { this.halt(true); return; } // the playing part was removed
     if (this.mode === 'song') this.moveTick(s);
     if (s % 4 === 0) this.beatMark = this.total;
-    const rows = this.pats[this.cur], accs = this.acc && this.acc[this.cur], mute = this.mode === 'song' ? this.song[this.block].mute : 0;
-    if (rows) for (let i = 0; i < 8; i++) if (rows[i] >> s & 1 && !(mute >> i & 1)) this.hit(i, !!(accs && (accs[i] >> s & 1)));
+    const rows = this.pats[this.cur], accs = this.acc && this.acc[this.cur], fxs = this.fxSteps && this.fxSteps[this.cur], mute = this.mode === 'song' ? this.song[this.block].mute : 0;
+    if (rows) for (let i = 0; i < 8; i++) if (rows[i] >> s & 1 && !(mute >> i & 1)) this.hit(i, !!(accs && (accs[i] >> s & 1)), !!(fxs && (fxs[i] >> s & 1)));
   }
   // A move is a letter (f filter, v volume) and 17 heights from 0 to z, spread evenly over the part. z is fully open.
   static move(mv, t) {
@@ -289,7 +290,7 @@ class SongEngine {
     if (b.x === 1 && b.v0 === 1 && b.v1 === 1 && !(b === this.bus && this.song[this.block]?.mv)) { b.on = false; b.s1 = b.s2 = b.e1 = b.e2 = 0; }
     return y;
   }
-  hit(i, accent = false) {
+  hit(i, accent = false, stepFx = false) { // stepFx: this pattern step is marked to throw into Pad FX. Hits played by hand never are
     const pad = this.pads[i], part = this.playing && this.mode === 'song' ? this.song[this.block] : null;
     const smp = pad && (part && part.tr && SongEngine.follows(pad) && this.samples[pad.sid + '@' + part.tr] || this.samples[pad.sid]);
     if (!smp) return;
@@ -298,7 +299,7 @@ class SongEngine {
     const rate = Math.pow(2, pad.semi / 12) * smp.sr / this.sr;
     const gain = pad.gain * (accent ? 1.38 : 1);
     const send = Math.max(0, Math.min(1, +(pad.send || 0)));
-    this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain, send, fade: 0, age: 0, bus: part ? this.bus : null });
+    this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain, send, stepFx: !!stepFx, fade: 0, age: 0, bus: part ? this.bus : null });
   }
   clearPadFx() { // an effect that has been switched or left off must not play old sound when it comes back
     this.pfxDel.fill(0); this.pfxCh.fill(0); this.pfxAp.fill(0);
@@ -885,7 +886,8 @@ class SongEngine {
         s *= Math.min(1, ++q.age / 32, left / 64);
         if (q.fade) { s *= q.fade; q.fade -= 1 / 150; if (q.fade <= 0) { this.voices.splice(j, 1); continue; } }
         const g = s * q.gain;
-        const snd = Math.max(0, Math.min(1, +(this.pads[q.pad]?.send ?? q.send ?? 0)));
+        const base = Math.max(0, Math.min(1, +(this.pads[q.pad]?.send ?? q.send ?? 0)));
+        const snd = q.stepFx ? Math.min(1, Math.max(STEP_FX_SEND, base + .35)) : base;
         if (q.bus) q.bus.n = 1;
         if (q.bus && q.bus.on) { q.bus.sum += g; q.bus.sSum += g * snd; }
         else { pads += g; padSendIn += g * snd; }
