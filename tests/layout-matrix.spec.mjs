@@ -393,3 +393,73 @@ for (const [width, height] of [
     });
   });
 }
+
+for (const [width, height, minKeyW] of [
+  [320, 568, 34],
+  [360, 740, 39],
+  [390, 844, 42],
+  [667, 375, 44],
+]) {
+  test.describe('phone hand bar ' + width + '×' + height, () => {
+    test.use({ viewport: { width, height } });
+    test('note keys and 16-step buttons stay wide and playable with Pad FX off and in use', async ({ page: p }) => {
+      const checkKeys = async (label) => {
+        const keys = await p.locator('#keys button').evaluateAll((els) =>
+          els.map((e) => {
+            const r = e.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return {
+              w: r.width,
+              h: r.height,
+              inView: r.left >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
+              hit: !!hit && (e === hit || e.contains(hit)),
+            };
+          })
+        );
+        expect(keys, label).toHaveLength(8);
+        for (const k of keys) {
+          expect(k.w, label).toBeGreaterThanOrEqual(minKeyW);
+          expect(k.h, label).toBeGreaterThanOrEqual(36);
+          expect(k.inView, label).toBe(true);
+          expect(k.hit, label).toBe(true);
+        }
+        expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), label).toBeLessThanOrEqual(1);
+      };
+
+      // Pad FX off ("FX") across Patch, Pattern, and Song
+      await expect(p.locator('#fxBtn')).toHaveText('FX');
+      await checkKeys('Patch FX off');
+      await p.tap('#tPads');
+      await checkKeys('Pattern FX off');
+      await p.tap('#tSong');
+      await checkKeys('Song FX off');
+      await p.tap('#tPatch');
+
+      // Pad FX in use ("FX · Sync") across Patch, Pattern, and Song
+      await p.evaluate(() => app.dispatchFxAction({ type: 'setPadSend', pad: 1, send: 0.5 }));
+      await expect(p.locator('#fxBtn')).toHaveClass(/hot/);
+      await expect(p.locator('#fxBtn')).toHaveText('FX · Sync');
+      await checkKeys('Patch FX on');
+      await p.tap('#tPads');
+      await checkKeys('Pattern FX on');
+      await p.tap('#tSong');
+      await checkKeys('Song FX on');
+      await p.tap('#tPatch');
+
+      // Switch to Steps and verify the 16-step row also stays full-width and unobstructed
+      await p.tap('#mSteps');
+      const steps = await p.locator('#handSteps button[data-hs]').evaluateAll((els) =>
+        els.map((e) => {
+          const r = e.getBoundingClientRect();
+          return { w: r.width, h: r.height, inView: r.left >= -1 && r.right <= innerWidth + 1 };
+        })
+      );
+      expect(steps).toHaveLength(16);
+      for (const s of steps) {
+        expect(s.w).toBeGreaterThanOrEqual(minKeyW);
+        expect(s.inView).toBe(true);
+      }
+      expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    });
+  });
+}

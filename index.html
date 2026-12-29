@@ -634,6 +634,16 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #deck{flex-wrap:wrap}#padsWrap{flex:1 0 100%}#pads{flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
   #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
 }
+@media(max-width:600px){
+  #deck .pad{height:44px}
+  #handBar{gap:4px 8px;padding:4px 8px 5px}
+  #handBar #fxBtn{margin-left:auto}
+  #handMode button,#handBar #fxBtn{min-height:30px;height:30px}
+  #keys,#handSteps{flex:1 0 100%;order:2;gap:3px}
+  #keys button{min-height:44px}
+  #handSteps button[data-hs]{min-height:32px}
+  #keys small{display:none}
+}
 @media(max-width:520px){#edit .params{grid-template-columns:repeat(3,minmax(0,1fr))}#drumSculpt{flex-wrap:wrap}}
 /* Tall touch displays have room to play the rack and the pattern together. */
 @media (any-pointer:coarse) and (min-width:761px) and (min-height:850px){

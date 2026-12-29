@@ -2532,7 +2532,7 @@ function edit() {
     S.pads[ui.pad] = null;
     preserveDep(previous);
     pruneDeps();
-    sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar();
+    sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar(); syncFxBtn(); if (ui.fxOpen) renderFxSends();
   });
   const more = el('details', { className: 'more' }, el('summary', { textContent: '⋯', title: 'More pad actions' }), el('div', { className: 'menu' }, ...lin, frz, ...kf, rev, ...rst, clr));
   if (p.send == null) p.send = 0;
