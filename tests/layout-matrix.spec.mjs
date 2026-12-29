@@ -393,3 +393,51 @@ for (const [width, height] of [
     });
   });
 }
+
+for (const [width, height, minKeyW] of [
+  [390, 844, 42],
+  [320, 568, 34],
+  [667, 375, 44],
+]) {
+  test.describe('phone hand bar ' + width + '×' + height, () => {
+    test.use({ viewport: { width, height } });
+    test('note keys and 16-step buttons stay wide and playable even with FX active', async ({ page: p }) => {
+      // Turn on a pad FX send so #fxBtn expands to "FX · Sync"
+      await p.evaluate(() => app.dispatchFxAction({ type: 'setPadSend', pad: 1, send: 0.5 }));
+      await expect(p.locator('#fxBtn')).toHaveClass(/hot/);
+      const keys = await p.locator('#keys button').evaluateAll((els) =>
+        els.map((e) => {
+          const r = e.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return {
+            w: r.width,
+            h: r.height,
+            inView: r.left >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
+            hit: !!hit && (e === hit || e.contains(hit)),
+          };
+        })
+      );
+      expect(keys).toHaveLength(8);
+      for (const k of keys) {
+        expect(k.w).toBeGreaterThanOrEqual(minKeyW);
+        expect(k.h).toBeGreaterThanOrEqual(36);
+        expect(k.inView).toBe(true);
+        expect(k.hit).toBe(true);
+      }
+      // Switch to Steps and verify the 16-step row also stays full-width and unobstructed
+      await p.tap('#mSteps');
+      const steps = await p.locator('#handSteps button[data-hs]').evaluateAll((els) =>
+        els.map((e) => {
+          const r = e.getBoundingClientRect();
+          return { w: r.width, h: r.height, inView: r.left >= -1 && r.right <= innerWidth + 1 };
+        })
+      );
+      expect(steps).toHaveLength(16);
+      for (const s of steps) {
+        expect(s.w).toBeGreaterThanOrEqual(minKeyW);
+        expect(s.inView).toBe(true);
+      }
+      expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    });
+  });
+}
