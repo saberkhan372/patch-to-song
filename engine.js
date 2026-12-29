@@ -29,7 +29,7 @@ class SongEngine {
     this.rng = 0x12345678;
     this.playing = false; this.mode = 'loop'; this.patchOn = true; this.swing = 0;
     this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
-    this.pats = []; this.acc = []; this.fxSteps = []; this.cur = 0; this.queued = null; this.song = [];
+    this.pats = []; this.acc = []; this.fxSteps = []; this.fillOn = false; this.cur = 0; this.queued = null; this.song = [];
     this.pads = []; this.voices = []; this.buses = []; this.bus = null; // a bus is one playing song part, so its move reaches its own sounds only
     this.samples = Object.create(null); // ids can come from a link, so no inherited names
     this.loom = null;
@@ -183,6 +183,7 @@ class SongEngine {
         this.logEv({ t: 'key', deg: m.deg });
         break;
       case 'pad': this.hit(m.i); break;
+      case 'fill': this.fillOn = !!m.on; break;
       case 'probe': this.probe = m.out == null ? -1 : OUTS.indexOf(m.out); break;
       case 'perf':
         this.perfOn = !!m.on;
@@ -223,7 +224,7 @@ class SongEngine {
   }
   halt(cut = false) { // cut: the song was shortened under the playhead, so it did not reach its end
     if (!this.playing) return;
-    this.playing = false; this.probe = -1; if (this.loom && !this.loom.off) { this.loom.off = true; this.loomEndMark = this.total; } this.blockId = null; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut, run: this.runId });
+    this.playing = this.fillOn = false; this.probe = -1; if (this.loom && !this.loom.off) { this.loom.off = true; this.loomEndMark = this.total; } this.blockId = null; this.mark('end'); for (const v of this.voices) v.fade = v.fade || 1; this.emit({ t: 'stopped', mode: this.mode, cut, run: this.runId });
   }
   flushTake(done, cap = false) {
     if (!this.taking) return;
@@ -250,7 +251,32 @@ class SongEngine {
     if (this.mode === 'song') this.moveTick(s);
     if (s % 4 === 0) this.beatMark = this.total;
     const rows = this.pats[this.cur], accs = this.acc && this.acc[this.cur], fxs = this.fxSteps && this.fxSteps[this.cur], mute = this.mode === 'song' ? this.song[this.block].mute : 0;
-    if (rows) for (let i = 0; i < 8; i++) if (rows[i] >> s & 1 && !(mute >> i & 1)) this.hit(i, !!(accs && (accs[i] >> s & 1)), !!(fxs && (fxs[i] >> s & 1)));
+    for (const v of this.voices) if (v.fill) v.fade = v.fade || 1; // a slice played by Fill lasts one step
+    const fill = this.fillOn && rows && s >= 12 ? SongEngine.fillAt(rows, mute, this.pads, s) : null;
+    const play = (i, from) => this.hit(i, !!(accs && (accs[i] >> from & 1)), !!(fxs && (fxs[i] >> from & 1)));
+    if (rows) for (let i = 0; i < 8; i++) if (rows[i] >> s & 1 && !(mute >> i & 1) && !fill?.instead.includes(i)) play(i, s);
+    if (fill) for (const h of fill.hits) {
+      if (fill.instead.length) for (const v of this.voices) if (fill.instead.includes(v.pad)) v.fade = v.fade || 1;
+      const n = this.voices.length; play(h.i, h.from);
+      if (fill.instead.length && this.voices.length > n) this.voices[n].fill = true;
+    }
+  }
+  // Fill changes what beat 4 plays while it is held. It only reads the pattern, so letting go needs no restore.
+  // Slices of one chopped sound run backward in 16ths. With no slices, the beat's first hit repeats as a roll.
+  static fillSlices(rows, mute, pads) {
+    let best = [];
+    for (let i = 0; i < 8; i++) {
+      const same = [0, 1, 2, 3, 4, 5, 6, 7].filter(j => pads[i] && pads[j] && pads[j].sid === pads[i].sid && rows[j] && !(mute >> j & 1)).sort((a, b) => pads[a].start - pads[b].start);
+      if (same.length > Math.max(1, best.length) && same.every((j, k) => !k || pads[j].start >= pads[same[k - 1]].end - 1e-6)) best = same;
+    }
+    return best;
+  }
+  static fillAt(rows, mute, pads, s) {
+    const cut = SongEngine.fillSlices(rows, mute, pads), k = s - 12;
+    if (cut.length) { const i = cut[cut.length - 1 - k % cut.length]; return { instead: cut, hits: [{ i, from: 31 - Math.clz32(rows[i] & -rows[i]) }] }; }
+    const on = [0, 1, 2, 3, 4, 5, 6, 7].filter(i => pads[i] && rows[i] && !(mute >> i & 1));
+    let from = 12; while (from >= 0 && !on.some(i => rows[i] >> from & 1)) from--;
+    return { instead: [], hits: from < 0 ? [] : on.filter(i => rows[i] >> from & 1 && !(rows[i] >> s & 1)).map(i => ({ i, from })) };
   }
   // A move is a letter (f filter, v volume) and 17 heights from 0 to z, spread evenly over the part. z is fully open.
   static move(mv, t) {
