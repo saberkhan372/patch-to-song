@@ -706,16 +706,21 @@ function shiverDescendants() {
   }
 }
 let performSurface;
+/* Cables held in place by a finger or key. Only the engine and the screen see them: they are never in S, so Undo, saves and links can't pick
+   them up. The engine logs each change with its time, so a caught bar still replays them. */
+const taps = new Map(); // pointer or key -> { c: cable, host: the pointer holding the first socket, end: the socket this one touches }
+const heardCables = (cs = S.patch.cables) => taps.size ? [...new Set([...cs, ...[...taps.values()].map(t => t.c)])] : cs;
+const sendPatch = q => send({ t: 'patch', patch: taps.size ? { ...q, cables: heardCables(q.cables) } : q });
 function applyRemoteSynthOverlay() {
   if (remoteSynth && !performSurface.hasDraft?.()) {
-    send({ t: 'patch', patch: { ...S.patch, p: { ...S.patch.p, ...remoteSynth } } });
+    sendPatch({ ...S.patch, p: { ...S.patch.p, ...remoteSynth } });
   }
 }
 function clearRemoteSynth(restore = true) {
   clearTimeout(remoteSynthTimer);
   remoteSynthTimer = 0;
   remoteSynth = null;
-  if (restore && !performSurface.hasDraft?.()) send({ t: 'patch', patch: S.patch });
+  if (restore && !performSurface.hasDraft?.()) sendPatch(S.patch);
 }
 function bumpPatchGen() {
   patchGen++;
@@ -756,7 +761,7 @@ function sync(what) {
       lastPatchJson = curPatchJson;
       bumpPatchGen();
     }
-    send({ t: 'patch', patch: S.patch });
+    sendPatch(S.patch);
     if (what === 'patch' && !ui.openingAnc) {
       if (ui.tapeReady && !ui.loomActive) dropTape();
       shiverDescendants();
@@ -904,6 +909,7 @@ function stop(capped) {
   transport(); pattern();
 }
 function view(v) {
+  endTaps();
   if (ui.view === 'perform' && v !== ui.view) performSurface.leave();
   if (v === 'perform' && v !== ui.view) performSurface.enter(ui.view);
   clearAim(); stopProbe(); stopRipplePreview(); if (v !== ui.view) closeSlicer();
@@ -1941,7 +1947,7 @@ function triggerCause(modId, force = false) {
   const now = performance.now();
   if (!force && now - (causeStamp[modId] || 0) < 115) return;
   causeStamp[modId] = now;
-  const hop1 = S.patch.cables.filter(c => c.startsWith(modId + '.'));
+  const hop1 = heardCables().filter(c => c.startsWith(modId + '.'));
   const seenMod = new Set([modId]);
   for (const c of hop1) {
     const [a, b] = c.split('>'), dest = b.split('.')[0], col = COL[modOf(a).role];
@@ -1949,7 +1955,7 @@ function triggerCause(modId, force = false) {
     setTimeout(() => wakeMod(dest, col), 180);
     if (!seenMod.has(dest)) {
       seenMod.add(dest);
-      for (const c2 of S.patch.cables.filter(x => x.startsWith(dest + '.'))) {
+      for (const c2 of heardCables().filter(x => x.startsWith(dest + '.'))) {
         const [a2, b2] = c2.split('>'), d2 = b2.split('.')[0], col2 = COL[modOf(a2).role];
         pushCablePulse(c2, col2, 120, 380);
         setTimeout(() => wakeMod(d2, col2), 290);
@@ -2081,7 +2087,7 @@ function wires(ghost) {
   const svg = $('wires');
   syncSpaceState();
   const ls = lanes();
-  const sig = ghost ? '' : `${ui.cable || ''}|${ls.map(x => x.c + ':' + x.d).join(';')}`;
+  const sig = ghost ? '' : `${ui.cable || ''}|${ls.map(x => x.c + ':' + x.d).join(';')}|${heardCables([]).join()}`;
   if (!ghost && sig && sig === wires.lastSig && svg.childNodes.length) {
     if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
     return;
@@ -2133,6 +2139,12 @@ function wires(ghost) {
       await audio(); if (tok === probeTok) send({ t: 'probe', out: a });
     };
   }
+  for (const c of heardCables([])) { // straight over the top, so the other cables keep their lanes
+    const [a, b] = c.split('>'), p = centre(a), q = centre(b), role = modOf(a).role;
+    const d = `M${p.x} ${p.y}Q${(p.x + q.x) / 2} ${Math.max(p.y, q.y) + 18} ${q.x} ${q.y}`;
+    add(d, 'back');
+    cableMainMap.set(c, add(d, 'cord-main tap ' + role, COL[role]));
+  }
   if (ghost) add(`M${ghost[0].x} ${ghost[0].y}Q${(ghost[0].x + ghost[1].x) / 2} ${Math.max(ghost[0].y, ghost[1].y) + 18} ${ghost[1].x} ${ghost[1].y}`, '', '#fff');
   pulseGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   pulseGroup.setAttribute('class', 'pulses');
@@ -2162,11 +2174,32 @@ function connect(a, b) {
   }
 }
 function unplug(c) { S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); cableNote(); say(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
+function hearTaps() { // what sync('patch') does for sound, without treating it as an edit
+  sendPatch(S.patch);
+  performSurface?.overlay('patch');
+  if (remoteSynth && !performSurface?.hasDraft?.()) applyRemoteSynthOverlay();
+  if (ui.tapeReady && !ui.loomActive) dropTape();
+  ui.dirty = 1; wires();
+}
+function startTap(by, a, b, host = null) {
+  const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
+  if (S.patch.cables.includes(c)) { say(`${portName(o)} is already connected to ${portName(i)}.`); return; }
+  audio(); stopProbe(); ui.cable = null;
+  taps.set(by, { c, host, end: b }); hearTaps();
+  const col = COL[modOf(o).role];
+  pushCablePulse(c, col, 0, 300); wakeMod(i.split('.')[0], col);
+  say(`Holding ${portName(o)} to ${portName(i)}. Let go to pull it out.`);
+}
+function endTaps(match = () => true) {
+  let any = false;
+  for (const [by, t] of taps) if (match(by, t)) any = taps.delete(by);
+  if (any) { hearTaps(); say('Cable out.'); }
+}
 const fits = (a, b) => a !== b && OUTS.includes(a) !== OUTS.includes(b);
 function arm(id) {
   ui.armed = id; if (id) { ui.cable = null; stopProbe(); }
   for (const k in jacks) { jacks[k].classList.toggle('armed', k === id); jacks[k].classList.toggle('can', !!id && fits(id, k)); }
-  if (id) { const cs = S.patch.cables.filter(c => c.split('>').includes(id)); note(`${portName(id)}: choose ${OUTS.includes(id) ? 'an input' : 'an output'} to connect.`, ...cs.map(c => btn('Unplug ' + portName(c.split('>').find(x => x !== id)), () => { arm(null); unplug(c); }))); }
+  if (id) { const cs = S.patch.cables.filter(c => c.split('>').includes(id)); note(`${portName(id)}: choose ${OUTS.includes(id) ? 'an input' : 'an output'} to connect. ${matchMedia('(hover:hover)').matches ? 'Shift-press one to try it.' : 'Or hold this and touch one to try it.'}`, ...cs.map(c => btn('Unplug ' + portName(c.split('>').find(x => x !== id)), () => { arm(null); unplug(c); }))); }
 }
 const btn = (t, f) => el('button', { textContent: t, onclick: f });
 let noteTimer = 0;
@@ -2204,21 +2237,31 @@ function cableNote() {
   pop.style.top = by + 'px';
 }
 function dragJacks() {
-  let from = null, start, moved, bgDown = null, cablePointer = null;
+  let from = null, start, moved, bgDown = null, cablePointer = null, tapped = false;
+  const quiet = new Set(); // sockets whose next click only ends a held cable
   $('mods').addEventListener('pointerdown', e => {
-    if (cablePointer != null || e.target.closest('#cablePop')) return;
-    const j = e.target.closest('.jack');
+    const j = e.target.closest('.jack'), id = j?.dataset.j;
+    if (cablePointer != null) { // one finger holds a socket: another touching a socket that fits plugs in until it lifts
+      if (id && from && !moved && e.pointerId !== cablePointer && fits(from, id)) { tapped = true; quiet.add(from).add(id); startTap(e.pointerId, from, id, cablePointer); }
+      return;
+    }
+    if (e.target.closest('#cablePop')) return;
+    if (id) quiet.delete(id);
+    if (id && e.shiftKey && e.button === 0 && ui.armed && fits(ui.armed, id)) { quiet.add(id); bgDown = null; startTap(e.pointerId, ui.armed, id); return; }
     if (!j) {
       if (!e.target.closest('.hit')) bgDown = [e.clientX, e.clientY];
       return;
     }
-    cablePointer = e.pointerId; bgDown = null; from = j.dataset.j; start = [e.clientX, e.clientY]; moved = false; audio();
+    cablePointer = e.pointerId; bgDown = null; from = id; start = [e.clientX, e.clientY]; moved = tapped = false; audio();
   });
   addEventListener('pointermove', e => {
     if (bgDown && Math.hypot(e.clientX - bgDown[0], e.clientY - bgDown[1]) > 10) bgDown = null;
-    if (!from || e.pointerId !== cablePointer) return; if (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8) return;
+    if (!from || tapped || e.pointerId !== cablePointer) return; if (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8) return;
     if (!moved) { moved = true; arm(from); } const o = $('mods').getBoundingClientRect(); wires([centre(from), { x: e.clientX - o.x, y: e.clientY - o.y }]); });
+  const lift = e => endTaps((by, t) => by === e.pointerId || t.host === e.pointerId);
   addEventListener('pointerup', e => {
+    const stays = e.pointerId === cablePointer && [...taps].find(([, t]) => t.host === cablePointer); // the finger still down takes over
+    lift(e);
     if (bgDown) {
       bgDown = null;
       if (!e.target.closest('.jack,.hit,#cablePop')) {
@@ -2226,13 +2269,28 @@ function dragJacks() {
         if (ui.cable) { ui.cable = null; stopProbe(); wires(); }
       }
     }
-    if (!from || e.pointerId !== cablePointer) return; cablePointer = null; const f = from; from = null; if (!moved) return;
+    if (!from || e.pointerId !== cablePointer) return; cablePointer = null; const f = from; from = null;
+    if (stays) { cablePointer = stays[0]; from = stays[1].end; return; }
+    if (!moved) return;
     let t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.jack')?.dataset.j;
     if (!t || !fits(f, t)) { const o = $('mods').getBoundingClientRect(); t = Object.keys(jacks).filter(k => fits(f, k)).map(k => { const c = centre(k); return [Math.hypot(c.x + o.x - e.clientX, c.y + o.y - e.clientY), k]; }).sort((a, b) => a[0] - b[0]).filter(x => x[0] < 34).map(x => x[1])[0]; }
     if (t) connect(f, t); else { arm(null); wires(); note(); } });
-  addEventListener('pointercancel', e => { if (from && e.pointerId === cablePointer) { cablePointer = null; from = null; arm(null); wires(); note(); } });
+  addEventListener('pointercancel', e => { lift(e); if (from && e.pointerId === cablePointer) { cablePointer = null; from = null; arm(null); wires(); note(); } });
   $('mods').addEventListener('click', e => { const j = e.target.closest('.jack'); if (!j || moved) { moved = false; return; } const id = j.dataset.j;
+    if (e.detail && quiet.delete(id)) return;
     if (ui.armed && fits(ui.armed, id)) connect(ui.armed, id); else if (ui.armed === id) { arm(null); note(); } else { arm(id); wires(); } });
+  // Keyboard: choose a socket, move to another, then hold Shift with Enter or Space
+  $('mods').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const id = e.target.closest('.jack')?.dataset.j, by = 'key:' + e.code;
+    if (!id || !taps.has(by) && !(e.shiftKey && ui.armed && fits(ui.armed, id))) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat && !taps.has(by)) startTap(by, ui.armed, id);
+  });
+  addEventListener('keyup', e => { if (taps.has('key:' + e.code)) { e.preventDefault(); endTaps(by => by === 'key:' + e.code); } });
+  // Never leave a cable in when its finger can no longer be followed
+  addEventListener('blur', () => endTaps()); addEventListener('pagehide', () => endTaps());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) endTaps(); });
 }
 
 /* ---------- pads, editor, pattern, song ---------- */
@@ -3792,7 +3850,7 @@ function drawFilterScreen(c, snap) {
     g.strokeStyle = accent; g.lineWidth = alive ? (vis.edge > 0.55 ? 2.0 : 2.6) : 1.5; g.stroke();
     if (alive) {
       let sum = 0, has = false;
-      for (const cb of S.patch.cables) if (cb.endsWith('>filter.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
+      for (const cb of heardCables()) if (cb.endsWith('>filter.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
       if (has) {
         const mc = Math.max(40, Math.min(14000, p.filtCut * Math.pow(2, Math.max(-9, Math.min(9, sum * p.filtMod * 5)))));
         const mx = 8 + Math.log(mc / 40) / Math.log(14000 / 40) * (w - 16);
@@ -4039,7 +4097,7 @@ function drawFxScreen(c, snap) {
     }
     if (alive) {
       let sum = 0, has = false;
-      for (const cb of S.patch.cables) if (cb.endsWith('>fx.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
+      for (const cb of heardCables()) if (cb.endsWith('>fx.mod')) { const oi = OUTS.indexOf(cb.split('>')[0]); if (oi >= 0) { sum += snap.v[oi]; has = true; } }
       if (has) {
         const mx = 8 + Math.max(0, Math.min(1, ft + sum * .25)) * (w - 16);
         g.strokeStyle = '#5EB9F088'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(hx, hy); g.lineTo(mx, hy); g.stroke();
@@ -5336,7 +5394,7 @@ function toggleDareHear() {
     d.hearing = 'mine';
     S.patch = clone(d.minePatch);
   }
-  send({ t: 'patch', patch: S.patch });
+  sendPatch(S.patch);
   controls(); wires(); renderDareBar();
   say(d.hearing === 'orig' ? 'Hearing your original sound.' : 'Hearing your current sound.');
 }
@@ -5374,7 +5432,7 @@ function keepBothFromDare(confirmedSlots = null) {
   const pA = makeLivingPadFromPatch('Original', d.origPatch);
   const pB = makeLivingPadFromPatch(DARES[d.kind].label, minePatch);
   if (!pA || !pB) { note('One of the two sounds is silent — reconnect its cables, then press Keep both.'); return; }
-  if (d.hearing === 'orig' && d.minePatch) { S.patch = clone(d.minePatch); d.hearing = 'mine'; send({ t: 'patch', patch: S.patch }); controls(); wires(); renderDareBar(); }
+  if (d.hearing === 'orig' && d.minePatch) { S.patch = clone(d.minePatch); d.hearing = 'mine'; sendPatch(S.patch); controls(); wires(); renderDareBar(); }
   S.pads[slotA] = pA; S.pads[slotB] = pB;
   S.pats[0][slotA] = 1; S.pats[0][slotB] = 0;
   S.pats[1][slotA] = 0; S.pats[1][slotB] = 1;
@@ -5610,7 +5668,7 @@ performSurface = (() => {
     const d = draft;
     if (d.kind === 'patch') {
       if (what !== 'all' && d.source === S.patch)
-        send({ t: 'patch', patch: { ...voice(), p: { ...voice().p, ...d.params } } });
+        sendPatch({ ...voice(), p: { ...voice().p, ...d.params } });
     } else if (what !== 'patch' && d.source === S.pads[d.index] && d.preview) {
       const pads = S.pads.slice();
       pads[d.index] = { ...d.source, ...d.preview };
@@ -5641,7 +5699,7 @@ performSurface = (() => {
     if (!d || !restore) return;
     if (d.kind === 'patch') {
       bumpPatchGen();
-      send({ t: 'patch', patch: S.patch });
+      sendPatch(S.patch);
     } else send({ t: 'set', v: { pads: S.pads } });
     if (d.kind === 'drum') send({ t: 'unsample', ids: [drumId] });
     if (d.kind === 'send' && fxBayVisible()) syncFxSends();
