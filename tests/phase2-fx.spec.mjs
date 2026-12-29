@@ -105,3 +105,27 @@ test('FX bay stays reachable with zero page overflow on phone (390x844)', async 
   await p.click('#pfxClose');
   await expect(p.locator('#fxBay')).toBeHidden();
 });
+
+// Sizes a page really gets in Safari and Chrome on small phones, with the browser's own bars showing
+for (const [width, height] of [[375, 547], [360, 560], [320, 568], [320, 450], [390, 664], [844, 340]])
+  test(`every FX control can be reached at ${width}×${height}`, async ({ page: p }) => {
+    await p.setViewportSize({ width, height });
+    await p.click('#fxBtn');
+    const state = await p.evaluate(() => {
+      const bay = document.getElementById('fxBay'), r = bay.getBoundingClientRect(), deck = document.getElementById('deckWrap').getBoundingClientRect().top;
+      const hit = (e) => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!at && (e.contains(at) || at.contains(e) && at !== bay && bay.contains(at)); };
+      const name = (e) => e.id || e.querySelector('input')?.id;
+      const first = ['pfxOn', 'pfxClose'].filter((id) => !hit(document.getElementById(id)));
+      const lost = [...bay.querySelectorAll('button, .num')].filter((e) => { e.scrollIntoView({ block: 'nearest' }); return !hit(e); }).map(name);
+      bay.scrollTop = 1e4;
+      const last = ['pfxOn', 'pfxClose'].filter((id) => !hit(document.getElementById(id)));
+      return { first, lost, last, above: Math.min(0, Math.round(r.top)), covers: r.bottom > deck + 1, wide: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(state).toEqual({ first: [], lost: [], last: [], above: 0, covers: false, wide: 0 });
+    await p.getByRole('button', { name: 'Steps', exact: true }).first().click(); // makes the deck taller under the open panel
+    await expect.poll(() => p.evaluate(() => document.getElementById('fxBay').getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+    await p.click('#pfxOn');
+    await expect(p.locator('#pfxOn')).toHaveText('Bypass');
+    await p.setViewportSize({ width: 390, height: 844 }); // turning or resizing must not leave the old limit behind
+    await expect.poll(() => p.evaluate(() => { const b = document.getElementById('fxBay'); return b.scrollHeight - b.clientHeight; })).toBeLessThan(2);
+  });
