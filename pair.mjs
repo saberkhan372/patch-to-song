@@ -10,7 +10,8 @@ export function installWifi(surface,play,makeHost=createHost) {
   stats.hidden = true;
   const hdr = play.closest?.('header');
   const multi = Boolean(hdr) && makeHost === createHost;
-  const coord = multi ? createMultiSurface(surface) : null;
+  let slots = [];
+  const coord = multi ? createMultiSurface(surface, () => slots.filter(slot => slot.connected).length) : null;
   const addBtn = document.createElement('button');
   addBtn.textContent = 'Add 2nd device';
   addBtn.hidden = true;
@@ -86,7 +87,7 @@ export function installWifi(surface,play,makeHost=createHost) {
   summary.onclose = () => clearInterval(refresh);
   summary.querySelector('button').onclick = () => summary.close();
   let target;
-  const slots = Array.from({length:multi ? 2 : 1}, (_,id) => {
+  slots = Array.from({length:multi ? 2 : 1}, (_,id) => {
     const slot = { connected:false, paired:false, socket:null };
     slot.host = makeHost(coord ? coord.forSlot(id) : surface, connected => {
       slot.connected = connected;

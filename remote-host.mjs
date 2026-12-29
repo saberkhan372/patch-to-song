@@ -180,8 +180,10 @@ export function createHost(surface, changed, now = () => performance.now()) {
         break;
       case 'key':
         if (g.down) {
-          if (leadKey !== g.i) surface.key?.(g.i, true);
-          leadKey = g.i;
+          if (leadKey !== g.i) {
+            const ok = surface.key ? surface.key(g.i, true) !== false : true;
+            if (ok) leadKey = g.i;
+          }
         } else if (leadKey === g.i) {
           leadKey = null;
           surface.key?.(g.i, false);
@@ -238,7 +240,7 @@ export function createHost(surface, changed, now = () => performance.now()) {
   };
 }
 
-export function createMultiSurface(surface) {
+export function createMultiSurface(surface, getPeers = null) {
   const owners = { fill: null, mix: null, key: null, synth: null, padFx: null };
   const hosts = new Set();
 
@@ -246,21 +248,38 @@ export function createMultiSurface(surface) {
     return {
       state() {
         const st = surface.state();
-        return { ...st, fill: Boolean(st.fill && owners.fill === id) };
+        return {
+          ...st,
+          fill: Boolean(st.fill && owners.fill === id),
+          slot: id,
+          peers: Math.max(1, getPeers ? getPeers() : hosts.size),
+          busy: {
+            fill: owners.fill !== null && owners.fill !== id,
+            mix: owners.mix !== null && owners.mix !== id,
+            key: owners.key !== null && owners.key !== id,
+            synth: owners.synth !== null && owners.synth !== id,
+            padFx: owners.padFx !== null && owners.padFx !== id,
+          }
+        };
       },
       cue: i => surface.cue(i),
       pad: i => surface.pad?.(i),
       fill(down) {
         if (down) {
+          if (owners.fill !== null && owners.fill !== id) return false;
           owners.fill = id;
           surface.fill(true);
-        } else if (owners.fill === id) {
+          return true;
+        }
+        if (owners.fill === id) {
           owners.fill = null;
           surface.fill(false);
         }
+        return false;
       },
       mix(down, x, y) {
         if (down) {
+          if (owners.mix !== null && owners.mix !== id) return false;
           const ok = surface.mix(true, x, y);
           if (ok) owners.mix = id;
           return ok;
@@ -273,15 +292,20 @@ export function createMultiSurface(surface) {
       },
       key(i, down) {
         if (down) {
+          if (owners.key !== null && owners.key !== id) return false;
           owners.key = id;
           surface.key?.(i, true);
-        } else if (owners.key === id) {
+          return true;
+        }
+        if (owners.key === id) {
           owners.key = null;
           surface.key?.(i, false);
         }
+        return false;
       },
       synth(down, x, y) {
         if (down) {
+          if (owners.synth !== null && owners.synth !== id) return false;
           const ok = Boolean(surface.synth?.(true, x, y));
           if (ok) owners.synth = id;
           return ok;
@@ -294,6 +318,7 @@ export function createMultiSurface(surface) {
       },
       padFx(down, x, y) {
         if (down) {
+          if (owners.padFx !== null && owners.padFx !== id) return false;
           const ok = Boolean(surface.padFx?.(true, x, y));
           if (ok) owners.padFx = id;
           return ok;

@@ -216,14 +216,19 @@ test('three-device jam: Mac pairs iPhone (Groove) and iPad (Pads + Pad FX) concu
 
     await pairDevice('Add 2nd device', ipad);
     await expect(mac.locator('#remoteBar')).toContainText('2 devices connected');
-    await expect(ipad.locator('.p2s-remote')).toHaveAttribute('data-panel-mode','lead');
+    await expect(iphone.locator('.rm-peer-pill')).toHaveText('P1');
+    await expect(ipad.locator('.rm-peer-pill')).toHaveText('P2');
+    await expect(ipad.locator('.p2s-remote')).toHaveAttribute('data-panel-mode','pads');
 
-    // iPhone holds Fill while iPad switches to Pads, hits Pad 1, and sweeps Pad FX
+    // iPhone holds Fill; iPad checking Groove sees Fill marked In use · P1, then switches back to Pads
     const phoneCdp = await iphone.context().newCDPSession(iphone);
     const fillBox = await iphone.locator('.rm-fill').boundingBox();
     await phoneCdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:fillBox.x+fillBox.width/2,y:fillBox.y+fillBox.height/2}]});
     await expect(mac.locator('#perfFill')).toHaveAttribute('aria-pressed','true');
 
+    await ipad.locator('.rm-mode-btn[data-mode="groove"]').click();
+    await expect(ipad.locator('.rm-fill')).toHaveClass(/is-busy/);
+    await expect(ipad.locator('.rm-fill')).toContainText('In use · P1');
     await ipad.locator('.rm-mode-btn[data-mode="pads"]').click();
     await expect(ipad.locator('.p2s-remote')).toHaveAttribute('data-panel-mode','pads');
     const pad0 = await ipad.locator('.rm-pad[data-pad="0"]').boundingBox();

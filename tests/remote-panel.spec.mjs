@@ -610,6 +610,44 @@ test('iPad Pads Bank triggers multi-touch sample pads, sweeps Pad FX with fxGen,
   expect(errors).toEqual([]);
 });
 
+test('second tablet defaults to Pads, shows P2 badge, and dims busy controls owned by P1', async ({ page, remoteURL }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const errors = await openPanel(page, remoteURL);
+  await page.evaluate(() => remoteHarness.update({
+    connected: true, playing: true, mode: 'loop', bpm: 120,
+    slot: 1, peers: 2,
+    pads: ['Kick', 'Snare', 'Hat', null, null, null, null, null],
+    busy: { fill: true, mix: true, key: true, synth: true, padFx: true },
+  }));
+
+  await expect(page.locator('.p2s-remote')).toHaveAttribute('data-panel-mode', 'pads');
+  await expect(page.locator('.rm-peer-pill')).toHaveText('P2');
+  await expect(page.locator('.rm-padfx-xy')).toHaveClass(/is-busy/);
+  await expect(page.locator('.rm-padfx-xy .rm-xy-idle')).toHaveText('In use · P1');
+
+  // Competing drag on busy Pad FX emits nothing, while one-shot Pad 1 still triggers freely
+  await page.evaluate(() => remoteHarness.clearTrace());
+  const fx = await page.locator('.rm-padfx-xy').boundingBox();
+  const p0 = await page.locator('.rm-pad[data-pad="0"]').boundingBox();
+  await ptr(page, '.rm-padfx-xy', 'pointerdown', { pointerId: 1, clientX: fx.x + fx.width / 2, clientY: fx.y + fx.height / 2 });
+  await ptr(page, '.rm-pad[data-pad="0"]', 'pointerdown', { pointerId: 2, clientX: p0.x + p0.width / 2, clientY: p0.y + p0.height / 2 });
+  expect(await page.evaluate(() => remoteHarness.getTrace())).toEqual([{ type: 'pad', i: 0 }]);
+
+  // Switching to Lead and Groove shows busy pills and blocks competing touches until cleared
+  await page.locator('.rm-mode-btn[data-mode="lead"]').click();
+  await expect(page.locator('.rm-busy-pill')).toHaveText('In use · P1');
+  await expect(page.locator('.rm-synth-xy')).toHaveClass(/is-busy/);
+  await page.locator('.rm-mode-btn[data-mode="groove"]').click();
+  await expect(page.locator('.rm-fill')).toHaveClass(/is-busy/);
+  await expect(page.locator('.rm-xy-wrap')).toHaveClass(/is-busy/);
+
+  // Releasing busy unlocks immediately
+  await page.evaluate(() => remoteHarness.update({ busy: { fill: false, mix: false, key: false, synth: false, padFx: false } }));
+  await expect(page.locator('.rm-fill')).not.toHaveClass(/is-busy/);
+  await expect(page.locator('.rm-xy-wrap')).not.toHaveClass(/is-busy/);
+  expect(errors).toEqual([]);
+});
+
 test('capture visual artifacts and representative event traces', async ({ page, remoteURL }) => {
   test.skip(process.env.CAPTURE_ARTIFACTS !== '1', 'Set CAPTURE_ARTIFACTS=1 to regenerate screenshots & traces');
   await mkdir(artDir, { recursive: true });

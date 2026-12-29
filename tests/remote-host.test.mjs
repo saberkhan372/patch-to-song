@@ -498,36 +498,71 @@ test('companion heartbeats and disconnects release only controls owned by that s
   assert.equal(state.fill, false);
 });
 
-test('local preemption reaches both slots and old owners cannot lift newer holds', t => {
-  const { surface, calls } = performanceSurface(t);
-  const coord = createMultiSurface(surface);
+test('first-touch keeps shared controls until release and reports busy + slot + peers', t => {
+  const { surface, calls, tick } = performanceSurface(t);
+  let peers = 2;
+  const coord = createMultiSurface(surface, () => peers);
   const a = connectFakeHost(t, coord.forSlot(0), coord);
   const b = connectFakeHost(t, coord.forSlot(1), coord);
-  a.send(mixDown);
-  b.send(mixDown);
-  a.send({ type: 'mix', down: false });
-  assert.deepEqual(calls, [['mix', true, .2, .8], ['mix', true, .2, .8]]);
-  a.send(synthDown(2));
-  b.send(fxDown(4));
 
+  a.send(fillDown);
+  a.send(mixDown);
+  a.send(keyDown(1));
+  a.send(synthDown(2));
+  a.send(fxDown(4));
+  tick(100);
+
+  assert.equal(a.message.state.slot, 0);
+  assert.equal(a.message.state.peers, 2);
+  assert.deepEqual(a.message.state.busy, { fill: false, mix: false, key: false, synth: false, padFx: false });
+  assert.equal(b.message.state.slot, 1);
+  assert.equal(b.message.state.peers, 2);
+  assert.deepEqual(b.message.state.busy, { fill: true, mix: true, key: true, synth: true, padFx: true });
+
+  // Competing touches from slot B are cleanly rejected without jumping; one-shot pad still works
+  calls.length = 0;
+  b.send(fillDown);
+  b.send({ type: 'mix', down: true, x: .9, y: .1 });
+  b.send(keyDown(5));
+  b.send({ type: 'synth', down: true, x: .9, y: .1, gen: 2 });
+  b.send({ type: 'padFx', down: true, x: .9, y: .1, gen: 4 });
+  b.send(pad(3));
+  assert.deepEqual(calls, [['pad', 3]]);
+  tick(100);
+  assert.equal(b.message.state.key, null);
+  assert.equal(b.message.state.mix, false);
+  assert.equal(b.message.state.synth, false);
+  assert.equal(b.message.state.padFx, false);
+
+  // Lifting on A clears busy so B can take over cleanly on a fresh touch
+  calls.length = 0;
+  a.send({ type: 'release' });
+  tick(100);
+  assert.deepEqual(b.message.state.busy, { fill: false, mix: false, key: false, synth: false, padFx: false });
+  b.send({ type: 'mix', down: false });
+  b.send(synthUp);
+  b.send(fxUp);
+  calls.length = 0;
+  b.send(mixDown);
+  b.send(keyDown(5));
+  b.send(synthDown(2));
+  b.send(fxDown(4));
+  assert.deepEqual(calls, [
+    ['mix', true, .2, .8], ['key', 5, true], ['synth', true, .2, .8], ['padFx', true, .3, .7]
+  ]);
+  tick(100);
+  assert.deepEqual(a.message.state.busy, { fill: false, mix: true, key: true, synth: true, padFx: true });
+
+  // Local Mac preemption clears ownership and busy on both slots
   calls.length = 0;
   coord.localMix();
   coord.localPatch();
   coord.localFx();
+  coord.localFill();
   b.send(mixDown);
-  a.send(synthDown(2));
+  b.send(synthDown(2));
   b.send(fxDown(4));
   assert.deepEqual(calls, []);
-
-  b.send({ type: 'mix', down: false });
-  a.send(synthUp);
-  b.send(fxUp);
-  b.send(mixDown);
-  a.send(synthDown(2));
-  b.send(fxDown(4));
-  coord.disconnect();
-  assert.deepEqual(calls, [
-    ['mix', true, .2, .8], ['synth', true, .2, .8], ['padFx', true, .3, .7],
-    ['synth', false], ['mix', false], ['padFx', false]
-  ]);
+  tick(100);
+  assert.deepEqual(a.message.state.busy, { fill: false, mix: false, key: true, synth: false, padFx: false });
 });
