@@ -446,6 +446,7 @@ function fresh() {
   return { v: 1, bpm: 100, swing: 0, kit: 0, fx: defaultPadFx(), patch: clone(PRESETS['Rubber bass']), pads,
     pats: [P('x.....x.x.......', '....x.......x...', 'x.x.x.x.x.x.x.xx'), P('x.....x.x..x..x.', '....x..x....x.xx', 'x.xxx.x.x.xxx.x.'), P('x...............', '', '..x...x...x...x.'), P('', '', '')],
     acc: [0, 1, 2, 3].map(() => Array(8).fill(0)),
+    fxSteps: [0, 1, 2, 3].map(() => Array(8).fill(0)), // steps that throw their hit into Pad FX, one bit per step like acc
     song: [['Intro', 2, 4], ['Build', 0, 4], ['Main', 1, 4], ['Ending', 2, 4]].map(([name, pat, bars]) => mkPart(name, pat, bars)), done: {} };
 }
 function ensureGroove(s) {
@@ -458,6 +459,7 @@ function ensureGroove(s) {
   for (const p of s.pads || []) if (p) p.send = Number.isFinite(+p.send) ? Math.max(0, Math.min(1, +p.send)) : 0;
   if (!Array.isArray(s.acc) || s.acc.length < 4) s.acc = [0, 1, 2, 3].map(() => Array(8).fill(0));
   for (let i = 0; i < 4; i++) if (!Array.isArray(s.acc[i]) || s.acc[i].length < 8) s.acc[i] = Array(8).fill(0);
+  s.fxSteps = [0, 1, 2, 3].map(i => Array.from({ length: 8 }, (_, r) => (s.fxSteps?.[i]?.[r] | 0) & (s.pats?.[i]?.[r] | 0))); // a mark only means something on a step that plays
   for (const b of s.song || []) if (b.tr != null && !partKey(b.tr)) delete b.tr;
   for (const b of s.song || []) if (b.mv != null && !partMove(b.mv)) delete b.mv;
   return s;
@@ -490,7 +492,7 @@ function ratchetTeeth() {
   const s8 = cap(e, 'all', 4).d; smp['demo-rt8'] = { d: s8, sr };
   pads[7] = { ...pad('Mix 1', 'demo-rt8', null), gain: .65 };
   const song = [['Intro', 0, 8], ['Main', 1, 8], ['Break', 2, 4], ['Return', 1, 4], ['Double', 3, 8], ['Outro', 0, 4]].map(([n, p, b]) => mkPart(n, p, b));
-  return { v: 1, title: 'Ratchet Teeth', bpm: 144, swing: 0, patch: clone(p0), pads, pats, acc: [0, 1, 2, 3].map(() => Array(8).fill(0)), song, done: S.done };
+  return { v: 1, title: 'Ratchet Teeth', bpm: 144, swing: 0, patch: clone(p0), pads, pats, acc: [0, 1, 2, 3].map(() => Array(8).fill(0)), fxSteps: [0, 1, 2, 3].map(() => Array(8).fill(0)), song, done: S.done };
 }
 // The song itself, without what differs between two untouched copies: part ids and lesson progress
 function demoText(text) {
@@ -513,7 +515,7 @@ function loadDemo() {
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0, dare: null, nudgeDismissed: false, nudgeBars: 0, ripplePrev: null, perfMode: 'loop', perfHold: false, snapOn: true };
+const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, fxBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0, dare: null, nudgeDismissed: false, nudgeBars: 0, ripplePrev: null, perfMode: 'loop', perfHold: false, snapOn: true };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
@@ -680,7 +682,7 @@ function sync(what) {
     }
   }
   if (what !== 'patch') {
-    send({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx: S.fx, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song, patchOn: ui.live && !ui.rec } });
+    send({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx: S.fx, pads: S.pads, pats: S.pats, acc: S.acc, fxSteps: S.fxSteps, song: S.song, patchOn: ui.live && !ui.rec } });
     tune();
   }
   performSurface?.overlay(what);
@@ -2781,15 +2783,15 @@ const slPtrs = new Map(); let slDrag = null;
   for (let i = 1; i <= 4; i++) $('slN' + i).onclick = () => setSlices(i);
   $('slIn').onclick = () => slZoom(.5); $('slOut').onclick = () => slZoom(2); $('slFit').onclick = () => slView(0, sl.d.length);
   $('slUndo').onclick = undoSlicer; $('slClose').onclick = () => closeSlicer(true);
-  // Steps that played the whole pad now play its slices, at the times they were heard, with the same accents and part mutes
+  // Steps that played the whole pad now play its slices, at the times they were heard, with the same accents, FX steps and part mutes
   const keepPhrase = (p, i, to, e, sec) => {
     const n = to.length, perStep = 15 / S.bpm * 2 ** (p.semi / 12), sw = Math.max(0, Math.min(100, S.swing || 0)) / 300;
     const off = to.map((_, k) => (p.rev ? e[n] - e[k + 1] : e[k] - e[0]) * sec / perStep), tight = new Set(), used = new Set(), moved = new Set(); let played = false;
     S.pats.forEach((rows, b) => {
-      const row = rows[i], acc = S.acc[b][i]; if (!row) return;
+      const row = rows[i], acc = S.acc[b][i], fxs = S.fxSteps[b][i]; if (!row) return;
       played = true; const laid = Cuts.lay(row, off, sw); laid.tight.forEach(k => tight.add(k));
-      for (const t of to) rows[t] = S.acc[b][t] = 0;
-      for (const h of laid.hits) { used.add(h.k); if (Math.abs(h.by) * 15 / S.bpm > .02) moved.add(h.k); rows[to[h.k]] |= 1 << h.at; if (acc >> h.from & 1) S.acc[b][to[h.k]] |= 1 << h.at; }
+      for (const t of to) rows[t] = S.acc[b][t] = S.fxSteps[b][t] = 0;
+      for (const h of laid.hits) { used.add(h.k); if (Math.abs(h.by) * 15 / S.bpm > .02) moved.add(h.k); rows[to[h.k]] |= 1 << h.at; if (acc >> h.from & 1) S.acc[b][to[h.k]] |= 1 << h.at; if (fxs >> h.from & 1) S.fxSteps[b][to[h.k]] |= 1 << h.at; }
       for (const part of S.song) if (part.pat === b) for (const t of to) part.mute = part.mute >> i & 1 ? part.mute | 1 << t : part.mute & ~(1 << t);
     });
     const idle = played ? to.map((_, k) => k).filter(k => !used.has(k)) : [], list = ks => ks.map(k => 'abcd'[k]).join(', '), many = (ks, one, more) => ks.length > 1 ? more : one;
@@ -2820,12 +2822,17 @@ function launchPat(i) {
     ui.playPat = ui.editPat = i; pattern();
   }
 }
-function setStepState(r, s, on, acc) {
+function setStepState(r, s, on, acc, fx = !!(S.fxSteps[ui.editPat][r] >> s & 1)) { // a step keeps its FX mark unless told otherwise
   const p = ui.editPat;
   const added = on && !(S.pats[p][r] & (1 << s));
   if (on) S.pats[p][r] |= 1 << s; else S.pats[p][r] &= ~(1 << s);
   if (on && acc) S.acc[p][r] |= 1 << s; else S.acc[p][r] &= ~(1 << s);
-  sync('all'); if (added && S.pads[r]) did('step', r); commit(); pattern(); song();
+  if (on && fx) S.fxSteps[p][r] |= 1 << s; else S.fxSteps[p][r] &= ~(1 << s);
+  sync('all'); if (added && S.pads[r]) did('step', r); commit(); pattern(); song(); syncFxBtn();
+}
+function fxStepNote() { // a mark nobody can hear needs a reason
+  if (S.fx?.on === false) note('Pad FX is bypassed, so FX steps stay dry.', btn('Turn on Pad FX', () => { dispatchFxAction({ type: 'toggleFx', on: true }); note(); }));
+  else if (S.fx?.wet === 0) note('Pad FX Wet is at 0%, so FX steps stay dry. Open FX to raise it.');
 }
 /* ---------- Pencil and trackpad ---------- */
 const penTip = $('penTip'), penAim = $('penAim');
@@ -2912,15 +2919,17 @@ function paintSteps(e, b, row, first) {
   const wrap = cells[0].offsetTop !== cells[15].offsetTop;
   const lo = wrap && first >= 8 ? 8 : 0, hi = wrap ? lo + 7 : 15;
   const start = centre(cells[lo]), pitch = (centre(cells[hi]) - start) / (hi - lo);
-  const orig = S.pats[pat][row], origAcc = S.acc[pat][row];
-  let hits = orig, accents = origAcc, lastStep = first, swept = false;
-  const force = e.shiftKey || ui.accBrush;
-  const mark = (s, on, accent) => {
+  const orig = S.pats[pat][row], origAcc = S.acc[pat][row], origFx = S.fxSteps[pat][row];
+  let hits = orig, accents = origAcc, throws = origFx, lastStep = first, swept = false;
+  const fxOn = ui.fxBrush || e.altKey, force = !fxOn && (e.shiftKey || ui.accBrush);
+  const mark = (s, on, accent, fx) => {
     const mask = 1 << s;
     hits = on ? hits | mask : hits & ~mask;
     accents = on && accent ? accents | mask : accents & ~mask;
+    throws = on && fx ? throws | mask : throws & ~mask;
     cells[s].setAttribute('aria-pressed', on);
     cells[s].classList.toggle('acc', on && accent);
+    cells[s].classList.toggle('fxs', on && fx);
   };
   let peak = false;
   const sample = p => {
@@ -2931,23 +2940,25 @@ function paintSteps(e, b, row, first) {
     if (s !== first) swept = true;
     if (swept) {
       for (let i = Math.min(lastStep, s); i <= Math.max(lastStep, s); i++) {
-        mark(i, true, i === lastStep && s !== lastStep ? !!(accents & 1 << i) : firm);
+        mark(i, true, i === lastStep && s !== lastStep ? !!(accents & 1 << i) : firm || fxOn && !!(origAcc & 1 << i), fxOn || !!(origFx & 1 << i));
       }
     } else {
       const accented = !!(origAcc & 1 << s);
-      mark(s, firm || !(orig & 1 << s), firm && !(force && accented));
+      if (fxOn) mark(s, true, accented || peak, !(origFx & 1 << s));
+      else mark(s, firm || !(orig & 1 << s), firm && !(force && accented), !!(origFx & 1 << s));
     }
     lastStep = s;
     const strong = !!(accents & 1 << s);
-    showTip(p.clientX, p.clientY, 'Step ' + (s + 1) + ' · ' + (strong ? 'Accent' : hits & 1 << s ? 'Hit' : 'Off'), strong);
+    showTip(p.clientX, p.clientY, 'Step ' + (s + 1) + ' · ' + (fxOn ? throws & 1 << s ? 'FX' : 'FX off' : strong ? 'Accent' : hits & 1 << s ? 'Hit' : 'Off'), strong);
   };
   const move = p => { if (p.pointerId === e.pointerId) for (const point of samples(p)) sample(point); };
   const end = p => {
     if (p.pointerId != null && p.pointerId !== e.pointerId) return;
     events.abort(); ui.stepPress--; clearAim();
-    if (p.type === 'pointerup' && pat === ui.editPat && b.isConnected && (orig !== hits || origAcc !== accents)) {
-      S.pats[pat][row] = hits; S.acc[pat][row] = accents;
-      sync('all'); if ((hits & ~orig) && S.pads[row]) did('step', row); commit(); song();
+    if (p.type === 'pointerup' && pat === ui.editPat && b.isConnected && (orig !== hits || origAcc !== accents || origFx !== throws)) {
+      S.pats[pat][row] = hits; S.acc[pat][row] = accents; S.fxSteps[pat][row] = throws;
+      sync('all'); if ((hits & ~orig) && S.pads[row]) did('step', row); commit(); song(); syncFxBtn();
+      if (throws & ~origFx) fxStepNote();
     }
     pattern();
   };
@@ -2977,7 +2988,8 @@ function bindStepGestures(b, r, s) {
     endPress();
     if (dragged) { dragged = false; return; }
     const p = ui.editPat, isOn = !!(S.pats[p][r] >> s & 1), isAcc = !!(S.acc[p][r] >> s & 1);
-    if (ui.accBrush || e.shiftKey) setStepState(r, s, true, !isOn || !isAcc);
+    if (ui.fxBrush || e.altKey) { const throwIt = !(isOn && S.fxSteps[p][r] >> s & 1); setStepState(r, s, true, isAcc, throwIt); if (throwIt) fxStepNote(); }
+    else if (ui.accBrush || e.shiftKey) setStepState(r, s, true, !isOn || !isAcc);
     else setStepState(r, s, !isOn, false);
   };
 }
@@ -2986,6 +2998,7 @@ function syncGrooveUI() {
   if ($('swing')) { $('swing').value = sw; $('swing').setAttribute('aria-valuetext', sw + '%'); }
   if ($('swingO')) $('swingO').textContent = sw + '%';
   if ($('accBrush')) $('accBrush').setAttribute('aria-pressed', !!ui.accBrush);
+  if ($('fxStepBrush')) $('fxStepBrush').setAttribute('aria-pressed', !!ui.fxBrush);
 }
 function keepFocus(rebuild) { // rebuilding a list of controls must not drop a keyboard user back to the top of the page
   const was = document.activeElement, path = [];
@@ -3045,9 +3058,9 @@ function drawPattern() {
     rn.onclick = () => hit(r);
     k.push(rn);
     for (let s = 0; s < 16; s++) {
-      const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1);
-      const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : ''), title: 'Tap on/off · Drag up or Shift-click for Accent · Pen: sweep to paint, press to accent' });
-      b.dataset.s = s; b.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)}, step ${s + 1}${isAcc ? ', accented' : ''}`); b.setAttribute('aria-pressed', isOn);
+      const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1), isFx = isOn && !!(S.fxSteps[ui.editPat][r] >> s & 1);
+      const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : '') + (isFx ? ' fxs' : ''), title: 'Tap on/off · Drag up or Shift-click for Accent · Alt-click for FX · Pen: sweep to paint, press to accent' });
+      b.dataset.r = r; b.dataset.s = s; b.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)}, step ${s + 1}${isAcc ? ', accented' : ''}${isFx ? ', FX send' : ''}`); b.setAttribute('aria-pressed', isOn);
       bindStepGestures(b, r, s);
       k.push(b);
     }
@@ -3063,10 +3076,10 @@ function renderHandSteps() {
   const syncBtn = el('button', { id: 'handPatSync', hidden: !mismatch, textContent: `Edit ${'ABCD'[ui.playPat]}`, title: `Switch Steps to playing Pattern ${'ABCD'[ui.playPat]}`, onclick: () => { ui.editLock = false; ui.editPat = ui.playPat; pattern(); } });
   const btns = [];
   for (let s = 0; s < 16; s++) {
-    const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1);
-    const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : ''), textContent: s + 1, title: 'Tap on/off · Drag up or Shift-click for Accent · Pen: sweep to paint, press to accent' });
+    const isOn = !!(S.pats[ui.editPat][r] >> s & 1), isAcc = isOn && !!(S.acc[ui.editPat][r] >> s & 1), isFx = isOn && !!(S.fxSteps[ui.editPat][r] >> s & 1);
+    const b = el('button', { className: (s % 8 < 4 ? 'b' : '') + (isAcc ? ' acc' : '') + (isFx ? ' fxs' : ''), textContent: s + 1, title: 'Tap on/off · Drag up or Shift-click for Accent · Alt-click for FX · Pen: sweep to paint, press to accent' });
     b.dataset.hs = s; b.setAttribute('aria-pressed', isOn);
-    b.setAttribute('aria-label', `Pattern ${patL}, ${p ? p.name : 'Pad ' + (r + 1)}, step ${s + 1}${isAcc ? ', accented' : ''}`);
+    b.setAttribute('aria-label', `Pattern ${patL}, ${p ? p.name : 'Pad ' + (r + 1)}, step ${s + 1}${isAcc ? ', accented' : ''}${isFx ? ', FX send' : ''}`);
     bindStepGestures(b, r, s);
     btns.push(b);
   }
@@ -4169,7 +4182,7 @@ function syncFxBtn() {
   const b = $('fxBtn'); if (!b) return;
   $('perfFx').setAttribute('aria-expanded', !!ui.fxOpen);
   const f = S.fx || defaultPadFx();
-  const hasSend = f.on && S.pads.some(p => p && p.send > 0);
+  const hasSend = f.on && (S.pads.some(p => p && p.send > 0) || S.pads.some((p, r) => p && S.fxSteps?.some(rows => rows[r])));
   b.classList.toggle('hot', hasSend);
   b.setAttribute('aria-expanded', String(!!ui.fxOpen));
   b.textContent = hasSend ? `FX · ${PAD_FX_META[f.type].name.split(' ')[0]}` : 'FX';
@@ -4382,9 +4395,10 @@ $('capture').onclick = capture; $('undo').onclick = () => travel(past, future); 
 $('take').onclick = () => { closeMenu(); toggleTake(); };
 $('takePill').onclick = toggleTake;
 $('shareSongMenu').onclick = () => { closeMenu(); $('shareSong').click(); };
-$('copyP').onclick = () => { const t = (ui.editPat + 1) % 4; S.pats[t] = [...S.pats[ui.editPat]]; S.acc[t] = [...S.acc[ui.editPat]]; sync('all'); commit(); song(); $('copyP').textContent = 'Copied'; setTimeout(pattern, 900); say(`Pattern ${'ABCD'[t]} is now a copy of ${'ABCD'[ui.editPat]}.`); };
-$('clearP').onclick = () => { S.pats[ui.editPat] = Array(8).fill(0); S.acc[ui.editPat] = Array(8).fill(0); sync('all'); commit(); pattern(); song(); };
-$('accBrush').onclick = () => { ui.accBrush = !ui.accBrush; syncGrooveUI(); say(ui.accBrush ? 'Accent brush on. Tap steps to accent them.' : 'Accent brush off.'); };
+$('copyP').onclick = () => { const t = (ui.editPat + 1) % 4; S.pats[t] = [...S.pats[ui.editPat]]; S.acc[t] = [...S.acc[ui.editPat]]; S.fxSteps[t] = [...S.fxSteps[ui.editPat]]; sync('all'); commit(); song(); $('copyP').textContent = 'Copied'; setTimeout(pattern, 900); say(`Pattern ${'ABCD'[t]} is now a copy of ${'ABCD'[ui.editPat]}.`); };
+$('clearP').onclick = () => { S.pats[ui.editPat] = Array(8).fill(0); S.acc[ui.editPat] = Array(8).fill(0); S.fxSteps[ui.editPat] = Array(8).fill(0); sync('all'); commit(); pattern(); song(); syncFxBtn(); };
+$('fxStepBrush').onclick = () => { ui.fxBrush = !ui.fxBrush; ui.accBrush = false; syncGrooveUI(); say(ui.fxBrush ? 'FX step brush on. Tap steps to throw just those hits into Pad FX.' : 'FX step brush off.'); };
+$('accBrush').onclick = () => { ui.accBrush = !ui.accBrush; ui.fxBrush = false; syncGrooveUI(); say(ui.accBrush ? 'Accent brush on. Tap steps to accent them.' : 'Accent brush off.'); };
 { // Swing scrubber: drag sideways or focus + arrow keys (5% steps, Shift = 1%)
   const sb = $('swingBox'), sr = $('swing');
   let from = null;
@@ -4705,7 +4719,7 @@ async function renderSong() {
   const sr = 44100, e = new SongEngine(sr); let done = false; e.emit = m => { if (m.t === 'stopped') done = true; };
   e.msg({ t: 'patch', patch: S.patch }); for (const p of S.pads) if (p) e.msg({ t: 'sample', id: p.sid, ...smp[p.sid] });
   for (const id in variants) e.msg({ t: 'sample', id, ...variants[id] });
-  e.msg({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx: S.fx, pads: S.pads, pats: S.pats, acc: S.acc, song: S.song } }); e.msg({ t: 'play', mode: 'song' });
+  e.msg({ t: 'set', v: { bpm: S.bpm, swing: S.swing || 0, fx: S.fx, pads: S.pads, pats: S.pats, acc: S.acc, fxSteps: S.fxSteps, song: S.song } }); e.msg({ t: 'play', mode: 'song' });
   const parts = []; while (!done && parts.length < 4000) { const b = new Float32Array(8192); e.render(b, 8192); parts.push(b); if (ui.engine === 'fallback' || parts.length % 40 === 0) await new Promise(r => setTimeout(r)); }
   return encodeWav(parts, sr);
 }
@@ -4802,9 +4816,9 @@ function encodeSongPayload() {
     const d = S.deps[id];
     return encodeRecipeItem(d, { n: d.name, aid: d.aid || d.sid });
   });
-  const hasAcc = S.acc && S.acc.some(row => row.some(Boolean));
-  const fx = cleanPadFx(S.fx), hasFx = S.pads.some((p, i) => p && canShare[i] && p.send > 0) || !fx.on || fx.type !== 0 || Math.abs(fx.time - .5) > 1e-3 || Math.abs(fx.feed - .45) > 1e-3 || Math.abs(fx.wet - .65) > 1e-3;
-  const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), ...(S.kit ? { dk: S.kit } : {}), ...(hasFx ? { pfx: [fx.on ? 1 : 0, fx.type, +fx.time.toFixed(3), +fx.feed.toFixed(3), +fx.wet.toFixed(3)] } : {}), ...(depsOut.length ? { deps: depsOut } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.mv ? [b.tr || 0, b.mv] : b.tr ? [b.tr] : [])]), skipped };
+  const hasAcc = S.acc && S.acc.some(row => row.some(Boolean)), hasFxSteps = S.fxSteps && S.fxSteps.some(row => row.some(Boolean));
+  const fx = cleanPadFx(S.fx), hasFx = S.pads.some((p, i) => p && canShare[i] && p.send > 0) || hasFxSteps || !fx.on || fx.type !== 0 || Math.abs(fx.time - .5) > 1e-3 || Math.abs(fx.feed - .45) > 1e-3 || Math.abs(fx.wet - .65) > 1e-3;
+  const payload = { v: 1, bpm: S.bpm, ...(S.swing ? { sw: S.swing } : {}), ...(S.kit ? { dk: S.kit } : {}), ...(hasFx ? { pfx: [fx.on ? 1 : 0, fx.type, +fx.time.toFixed(3), +fx.feed.toFixed(3), +fx.wet.toFixed(3)] } : {}), ...(depsOut.length ? { deps: depsOut } : {}), pads: padsOut, pats: S.pats, ...(hasAcc ? { acc: S.acc } : {}), ...(hasFxSteps ? { fxs: S.fxSteps } : {}), song: S.song.map(b => [b.name, b.pat, b.bars, b.mute, ...(b.mv ? [b.tr || 0, b.mv] : b.tr ? [b.tr] : [])]), skipped };
   payload.v = formatOf(payload);
   const s = JSON.stringify(payload);
   const code = btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -4951,13 +4965,14 @@ function decodeSongUrl(hash) {
     for (const { item, idx } of pending) if (idx >= 0) omitted.push(String(item.n || 'Sound').slice(0, 16));
     const pats = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.pats[pi]?.[r] | 0) & 0xffff));
     const acc = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.acc?.[pi]?.[r] | 0) & pats[pi][r]));
+    const fxSteps = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.fxs?.[pi]?.[r] | 0) & pats[pi][r]));
     const swing = Math.max(0, Math.min(100, Math.round(+obj.sw || 0)));
     const songParts = obj.song.slice(0, 32).map((b, i) => mkPart(String(b[0] || 'Part ' + (i + 1)).slice(0, 16), Math.max(0, Math.min(3, b[1] | 0)), Math.max(1, Math.min(16, b[2] | 0)), (b[3] | 0) & 255, partKey(b[4]), partMove(b[5])));
     if (!songParts.length) return null;
     const kit = [0, 1, 2, 3].includes(+obj.dk) ? +obj.dk : 0;
     const fx = Array.isArray(obj.pfx) && obj.pfx.length >= 5 ? cleanPadFx({ on: !!obj.pfx[0], type: +obj.pfx[1], time: +obj.pfx[2], feed: +obj.pfx[3], wet: +obj.pfx[4] }) : defaultPadFx();
     const firstPatch = newPads.find(p => p && p.patch && !/^(?:start|kit[123]-)/.test(p.sid) && !p.drum)?.patch || clone(PRESETS['Rubber bass']);
-    const data = { v: 1, bpm, swing, kit, fx, ...(Object.keys(decodedDeps).length ? { deps: decodedDeps } : {}), patch: clone(firstPatch), pads: newPads, pats, acc, song: songParts, done: S.done };
+    const data = { v: 1, bpm, swing, kit, fx, ...(Object.keys(decodedDeps).length ? { deps: decodedDeps } : {}), patch: clone(firstPatch), pads: newPads, pats, acc, fxSteps, song: songParts, done: S.done };
     return { data, localSmp, omitted };
   } catch (e) { return null; }
 }
@@ -5206,6 +5221,7 @@ function keepBothFromDare(confirmedSlots = null) {
   S.pads[slotA] = pA; S.pads[slotB] = pB;
   S.pats[0][slotA] = 1; S.pats[0][slotB] = 0;
   S.pats[1][slotA] = 0; S.pats[1][slotB] = 1;
+  for (const rows of S.fxSteps) rows[slotA] = rows[slotB] = 0;
   if (!S.pats[1][0] && !S.pats[1][1] && !S.pats[1][2]) { S.pats[1][0] = S.pats[0][0]; S.pats[1][1] = S.pats[0][1]; S.pats[1][2] = S.pats[0][2]; }
   ui.pad = slotB;
   sync('all'); commit(); pads(); edit(); pattern(); song();

@@ -106,7 +106,7 @@ function checkSong(s) {
     for (const x of list(p.parents ?? [], at + '.parents', 0, 8)) seen.add(id(x, at + '.parents'));
     for (const x of list(p.parentAids ?? [], at + '.parentAids', 0, 8)) id(x, at + '.parentAids');
   });
-  for (const k of ['pats', 'acc']) if (s[k] != null || k === 'pats') list(s[k], k, 4, 4).forEach((rows, i) => list(rows, k + '[' + i + ']', 8, 8).forEach(r => int(r, k + '[' + i + ']', 0, 65535)));
+  for (const k of ['pats', 'acc', 'fxSteps']) if (s[k] != null || k === 'pats') list(s[k], k, 4, 4).forEach((rows, i) => list(rows, k + '[' + i + ']', 8, 8).forEach(r => int(r, k + '[' + i + ']', 0, 65535)));
   list(s.song, 'song parts', 0, 64).forEach((b, i) => {
     const at = 'song part ' + (i + 1); text(obj(b, at).name, at + ' name'); maybe(b.id, id, at + ' id');
     int(b.pat, at + ' pattern', 0, 3); int(b.bars, at + ' bars', 1, 64); int(b.mute ?? 0, at + ' mute', 0, 255);
