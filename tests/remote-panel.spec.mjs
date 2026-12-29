@@ -706,3 +706,55 @@ test('capture visual artifacts and representative event traces', async ({ page, 
 
   await writeFile(path.join(artDir, 'event-traces.json'), JSON.stringify(traces, null, 2) + '\n');
 });
+
+test('Relative XY mode avoids position jump on touch and drags smoothly from last position', async ({ page, remoteURL }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openPanel(page, remoteURL);
+  await page.evaluate(() => remoteHarness.update({ connected: true, playing: true, mode: 'loop', bpm: 110, current: 0 }));
+
+  // Switch to Groove to test Whole mix XY
+  await page.locator('.rm-mode-btn[data-mode="groove"]').click();
+  const modeBtn = page.locator('.rm-right .rm-xy-mode');
+  await expect(modeBtn).toHaveText('Abs');
+  await expect(modeBtn).toHaveAttribute('aria-pressed', 'false');
+
+  // Toggle to Relative
+  await modeBtn.click();
+  await expect(modeBtn).toHaveText('Rel');
+  await expect(modeBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.rm-xy-wrap')).toHaveClass(/is-rel/);
+
+  const box = await page.locator('.rm-xy-wrap').boundingBox();
+  await page.evaluate(() => remoteHarness.clearTrace());
+
+  // Touch down near top-left corner (10%, 10%): in Relative mode it must NOT jump away from initial 0.5, 0.5
+  await ptr(page, '.rm-xy-wrap', 'pointerdown', {
+    pointerId: 31,
+    clientX: box.x + box.width * 0.1,
+    clientY: box.y + box.height * 0.1,
+  });
+  // Drag right by +20% width and down by +10% height -> x: 0.7, y: 0.4
+  await ptr(page, 'window', 'pointermove', {
+    pointerId: 31,
+    clientX: box.x + box.width * 0.3,
+    clientY: box.y + box.height * 0.2,
+  });
+  await ptr(page, 'window', 'pointerup', {
+    pointerId: 31,
+    clientX: box.x + box.width * 0.3,
+    clientY: box.y + box.height * 0.2,
+  });
+
+  const trace = await page.evaluate(() => remoteHarness.getTrace());
+  const mixes = trace.filter(e => e.type === 'mix' && e.down);
+  expect(mixes.length).toBeGreaterThanOrEqual(2);
+  expect(mixes[0].x).toBeCloseTo(0.5, 2);
+  expect(mixes[0].y).toBeCloseTo(0.5, 2);
+  expect(mixes[1].x).toBeCloseTo(0.7, 2);
+  expect(mixes[1].y).toBeCloseTo(0.4, 2);
+
+  // Preference stays synced on Lead Synth XY
+  await page.locator('.rm-mode-btn[data-mode="lead"]').click();
+  await expect(page.locator('.rm-lead-synth-card .rm-xy-mode')).toHaveText('Rel');
+  await expect(page.locator('.rm-lead-synth-card .rm-xy-mode')).toHaveAttribute('aria-pressed', 'true');
+});

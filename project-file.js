@@ -44,10 +44,12 @@ const KNOBS = { oscWave: [0, 6, 1, '!'], oscTune: [-24, 24, 1, '!'], oscMod: [0,
 function span(v, at) {
   if (!(num(v.end, at + '.end', 0, 1) > num(v.start, at + '.start', 0, 1))) bad(at, 'ends before it starts');
 }
-function patch(q, at, seen) {
+function patch(q, at, seen, found = {}) {
   obj(q, at); const p = obj(q.p, at + '.p');
   list(p.notes, at + '.p.notes', 8, 8).forEach((n, i) => int(n, at + '.p.notes[' + i + ']', 0, 10));
   int(p.on, at + '.p.on', 0, 255);
+  // How hard each step hits, 0 to 1. Missing in every song made before Accent, where every step is a full 1.
+  if (p.acc != null) { found.acc = true; list(p.acc, at + '.p.acc', 8, 8).forEach((a, i) => num(a, at + '.p.acc[' + i + ']', 0, 1)); }
   for (const k in KNOBS) { const [lo, hi, whole, must] = KNOBS[k]; if (p[k] != null || must) (whole ? int : num)(p[k], at + '.p.' + k, lo, hi); }
   for (const k of ['oscSrc', 'lfoSrc']) if (p[k] != null) {
     const src = obj(p[k], at + '.p.' + k), here = at + '.p.' + k;
@@ -57,12 +59,13 @@ function patch(q, at, seen) {
   for (const c of list(q.cables, at + '.cables', 0, 128)) {
     const ends = typeof c === 'string' ? c.split('>') : [];
     if (ends.length !== 2 || !outs.includes(ends[0]) || !ins.includes(ends[1])) bad(at + '.cables', 'has a cable to nowhere');
+    if (ends[0] === 'seq.acc') found.acc = true;
   }
 }
 const rate = (v, at) => int(v, at, ...LIMITS.rate);
-function recipe(r, at, seen) { // everything regrow() reads. A wild tempo or length here would hang the app later
+function recipe(r, at, seen, found = {}) { // everything regrow() reads. A wild tempo or length here would hang the app later
   obj(r, at); maybe(r.sr, rate, at + '.sr');
-  int(r.len, at + '.len', 1, LIMITS.seconds * (r.sr || 44100)); patch(r.patch, at + '.patch', seen);
+  int(r.len, at + '.len', 1, LIMITS.seconds * (r.sr || 44100)); patch(r.patch, at + '.patch', seen, found);
   for (const x of list(r.parents ?? [], at + '.parents', 0, 8)) seen.add(id(x, at + '.parents'));
   maybe(r.drumAmp, num, at + '.drumAmp', 0, 16);
   const st = obj(r.st, at + '.st'), here = at + '.st';
@@ -78,12 +81,12 @@ function recipe(r, at, seen) { // everything regrow() reads. A wild tempo or len
   list(r.evs ?? [], at + '.evs', 0, LIMITS.events).forEach((e, i) => {
     const ev = at + '.evs[' + i + ']'; num(obj(e, ev).at, ev + '.at', 0, 1e9);
     if (e.t === 'key') maybe(e.deg, int, ev + '.deg', 0, 10);
-    if (e.t === 'patch') { let q; try { q = JSON.parse(text(e.patch, ev + '.patch', 20000)); } catch { bad(ev + '.patch', 'is not a patch'); } patch(q, ev + '.patch', seen); }
+    if (e.t === 'patch') { let q; try { q = JSON.parse(text(e.patch, ev + '.patch', 20000)); } catch { bad(ev + '.patch', 'is not a patch'); } patch(q, ev + '.patch', seen, found); }
   });
 }
-function sound(p, at, seen) { // what a pad and a kept ancestor have in common
+function sound(p, at, seen, found = {}) { // what a pad and a kept ancestor have in common
   obj(p, at); text(p.name, at + '.name'); seen.add(id(p.sid, at + '.sid')); maybe(p.aid, id, at + '.aid');
-  maybe(p.patch, patch, at + '.patch', seen); maybe(p.recipe, recipe, at + '.recipe', seen); flag(p.changed, at + '.changed');
+  maybe(p.patch, patch, at + '.patch', seen, found); maybe(p.recipe, recipe, at + '.recipe', seen, found); flag(p.changed, at + '.changed');
   if (p.drum != null) { int(obj(p.drum, at + '.drum').kit, at + '.drum.kit', 0, 99); int(p.drum.role, at + '.drum.role', 0, 2); }
 }
 function plain(v, at, depth = 0) { // nothing but ordinary JSON, all the way down, including parts this version does not know
@@ -94,14 +97,15 @@ function plain(v, at, depth = 0) { // nothing but ordinary JSON, all the way dow
   for (const k of Object.keys(v)) { if (k === '__proto__') bad(at, 'has an unsafe name in it'); plain(v[k], at, depth + 1); }
 }
 // Checks a whole song and returns the id of every sound it mentions. Fields it does not know are kept, not dropped.
-function checkSong(s) {
+// `found` collects what decides the file version: set found.acc when any patch anywhere uses Accent.
+function checkSong(s, found = {}) {
   obj(s, 'song'); plain(s, 'song'); const seen = new Set();
   if (s.v !== 1) bad('song.v', 'is not 1');
   int(s.bpm, 'bpm', 60, 160); maybe(s.swing, num, 'swing', 0, 100); maybe(s.kit, int, 'kit', 0, 99); maybe(s.title, text, 'title');
-  patch(s.patch, 'patch', seen);
+  patch(s.patch, 'patch', seen, found);
   list(s.pads, 'pads', 8, 8).forEach((p, i) => {
     if (p == null) return; const at = 'pads[' + i + ']';
-    sound(p, at, seen); span(p, at); num(p.semi, at + '.semi', -24, 24); num(p.gain, at + '.gain', 0, 4);
+    sound(p, at, seen, found); span(p, at); num(p.semi, at + '.semi', -24, 24); num(p.gain, at + '.gain', 0, 4);
     for (const k of ['rev', 'frozen', 'kt']) flag(p[k], at + '.' + k);
     for (const x of list(p.parents ?? [], at + '.parents', 0, 8)) seen.add(id(x, at + '.parents'));
     for (const x of list(p.parentAids ?? [], at + '.parentAids', 0, 8)) id(x, at + '.parentAids');
@@ -114,7 +118,7 @@ function checkSong(s) {
   });
   maybe(s.done, obj, 'done');
   const deps = Object.entries(obj(s.deps ?? {}, 'deps')); if (deps.length > LIMITS.samples) bad('deps', 'has too many sounds');
-  for (const [k, d] of deps) { const at = 'deps.' + k; sound(d, at, seen); if (d.sid !== id(k, at)) bad(at, 'is filed under the wrong id'); }
+  for (const [k, d] of deps) { const at = 'deps.' + k; sound(d, at, seen, found); if (d.sid !== id(k, at)) bad(at, 'is filed under the wrong id'); }
   return seen;
 }
 
@@ -189,7 +193,7 @@ function unzip(b) { // name -> bytes. Views, not copies, and never more of them 
 const cleanName = v => String(v ?? '').replace(/[\u0000-\u001F\u007F]+/g, ' ').trim().slice(0, 80) || 'My song';
 /** data is what snapshot() returns: { s, smp }. meta is { name, savedAt? }. Returns a Uint8Array, or throws a ProjectError. */
 function encodeProject(data, meta = {}) {
-  const { s, smp } = obj(data, 'project'), seen = checkSong(s), samples = [], audio = [];
+  const { s, smp } = obj(data, 'project'), found = {}, seen = checkSong(s, found), samples = [], audio = [];
   for (const k of Object.keys(obj(smp, 'sounds'))) {
     checkAudio(smp[k], 'sound ' + id(k, 'sound'));
     samples.push({ id: k, file: 'audio/' + samples.length + '.wav', sr: smp[k].sr, frames: smp[k].d.length });
@@ -198,8 +202,8 @@ function encodeProject(data, meta = {}) {
   const missing = [...seen].filter(k => !Object.hasOwn(smp, k));
   const size = samples.reduce((n, x) => n + x.frames * 4 + 256, 0);
   if (samples.length > LIMITS.samples || size > LIMITS.bytes) fail('too-big', samples.length + ' sounds, ' + size + ' bytes');
-  // Files say version 2 only when a sound uses the FM wave, so older copies of the app still open everything else
-  const version = /\\?"oscWave\\?":6\b/.test(JSON.stringify(s)) ? 2 : 1;
+  // Files say version 2 only when a sound uses the FM wave or Accent, so older copies of the app still open everything else
+  const version = found.acc || /\\?"oscWave\\?":6\b/.test(JSON.stringify(s)) ? 2 : 1;
   const json = new TextEncoder().encode(JSON.stringify({ format: FORMAT, version, name: cleanName(meta.name), ...(meta.savedAt ? { savedAt: new Date(meta.savedAt).toISOString() } : {}), samples, missing, song: s }));
   if (json.length > LIMITS.json || size + json.length > LIMITS.bytes) fail('too-big', 'the song data is ' + json.length + ' bytes');
   for (const x of samples) audio.push([x.file, toWav(smp[x.id])]);

@@ -327,6 +327,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .steps input::-webkit-slider-runnable-track{width:5px;height:100%}.steps input::-webkit-slider-thumb{margin:0 0 0 -7px}
 .steps button{min-height:30px;width:90%;padding:0;font-size:var(--t4);font-weight:700;background:none;border:0;box-shadow:none}
 .steps [aria-pressed=true]{background:var(--screen);color:var(--time);border-radius:var(--r-screen)}
+.seq-tools{margin-left:auto;display:inline-flex;align-items:center;gap:4px}
+#seqMode{min-height:24px;padding:0 7px;font-size:var(--t4);font-weight:700;border-radius:var(--r-screen);background:var(--bg);color:var(--soft);border:1px solid var(--line);box-shadow:none}
+#seqMode[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#m-seq.acc-mode .steps [aria-pressed=true]{background:var(--time);color:var(--ink)}
 
 /* Right companion (Desktop) & Pattern view (iPad) */
 #edit{background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-key);padding:7px 8px;display:grid;gap:6px;box-shadow:0 2px 0 var(--lip)}
@@ -899,6 +903,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <button id="replayG">Show guide</button>
   <hr>
   <button id="demoSong" title="Load a finished 1-minute example song">Demo song (Ratchet Teeth)</button>
+  <button id="stageViewBtn" title="Open a watch-only projector display in another window">Stage view</button>
   <button id="shareSongMenu" title="Copy a zero-server link for this song">Share song link</button>
   <button id="wavMenu" hidden>Save song as WAV</button>
   <hr>

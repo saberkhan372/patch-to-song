@@ -1,7 +1,8 @@
 // Sound engine. One class, used three ways: inside an AudioWorklet, inside a
 // fallback processor, and offline (starter drums, song export, regrow, tests).
 // Every signal is computed one sample at a time, so any output can feed any input.
-const OUTS = ['seq.pitch', 'seq.gate', 'lfo.out', 'env.out', 'osc.out', 'filter.out', 'amp.out', 'fx.out'];
+// Appended only, never reordered: every saved snapshot, recipe and link stores outputs by index.
+const OUTS = ['seq.pitch', 'seq.gate', 'lfo.out', 'env.out', 'osc.out', 'filter.out', 'amp.out', 'fx.out', 'seq.acc'];
 const INS = ['osc.pitch', 'osc.mod', 'lfo.rate', 'env.gate', 'filter.in', 'filter.mod', 'amp.in', 'amp.mod', 'out.in', 'fx.in', 'fx.mod'];
 // Five-note scales with no semitone or tritone inside them, so any notes of one scale sound good together.
 const SCALES = [[0, 3, 5, 7, 10], [0, 2, 4, 7, 9], [0, 2, 5, 7, 10], [0, 3, 5, 8, 10], [0, 2, 5, 7, 9]]; // Minor, Major, Open, Deep, Folk
@@ -53,7 +54,7 @@ class SongEngine {
     this.marks = []; this.snaps = []; this.evLog = []; this.job = null;
     this.playMark = 0; this.beatMark = 0; this.barMark = 0; this.keyMark = -1; this.loomMark = -1; this.loomEndMark = -1;
     this.scA = [...OUTS, 'mix'].map(() => new Float32Array(1024)); this.scI = 0;
-    this.scC = OUTS.map(() => new Float32Array(128)); this.scJ = 0; this.dec = 0;
+    this.scC = OUTS.map(() => new Float32Array(128)); this.scJ = 0; this.dec = 0; // control-rate: outputs 0..3 and 8 (seq.acc)
     this.tapeN = 160; this.tapePeaks = new Float32Array(this.tapeN); this.tapeIdx = 0;
     this.tapeStep = Math.max(1, Math.floor(sr * 8 / this.tapeN)); this.tapeAcc = 0; this.tapeCnt = 0; this.tapeSpin = 0;
     this.sinceSnap = 0;
@@ -454,6 +455,7 @@ class SongEngine {
     });
     e.fm = st.fm ? { ...st.fm } : null;
     e.sm = { fxT: 0.28, ...st.sm };
+    // Snapshots saved before seq.acc existed hold only 8 values; the rest stay at 0 and are written on the first sample
     e.v.set(st.v.slice(0, e.v.length));
     e.pats = [Array(8).fill(0), Array(8).fill(0), Array(8).fill(0), Array(8).fill(0)];
     const startPatch = patchOverride || recipe.patch;
@@ -775,11 +777,12 @@ class SongEngine {
         this.toNext--;
       }
       // Sequencer: eight notes per bar, two pattern steps each
-      if (this.key != null) { v[0] = this.keyPitch; v[1] = 1; }
+      // Accent (v[8]) is per step, 0..1, and defaults to a full 1 wherever a song has no p.acc at all
+      if (this.key != null) { v[0] = this.keyPitch; v[1] = 1; v[8] = 1; }
       else if (this.playing && this.step >= 0) {
         const st = (this.step >> 1) % 8, frac = ((this.step & 1) + 1 - this.toNext / seqLen) / 2;
-        if (p.on >> st & 1) { v[0] = degToOct(p.notes[st], p.scale); v[1] = frac < 0.6 ? 1 : 0; } else v[1] = 0;
-      } else v[1] = 0;
+        if (p.on >> st & 1) { v[0] = degToOct(p.notes[st], p.scale); v[1] = frac < 0.6 ? 1 : 0; v[8] = Math.max(0, Math.min(1, Number.isFinite(p.acc?.[st]) ? p.acc[st] : 1)); } else { v[1] = 0; v[8] = 0; }
+      } else { v[1] = 0; v[8] = 0; }
       // LFO (shape 4 = Pad Shape smoothed amplitude contour [0..1])
       const modRate = Math.pow(2, Math.max(-4, Math.min(4, this.sum(2) * 2)));
       if (p.lfoShape === 4 && this.lfoEnv) {
@@ -1000,15 +1003,15 @@ class SongEngine {
       if (this.probe >= 0) this.lastProbe = this.probe;
       if (this.probeAmt > 1e-3 && this.lastProbe != null) {
         const s = v[this.lastProbe]; let t;
-        if (this.lastProbe >= 4) t = Math.tanh(s) * 0.5;
+        if (this.lastProbe >= 4 && this.lastProbe < 8) t = Math.tanh(s) * 0.5;
         else { this.probePhase = (this.probePhase + 330 * Math.pow(2, Math.max(-3, Math.min(3, s))) / sr) % 1; t = Math.sin(this.probePhase * 6.283185) * 0.2; }
         y = mix * (1 - this.probeAmt) + t * this.probeAmt;
       }
       out[i] = y;
-      for (let c = 4; c < OUTS.length; c++) this.scA[c][this.scI] = v[c];
+      for (let c = 4; c < 8; c++) this.scA[c][this.scI] = v[c];
       this.scA[OUTS.length][this.scI] = mix;
       this.scI = (this.scI + 1) & 1023;
-      if (++this.dec >= sr / 90) { this.dec = 0; for (let c = 0; c < 4; c++) this.scC[c][this.scJ] = v[c]; this.scJ = (this.scJ + 1) & 127; }
+      if (++this.dec >= sr / 90) { this.dec = 0; for (let c = 0; c < 4; c++) this.scC[c][this.scJ] = v[c]; this.scC[8][this.scJ] = v[8]; this.scJ = (this.scJ + 1) & 127; }
     }
     if (this.job) this.sendPiece();
     this.sinceSnap += n;
@@ -1021,7 +1024,7 @@ class SongEngine {
         loomPos: this.loom ? this.loom.pos / Math.max(1, this.loom.d.length) : -1,
         mixMeter: this.mixMeter,
         tape: roll(this.tapePeaks, this.tapeIdx), tapeSpin: this.tapeSpin, tapeHas: this.total > 1024,
-        scopes: this.scA.map((_, c) => c < 4 ? roll(this.scC[c], this.scJ) : roll(this.scA[c], this.scI)) });
+        scopes: this.scA.map((_, c) => c < 4 || c === 8 ? roll(this.scC[c], this.scJ) : roll(this.scA[c], this.scI)) });
     }
   }
 }

@@ -291,6 +291,17 @@ const CSS = `
   box-shadow:0 1px 0 var(--rm-time-edge),0 0 0 2px rgba(244,200,59,.35);
 }
 .p2s-remote .rm-latch:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+.p2s-remote .rm-xy-mode{
+  flex:none;min-height:24px;padding:0 8px;
+  border-radius:999px;
+  border:1.5px solid var(--rm-line);
+  background:var(--rm-plate);color:var(--rm-soft);
+  font:700 11px/1 inherit;letter-spacing:.02em;white-space:nowrap;cursor:pointer;
+}
+.p2s-remote .rm-xy-mode[aria-pressed="true"]{
+  background:var(--rm-ink);color:var(--rm-time);border-color:var(--rm-ink);
+}
+.p2s-remote .rm-xy-mode:focus-visible{outline:3px solid var(--rm-ink);outline-offset:2px}
 
 .p2s-remote .rm-keys{
   flex:1 1 0;min-height:0;
@@ -492,6 +503,9 @@ const CSS = `
   background:var(--rm-ok);
   box-shadow:0 0 0 4px rgba(47,179,109,.38),0 2px 10px #00000099;
 }
+.p2s-remote .rm-xy-wrap.is-rel:not(.is-active) .rm-puck,
+.p2s-remote .rm-synth-xy.is-rel:not(.is-active) .rm-puck,
+.p2s-remote .rm-padfx-xy.is-rel:not(.is-active) .rm-puck{opacity:.42;transform:scale(.82)}
 .p2s-remote .rm-xy-wrap.is-active .rm-puck,
 .p2s-remote .rm-synth-xy.is-active .rm-puck,
 .p2s-remote .rm-padfx-xy.is-active .rm-puck{opacity:1;transform:scale(1)}
@@ -729,6 +743,7 @@ export function mountRemote(root, send) {
   let fillPtr = null; // pointerId number or 'key'
   let mixPtr = null;  // pointerId number or 'key'
   let mixPos = { x: 0.5, y: 0.5 };
+  let mixAnchor = null;
   let pendingCue = null;
 
   // Lead Console state
@@ -738,8 +753,11 @@ export function mountRemote(root, send) {
   let activeKey = null;
   let synthPtr = null; // pointerId number or 'key'
   let synthPos = { x: 0.5, y: 0.35 };
+  let synthAnchor = null;
   let padFxPtr = null; // pointerId number or 'key'
   let padFxPos = { x: 0.5, y: 0.65 };
+  let padFxAnchor = null;
+  let xyRelative = false;
   const padTimers = new Array(8).fill(0);
   let lastScale = null;
   let lastPatchGen = null;
@@ -801,6 +819,15 @@ export function mountRemote(root, send) {
     fillBtn,
   );
 
+  const makeXyModeBtn = () => el('button', {
+    type: 'button',
+    className: 'rm-xy-mode',
+    'data-control': 'xy-mode',
+    'aria-pressed': 'false',
+    textContent: 'Abs',
+    title: 'Absolute jumps to touch; Relative drags smoothly from the current value',
+  });
+  const mixXyModeBtn = makeXyModeBtn();
   const mixReadout = el('span', { className: 'rm-readout' });
   const xyIdle = el('span', { className: 'rm-xy-idle', textContent: 'Touch & sweep filter' });
   const xyWrap = el(
@@ -826,7 +853,7 @@ export function mountRemote(root, send) {
   const rightCard = el(
     'section',
     { className: 'rm-card rm-right', 'aria-label': 'Whole mix shape' },
-    el('div', { className: 'rm-head' }, el('h2', { className: 'rm-title', textContent: 'Whole mix' }), mixReadout),
+    el('div', { className: 'rm-head' }, el('div', { className: 'rm-head-left' }, el('h2', { className: 'rm-title', textContent: 'Whole mix' }), mixXyModeBtn), mixReadout),
     xyWrap,
   );
 
@@ -864,6 +891,7 @@ export function mountRemote(root, send) {
     keysGrid,
   );
 
+  const synthXyModeBtn = makeXyModeBtn();
   const synthReadout = el('span', { className: 'rm-readout' });
   const synthTopAx = el('span', { className: 'rm-axis rm-ax-top', textContent: 'High peak', 'aria-hidden': 'true' });
   const synthBotAx = el('span', { className: 'rm-axis rm-ax-bot', textContent: 'Low peak', 'aria-hidden': 'true' });
@@ -890,7 +918,7 @@ export function mountRemote(root, send) {
   const leadSynthCard = el(
     'section',
     { className: 'rm-card rm-lead-synth-card', 'aria-label': 'Synth shape' },
-    el('div', { className: 'rm-head' }, el('h2', { className: 'rm-title', textContent: 'Synth' }), synthReadout),
+    el('div', { className: 'rm-head' }, el('div', { className: 'rm-head-left' }, el('h2', { className: 'rm-title', textContent: 'Synth' }), synthXyModeBtn), synthReadout),
     synthXY,
   );
 
@@ -919,6 +947,7 @@ export function mountRemote(root, send) {
   );
 
   const padFxPill = el('span', { className: 'rm-scale-pill', textContent: 'Sync Delay' });
+  const padFxXyModeBtn = makeXyModeBtn();
   const padFxReadout = el('span', { className: 'rm-readout' });
   const padFxIdle = el('span', { className: 'rm-xy-idle', textContent: 'Sweep Pad FX' });
   const padFxXY = el(
@@ -943,7 +972,7 @@ export function mountRemote(root, send) {
   const padsFxCard = el(
     'section',
     { className: 'rm-card rm-pads-fx-card', 'aria-label': 'Pad FX shape' },
-    el('div', { className: 'rm-head' }, el('div', { className: 'rm-head-left' }, el('h2', { className: 'rm-title', textContent: 'Pad FX' }), padFxPill), padFxReadout),
+    el('div', { className: 'rm-head' }, el('div', { className: 'rm-head-left' }, el('h2', { className: 'rm-title', textContent: 'Pad FX' }), padFxPill, padFxXyModeBtn), padFxReadout),
     padFxXY,
   );
 
@@ -968,10 +997,11 @@ export function mountRemote(root, send) {
     const active = !busy && (mixPtr !== null || (isPlayable() && state.mix));
     xyWrap.classList.toggle('is-busy', busy);
     xyWrap.classList.toggle('is-active', active);
-    xyIdle.textContent = busy ? `In use · ${otherName()}` : 'Touch & sweep filter';
+    xyWrap.classList.toggle('is-rel', xyRelative);
+    xyWrap.style.setProperty('--rm-px', (mixPos.x * 100).toFixed(2) + '%');
+    xyWrap.style.setProperty('--rm-py', ((1 - mixPos.y) * 100).toFixed(2) + '%');
+    xyIdle.textContent = busy ? `In use · ${otherName()}` : xyRelative ? 'Relative · drag smoothly' : 'Touch & sweep filter';
     if (active) {
-      xyWrap.style.setProperty('--rm-px', (mixPos.x * 100).toFixed(2) + '%');
-      xyWrap.style.setProperty('--rm-py', ((1 - mixPos.y) * 100).toFixed(2) + '%');
       mixReadout.textContent = `Bright ${Math.round(mixPos.x * 100)}% · Peak ${Math.round(mixPos.y * 100)}%`;
       mixReadout.className = 'rm-readout is-mix';
     } else if (busy) {
@@ -988,13 +1018,14 @@ export function mountRemote(root, send) {
     const busy = isPlayable() && state.busy.synth && synthPtr === null;
     synthTopAx.textContent = isFm ? 'Sharp FM' : 'High peak';
     synthBotAx.textContent = isFm ? 'Soft FM' : 'Low peak';
-    synthIdle.textContent = busy ? `In use · ${otherName()}` : (isFm ? 'Sweep cutoff & FM' : 'Sweep synth filter');
+    synthIdle.textContent = busy ? `In use · ${otherName()}` : xyRelative ? 'Relative · drag smoothly' : (isFm ? 'Sweep cutoff & FM' : 'Sweep synth filter');
     const active = !busy && (synthPtr !== null || (isPlayable() && state.synth));
     synthXY.classList.toggle('is-busy', busy);
     synthXY.classList.toggle('is-active', active);
+    synthXY.classList.toggle('is-rel', xyRelative);
+    synthXY.style.setProperty('--rm-px', (synthPos.x * 100).toFixed(2) + '%');
+    synthXY.style.setProperty('--rm-py', ((1 - synthPos.y) * 100).toFixed(2) + '%');
     if (active) {
-      synthXY.style.setProperty('--rm-px', (synthPos.x * 100).toFixed(2) + '%');
-      synthXY.style.setProperty('--rm-py', ((1 - synthPos.y) * 100).toFixed(2) + '%');
       synthReadout.textContent = `${fmtHz(synthPos.x)} · ${state.synthY} ${Math.round(synthPos.y * 100)}%`;
       synthReadout.className = 'rm-readout is-synth';
     } else if (busy) {
@@ -1012,10 +1043,11 @@ export function mountRemote(root, send) {
     const active = !busy && (padFxPtr !== null || (isPlayable() && state.padFx));
     padFxXY.classList.toggle('is-busy', busy);
     padFxXY.classList.toggle('is-active', active);
-    padFxIdle.textContent = busy ? `In use · ${otherName()}` : 'Sweep Pad FX';
+    padFxXY.classList.toggle('is-rel', xyRelative);
+    padFxXY.style.setProperty('--rm-px', (padFxPos.x * 100).toFixed(2) + '%');
+    padFxXY.style.setProperty('--rm-py', ((1 - padFxPos.y) * 100).toFixed(2) + '%');
+    padFxIdle.textContent = busy ? `In use · ${otherName()}` : xyRelative ? 'Relative · drag smoothly' : 'Sweep Pad FX';
     if (active) {
-      padFxXY.style.setProperty('--rm-px', (padFxPos.x * 100).toFixed(2) + '%');
-      padFxXY.style.setProperty('--rm-py', ((1 - padFxPos.y) * 100).toFixed(2) + '%');
       padFxReadout.textContent = state.fxOn
         ? `Time ${Math.round(padFxPos.x * 100)}% · Wet ${Math.round(padFxPos.y * 100)}%`
         : 'Bypassed on Mac';
@@ -1130,6 +1162,10 @@ export function mountRemote(root, send) {
     fillBtn.setAttribute('aria-pressed', String(fillActive));
     fillSub.textContent = fillBusy ? `In use · ${otherName()}` : fillActive ? 'Holding beat 4 · lift to return' : 'Hold for beat 4';
 
+    for (const b of [mixXyModeBtn, synthXyModeBtn, padFxXyModeBtn]) {
+      b.setAttribute('aria-pressed', String(xyRelative));
+      b.textContent = xyRelative ? 'Rel' : 'Abs';
+    }
     xyWrap.setAttribute('aria-disabled', String(!playable || (state.busy.mix && mixPtr === null)));
     xyWrap.tabIndex = playable && viewMode === 'groove' ? 0 : -1;
     paintMixVisual();
@@ -1243,8 +1279,11 @@ export function mountRemote(root, send) {
     }
     fillPtr = null;
     mixPtr = null;
+    mixAnchor = null;
     synthPtr = null;
+    synthAnchor = null;
     padFxPtr = null;
+    padFxAnchor = null;
     keyPointers.clear();
     latchedKey = null;
     activeKey = null;
@@ -1285,13 +1324,22 @@ export function mountRemote(root, send) {
     return { x, y };
   }
 
+  function coordsFor(elBox, clientX, clientY, anchor) {
+    if (!xyRelative || !anchor) return coordsIn(elBox, clientX, clientY);
+    const r = elBox.getBoundingClientRect();
+    const dx = r.width > 0 ? (clientX - anchor.clientX) / r.width : 0;
+    const dy = r.height > 0 ? -(clientY - anchor.clientY) / r.height : 0;
+    return { x: round4(anchor.x0 + dx), y: round4(anchor.y0 + dy) };
+  }
+
   function startOrMoveMix(by, clientX, clientY, isStart) {
     if (destroyed || !isPlayable()) return;
     if (isStart) {
       if (mixPtr !== null || state.busy.mix) return;
       mixPtr = by;
+      mixAnchor = xyRelative ? { clientX, clientY, x0: mixPos.x, y0: mixPos.y } : null;
     } else if (mixPtr !== by) return;
-    const { x, y } = coordsIn(xyWrap, clientX, clientY);
+    const { x, y } = coordsFor(xyWrap, clientX, clientY, mixAnchor);
     mixPos = { x, y };
     emit({ type: 'mix', down: true, x, y });
     render();
@@ -1302,6 +1350,7 @@ export function mountRemote(root, send) {
     if (by !== undefined && mixPtr !== by) return;
     const pid = mixPtr;
     mixPtr = null;
+    mixAnchor = null;
     if (typeof pid === 'number') {
       try { if (xyWrap.hasPointerCapture?.(pid)) xyWrap.releasePointerCapture(pid); } catch (_) {}
     }
@@ -1314,8 +1363,9 @@ export function mountRemote(root, send) {
     if (isStart) {
       if (synthPtr !== null || state.busy.synth) return;
       synthPtr = by;
+      synthAnchor = xyRelative ? { clientX, clientY, x0: synthPos.x, y0: synthPos.y } : null;
     } else if (synthPtr !== by) return;
-    const { x, y } = coordsIn(synthXY, clientX, clientY);
+    const { x, y } = coordsFor(synthXY, clientX, clientY, synthAnchor);
     synthPos = { x, y };
     emit({ type: 'synth', down: true, x, y, gen: state.patchGen });
     render();
@@ -1326,6 +1376,7 @@ export function mountRemote(root, send) {
     if (by !== undefined && synthPtr !== by) return;
     const pid = synthPtr;
     synthPtr = null;
+    synthAnchor = null;
     if (typeof pid === 'number') {
       try { if (synthXY.hasPointerCapture?.(pid)) synthXY.releasePointerCapture(pid); } catch (_) {}
     }
@@ -1350,8 +1401,9 @@ export function mountRemote(root, send) {
     if (isStart) {
       if (padFxPtr !== null || state.busy.padFx) return;
       padFxPtr = by;
+      padFxAnchor = xyRelative ? { clientX, clientY, x0: padFxPos.x, y0: padFxPos.y } : null;
     } else if (padFxPtr !== by) return;
-    const { x, y } = coordsIn(padFxXY, clientX, clientY);
+    const { x, y } = coordsFor(padFxXY, clientX, clientY, padFxAnchor);
     padFxPos = { x, y };
     emit({ type: 'padFx', down: true, x, y, gen: state.fxGen });
     render();
@@ -1362,6 +1414,7 @@ export function mountRemote(root, send) {
     if (by !== undefined && padFxPtr !== by) return;
     const pid = padFxPtr;
     padFxPtr = null;
+    padFxAnchor = null;
     if (typeof pid === 'number') {
       try { if (padFxXY.hasPointerCapture?.(pid)) padFxXY.releasePointerCapture(pid); } catch (_) {}
     }
@@ -1403,6 +1456,14 @@ export function mountRemote(root, send) {
   }
 
   // --- Wire events ---
+  for (const b of [mixXyModeBtn, synthXyModeBtn, padFxXyModeBtn]) {
+    b.addEventListener('click', () => {
+      if (destroyed) return;
+      xyRelative = !xyRelative;
+      mixAnchor = synthAnchor = padFxAnchor = null;
+      render();
+    }, sig);
+  }
   modeGrooveBtn.addEventListener('click', () => switchPanelMode('groove'), sig);
   modeLeadBtn.addEventListener('click', () => switchPanelMode('lead'), sig);
   modePadsBtn.addEventListener('click', () => switchPanelMode('pads'), sig);
