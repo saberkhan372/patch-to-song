@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patch to song — Stage view</title>
+<style>
+:root{
+  --bg:#131017;--card:#1C1722;--well:#26202F;--line:#3A3245;
+  --ink:#F7F2EB;--soft:#B6ADC4;--dim:#7B718A;
+  --time:#F4C83B;--time-dim:rgba(244,200,59,.16);
+  --sound:#FF6E50;--sound-dim:rgba(255,110,80,.18);
+  --mod:#5EB9F0;--mod-dim:rgba(94,185,240,.18);
+  --ok:#2FB36D;--ok-dim:rgba(47,179,109,.18);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.35 system-ui,-apple-system,sans-serif;overflow:hidden}
+.st-shell{height:100%;display:flex;flex-direction:column;gap:16px;padding:18px 22px}
+.st-top{display:flex;align-items:center;gap:12px;flex:0 0 auto;flex-wrap:wrap}
+.st-brand{font-size:15px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin-right:auto}
+.st-brand b{color:var(--ink)}
+.st-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+.st-pill.live{border-color:var(--ok);background:var(--ok-dim);color:#B5F5D0}
+.st-pill.wait{border-color:var(--time);color:var(--time)}
+.st-pill.readonly{color:var(--soft);font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+.st-dot{width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.st-pill.live .st-dot{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.st-pill.wait .st-dot{background:var(--time)}
+.st-btn{background:var(--well);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:7px 14px;font:700 14px/1 inherit;cursor:pointer}
+.st-btn:hover{border-color:var(--soft)}
+
+.st-grid{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);grid-template-rows:minmax(0,1.15fr) minmax(0,.85fr);gap:16px}
+.st-card{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;gap:14px;min-height:0;overflow:hidden}
+.st-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:0 0 auto}
+.st-card-title{margin:0;font-size:14px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+.st-meta{font-size:14px;font-weight:700;color:var(--time);font-variant-numeric:tabular-nums}
+
+/* Hero Patterns + Playhead */
+.st-pats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;flex:1 1 0;min-height:0}
+.st-pat{position:relative;border-radius:14px;background:var(--well);border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .12s ease,border-color .12s ease,background .12s ease}
+.st-pat-l{font-size:clamp(34px,5.2vw,66px);font-weight:800;line-height:1;letter-spacing:-.03em}
+.st-pat-tag{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);min-height:18px}
+.st-pat.is-current{background:var(--time-dim);border-color:var(--time);box-shadow:0 0 28px rgba(244,200,59,.18)}
+.st-pat.is-current .st-pat-l{color:var(--time)}
+.st-pat.is-current .st-pat-tag{color:var(--time)}
+.st-pat.is-queued{border-color:var(--sound);border-style:dashed;background:var(--sound-dim)}
+.st-pat.is-queued .st-pat-tag{color:var(--sound)}
+
+.st-steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:6px;flex:0 0 auto;height:36px}
+.st-step{border-radius:6px;background:var(--well);border:1.5px solid var(--line);transition:background .05s linear,border-color .05s linear}
+.st-step.beat{border-color:#534864}
+.st-step.is-now{background:var(--time);border-color:#FFF4C7;box-shadow:0 0 14px rgba(244,200,59,.65)}
+.st-step.is-fill{background:var(--sound-dim);border-color:var(--sound)}
+.st-step.is-now.is-fill{background:var(--sound);border-color:#FFD7CD;box-shadow:0 0 16px rgba(255,110,80,.75)}
+
+/* Patch & Cables */
+.st-patch-card{grid-column:1;grid-row:2}
+.st-patch-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.st-preset{font-size:clamp(22px,2.8vw,34px);font-weight:800;letter-spacing:-.02em;margin:0}
+.st-synth-tags{display:flex;gap:8px;flex-wrap:wrap}
+.st-tag{padding:4px 10px;border-radius:8px;background:var(--well);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--soft)}
+.st-cables{display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;overflow:hidden;flex:1 1 0;min-height:0}
+.st-cable{padding:6px 12px;border-radius:999px;background:var(--well);border:1.5px solid var(--line);font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap}
+.st-cable.r-time{border-color:var(--time);color:var(--time)}
+.st-cable.r-mod{border-color:var(--mod);color:var(--mod)}
+.st-cable.r-sound{border-color:var(--sound);color:var(--sound)}
+.st-cable.is-temp{border-style:dashed;box-shadow:0 0 12px currentColor}
+.st-cable.is-muted{opacity:.38;text-decoration:line-through}
+
+/* Performers column */
+.st-players-card{grid-column:2;grid-row:1 / span 2}
+.st-players{display:flex;flex-direction:column;gap:12px;flex:1 1 0;min-height:0}
+.st-player{flex:1 1 0;min-height:0;border-radius:14px;background:var(--well);border:1.5px solid var(--line);padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;transition:border-color .12s ease,background .12s ease}
+.st-player.is-active{border-color:var(--mod);background:#262335}
+.st-player.is-offline{opacity:.46}
+.st-p-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.st-p-name{font-size:20px;font-weight:800;letter-spacing:-.01em}
+.st-p-role{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--soft)}
+.st-p-badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:36px}
+.st-act{padding:6px 12px;border-radius:10px;font-size:15px;font-weight:800;letter-spacing:.01em}
+.st-act.mix{background:var(--mod-dim);color:var(--mod);border:1.5px solid var(--mod)}
+.st-act.fill{background:var(--time-dim);color:var(--time);border:1.5px solid var(--time)}
+.st-act.key{background:var(--time);color:#17131D;font-size:18px;padding:6px 14px}
+.st-act.synth{background:var(--sound-dim);color:var(--sound);border:1.5px solid var(--sound)}
+.st-act.fx{background:var(--ok-dim);color:#7BF0B0;border:1.5px solid var(--ok)}
+.st-act.idle{color:var(--dim);font-weight:600;padding:4px 0}
+
+@media(max-width:900px){
+  .st-grid{grid-template-columns:1fr;grid-template-rows:auto auto auto}
+  .st-players-card{grid-column:1;grid-row:3}
+  .st-players{flex-direction:row}
+}
+</style>
+</head>
+<body>
+<main class="st-shell" id="stageApp" aria-label="Patch to song watch-only stage view"></main>
+<script type="module" src="./stage.mjs"></script>
+</body>
+</html>

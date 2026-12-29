@@ -7,7 +7,7 @@ const hz = v => v >= 9950 ? Math.round(v / 1000) + 'kHz' : v >= 1000 ? (v / 1000
 const sec = v => v < .1 ? Math.round(v * 1000) + 'ms' : v.toFixed(v < 1 ? 2 : 1) + 's', pct = v => Math.round(v * 100) + '%';
 const semi = v => (v > 0 ? '+' : '') + Math.round(v);
 const MODS = [
- { id: 'seq', name: 'Sequencer', role: 'time', wide: 1, up: 1, say: 'Plays eight notes in a loop: Pitch is which, Gate is when', outs: { pitch: 'Pitch', gate: 'Gate' } },
+ { id: 'seq', name: 'Sequencer', role: 'time', wide: 1, up: 1, say: 'Plays eight notes in a loop: Pitch is which, Gate is when, Accent is how hard', outs: { pitch: 'Pitch', gate: 'Gate', acc: 'Accent' } },
  { id: 'env', name: 'Envelope', role: 'modu', up: 1, say: 'Gives each note a shape', scope: 'env.out',
    params: [['envA', 'Attack', .001, 2, 1, sec], ['envD', 'Decay', .02, 3, 1, sec], ['envS', 'Sustain', 0, 1, 0, pct], ['envR', 'Release', .02, 4, 1, sec]], ins: { gate: 'Gate' }, outs: { out: 'Out' } },
  { id: 'lfo', name: 'LFO', role: 'modu', up: 1, say: 'Slowly moves a control', scope: 'lfo.out', pick: ['lfoShape', ['Sine', 'Square', 'Ramp', 'Random', 'Pad']],
@@ -1811,14 +1811,31 @@ function buildMods() {
   for (const m of MODS) {
     const badge = (m.id === 'osc' || m.id === 'lfo') ? el('span', { className: 'srcbadge', id: 'src-' + m.id })
       : m.id === 'fx' ? el('button', { className: 'fx-btn', id: 'fxInsert', textContent: '+ Insert', onclick: toggleSpaceInsert })
-      : m.id === 'seq' ? el('select', { id: 'scaleSel', title: 'Which five notes the Sequencer and keys use', onchange: e => setScale(+e.target.value) }, ...SCALE_NAMES.map((n, v) => el('option', { textContent: n, value: v }))) : null;
-    if (m.id === 'seq') badge.setAttribute('aria-label', 'Scale');
+      : m.id === 'seq' ? el('span', { className: 'seq-tools' },
+          el('button', { id: 'seqMode', type: 'button', textContent: 'Accent', title: 'Edit step Accent strength (0–100%) for the Sequencer Accent output', onclick: () => { ui.seqMode = ui.seqMode === 'acc' ? 'pitch' : 'acc'; controls(); say(ui.seqMode === 'acc' ? 'Sequencer sliders set step Accent strength.' : 'Sequencer sliders set step Pitch.'); } }),
+          el('select', { id: 'scaleSel', title: 'Which five notes the Sequencer and keys use', onchange: e => setScale(+e.target.value) }, ...SCALE_NAMES.map((n, v) => el('option', { textContent: n, value: v })))
+        ) : null;
+    if (m.id === 'seq') { badge.querySelector('#scaleSel').setAttribute('aria-label', 'Scale'); badge.querySelector('#seqMode').setAttribute('aria-pressed', 'false'); }
     const h3 = badge ? el('h3', {}, m.name, badge) : el('h3', { textContent: m.name });
     const box = el('div', { className: `mod ${m.role} ${m.up ? 'up' : 'down'}${m.strip ? ' strip' : ''}`, id: 'm-' + m.id }, el('div', {}, h3, el('p', { textContent: m.say })));
     if (m.id === 'seq') { const st = el('div', { className: 'steps', id: 'steps' });
       for (let i = 0; i < 8; i++) { const r = el('input', { type: 'range', min: 0, max: 10, id: 'n' + i }); r.setAttribute('aria-label', `Note ${i + 1}`);
         const b = el('button', { id: 'g' + i });
-        r.oninput = () => { S.patch.p.notes[i] = +r.value; b.textContent = noteName(+r.value); r.setAttribute('aria-valuetext', b.textContent); sync('patch'); triggerCause('seq'); checkChallenge(); }; r.onchange = commit;
+        r.oninput = () => {
+          if (ui.seqMode === 'acc') {
+            const v = Math.max(0, Math.min(1, Math.round(+r.value) / 100));
+            if (!Array.isArray(S.patch.p.acc) || S.patch.p.acc.length !== 8) S.patch.p.acc = Array(8).fill(1);
+            S.patch.p.acc[i] = v;
+            if (S.patch.p.acc.every(x => x === 1)) delete S.patch.p.acc;
+            b.textContent = Math.round(v * 100) + '%';
+            r.setAttribute('aria-valuetext', b.textContent);
+          } else {
+            S.patch.p.notes[i] = +r.value;
+            b.textContent = noteName(+r.value);
+            r.setAttribute('aria-valuetext', b.textContent);
+          }
+          sync('patch'); triggerCause('seq'); checkChallenge();
+        }; r.onchange = commit;
         b.onclick = () => { S.patch.p.on ^= 1 << i; sync('patch'); commit(); controls(); triggerCause('seq'); checkChallenge(); }; st.append(el('div', {}, r, b)); }
       box.append(st); }
     if (m.scope) {
@@ -1909,7 +1926,27 @@ function controls() {
   $('src-lfo').textContent = p.lfoShape === 4 && p.lfoSrc ? p.lfoSrc.name || 'Pad' : '';
   syncSpaceState();
   $('scaleSel').value = p.scale || 0; labelKeys();
-  for (let i = 0; i < 8; i++) { const r = $('n' + i), b = $('g' + i); r.value = p.notes[i]; b.textContent = noteName(p.notes[i]); r.setAttribute('aria-valuetext', b.textContent); const on = !!(p.on >> i & 1); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Step ${i + 1}, ${on ? 'on' : 'off'}`); }
+  const accMode = ui.seqMode === 'acc';
+  $('m-seq')?.classList.toggle('acc-mode', accMode);
+  $('seqMode')?.setAttribute('aria-pressed', String(accMode));
+  for (let i = 0; i < 8; i++) {
+    const r = $('n' + i), b = $('g' + i);
+    if (accMode) {
+      const av = Math.round((Number.isFinite(p.acc?.[i]) ? p.acc[i] : 1) * 100);
+      r.min = 0; r.max = 100; r.step = 5; r.value = av;
+      r.setAttribute('aria-label', `Accent ${i + 1}`);
+      b.textContent = av + '%';
+      r.setAttribute('aria-valuetext', av + '%');
+    } else {
+      r.min = 0; r.max = 10; r.step = 1; r.value = p.notes[i];
+      r.setAttribute('aria-label', `Note ${i + 1}`);
+      b.textContent = noteName(p.notes[i]);
+      r.setAttribute('aria-valuetext', b.textContent);
+    }
+    const on = !!(p.on >> i & 1);
+    b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', `Step ${i + 1}, ${on ? 'on' : 'off'}`);
+  }
 }
 let flows = [], laneMap = new Map(), cableMainMap = new Map(), pulseGroup = null, pulsePool = [];
 const cablePulses = [], causeStamp = {};
@@ -3576,13 +3613,14 @@ const CHALLENGES = [
 // The FM wave. These knobs are only stored in patches that use it, so every older song keeps the patches it had.
 const FM = { fmRatio: 2, fmAmt: .3, fmFall: 1, fmTail: .2 };
 // An older copy of the app would open these as silent or noisy sounds, so songs and links that use FM say version 2 and it refuses them.
-const formatOf = x => /\\?"oscWave\\?":6\b/.test(typeof x === 'string' ? x : JSON.stringify(x)) ? 2 : 1;
+const formatOf = x => /\\?"oscWave\\?":6\b|seq\.acc>/.test(typeof x === 'string' ? x : JSON.stringify(x)) ? 2 : 1;
 const CLAMP = { oscWave: [0, 6, 1], oscTune: [-24, 24, 1], oscMod: [0, 1], fmRatio: [.25, 16], fmAmt: [0, 1], fmFall: [.02, 4], fmTail: [0, 1], lfoRate: [.05, 30], lfoShape: [0, 4, 1], envA: [.001, 2], envD: [.02, 3], envS: [0, 1], envR: [.02, 4], filtMode: [0, 2, 1], filtCut: [40, 14000], filtRes: [0, 1], filtMod: [-1, 1], fxMode: [0, 2, 1], scale: [0, 4, 1], fxTime: [0, 1], fxFeed: [0, 1], fxMix: [0, 1], ampLevel: [0, 1], outVol: [0, 1] };
 function sanitizePatch(raw) {
   if (!raw || typeof raw !== 'object' || !raw.p || !Array.isArray(raw.cables)) return null;
   const base = mk({});
   const p = { ...base.p };
   if (Array.isArray(raw.p.notes) && raw.p.notes.length === 8) p.notes = raw.p.notes.map(x => Math.max(0, Math.min(10, Math.round(+x || 0))));
+  if (Array.isArray(raw.p.acc) && raw.p.acc.length === 8) p.acc = raw.p.acc.map(x => { const v = +x; return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; });
   if (typeof raw.p.on === 'number') p.on = (raw.p.on | 0) & 255;
   for (const [k, [lo, hi, int]] of Object.entries(CLAMP)) {
     const v = raw.p[k] == null && k in FM ? NaN : +raw.p[k]; if (Number.isFinite(v)) p[k] = Math.max(lo, Math.min(hi, int ? Math.round(v) : v));
@@ -4301,7 +4339,7 @@ function line(c, i, pts, dim) {
   g.strokeStyle = 'rgba(247,242,235,0.06)'; g.lineWidth = 1;
   g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
   g.beginPath(); for (const [x, y] of pts[1]) g.lineTo(x, y);
-  g.globalAlpha = dim ? .42 : 1; g.strokeStyle = i < 4 ? '#8CA4B5' : '#9B92A4'; g.lineWidth = dim ? 1.5 : 2.4; g.stroke(); g.globalAlpha = 1;
+  g.globalAlpha = dim ? .42 : 1; g.strokeStyle = isCtl(i) ? '#8CA4B5' : '#9B92A4'; g.lineWidth = dim ? 1.5 : 2.4; g.stroke(); g.globalAlpha = 1;
 }
 function renderCablePulses(now) {
   if (!pulsePool.length) return;
@@ -4362,7 +4400,7 @@ function frame() {
       if (i === 5) { drawFilterScreen(c, n); continue; }
       if (i === 3) { drawEnvScreen(c, n); continue; }
       if (i === 7) { drawFxScreen(c, n); continue; }
-      const [g, w, h] = fit(c), d = n.scopes[i], ctl = i < 4;
+      const [g, w, h] = fit(c), d = n.scopes[i], ctl = isCtl(i);
       if (!n.playing && i !== 2 && i !== OUTS.length && n.quiet) { line(c, i, [g, rest(i, w, h)], true); continue; }
       let a = 0, len = ctl ? 128 : 480; if (!ctl) { while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++; if (a >= 500) a = 0; }
       const col = ui.dare && !ctl ? warmColor(ui.dare.warmth) : (ctl ? COL.modu : pal.main);
@@ -4423,8 +4461,8 @@ function frame() {
     for (const f of flows) {
       let v = 0;
       if (alive) {
-        v = f[1] < 4 ? Math.abs(n.v[f[1]]) : 0;
-        if (f[1] >= 4) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); }
+        v = isCtl(f[1]) ? Math.abs(n.v[f[1]]) : 0;
+        if (!isCtl(f[1])) { const d = n.scopes[f[1]]; for (let k = 0; k < 1024; k += 8) v = Math.max(v, Math.abs(d[k])); }
       }
       f[3] = Math.min(1, v);
       f[0].style.opacity = alive ? (f[3] * 0.85).toFixed(2) : '0';
@@ -4445,15 +4483,16 @@ function frame() {
     }
     const ps = $('probeScope');
     if (ps && ps.clientWidth) {
-      const i = +ps.dataset.out, [g, w, h] = fit(ps), d = n.scopes[i], ctl = i < 4;
+      const i = +ps.dataset.out, [g, w, h] = fit(ps), d = n.scopes[i], ctl = isCtl(i);
       let a = 0, len = ctl ? 128 : 480; if (!ctl) { while (a < 500 && !(d[a] <= 0 && d[a + 1] > 0)) a++; if (a >= 500) a = 0; }
       g.beginPath(); for (let k = 0; k < len; k++) {
         const s = d[a + k];
-        const y = i === 0 ? h - 4 - Math.max(0, Math.min(1, s / 2)) * (h - 8) : (i === 1 || i === 3) ? h - 4 - Math.max(0, Math.min(1, s)) * (h - 8) : h / 2 - Math.max(-1, Math.min(1, s)) * (h / 2 - 3);
+        const y = i === 0 ? h - 4 - Math.max(0, Math.min(1, s / 2)) * (h - 8) : (i === 1 || i === 3 || i === 8) ? h - 4 - Math.max(0, Math.min(1, s)) * (h - 8) : h / 2 - Math.max(-1, Math.min(1, s)) * (h / 2 - 3);
         g.lineTo(k / (len - 1) * w, y);
       }
       g.strokeStyle = ctl ? COL.modu : pal.main; g.lineWidth = 2; g.stroke();
     }
+    pushStage();
   }
   if (!calm && vis.wasAlive) for (const f of flows) { f[2] -= .25 + (f[3] || 0) * 1.45; f[0].style.strokeDashoffset = f[2] % 24; }
 }
@@ -6596,6 +6635,61 @@ function exportCoverArt() {
     note('Saved 1080×1080 album cover art as patch-to-song-cover.png.');
   }, 'image/png');
 }
+
+const isCtl = i => i < 4 || i === 8;
+let stageCh = null, stageSeen = 0, lastStagePush = 0;
+const STAGE_WAVES = ['Sine', 'Tri', 'Saw', 'Square', 'Noise', 'Pad', 'FM'];
+const STAGE_FILT = ['Lowpass', 'Bandpass', 'Highpass'];
+const STAGE_FX = ['Echo', 'Room', 'Grit'];
+function stageSnapshot() {
+  const p = S.patch.p, tempSet = new Set([...taps.values()].map(t => t.c));
+  if (wildCable) tempSet.add(wildCable.c);
+  const allCables = [...new Set([...S.patch.cables, ...tempSet])];
+  const cables = allCables.map(c => {
+    const [o, i] = c.split('>'), role = modOf(o)?.role === 'time' ? 'time' : modOf(o)?.role === 'modu' ? 'mod' : 'sound';
+    return { label: `${portName(o)} → ${portName(i)}`, role, temp: tempSet.has(c), muted: mutedCable === c };
+  });
+  const macAct = [];
+  if (ui.playing && $('deskFill')?.getAttribute('aria-pressed') === 'true') macAct.push({ kind: 'fill', label: 'Fill' });
+  const mixVal = $('deskMixVal')?.textContent || '';
+  if (mixVal && mixVal !== 'Bypassed') macAct.push({ kind: 'mix', label: 'Live Mix · ' + mixVal });
+  if (held.size) macAct.push({ kind: 'key', label: noteName([...held].at(-1)) });
+  const remAct = [];
+  if (remoteLeadKey != null) remAct.push({ kind: 'key', label: noteName(remoteLeadKey) });
+  if (remoteSynth) remAct.push({ kind: 'synth', label: 'Synth XY' });
+  if (remotePadFx) remAct.push({ kind: 'fx', label: 'Pad FX · ' + (PAD_FX_META[(S.fx || defaultPadFx()).type]?.name || 'FX') });
+  if (performSurface?.remote?.state?.().fill) remAct.push({ kind: 'fill', label: 'Fill' });
+  const peerOnline = (!!remoteHost && document.querySelectorAll('#remoteBar .rm-slot-on').length > 0) || remAct.length > 0;
+  return {
+    playing: !!(ui.playing && ui.snap?.playing),
+    mode: ui.mode,
+    bpm: S.bpm,
+    scaleName: SCALE_NAMES[p.scale || 0] || 'Minor',
+    current: ui.playPat,
+    queued: ui.queued ?? null,
+    step: ui.snap?.playing ? (ui.snap.step % 16) : -1,
+    fill: $('deskFill')?.getAttribute('aria-pressed') === 'true' || !!performSurface?.remote?.state?.().fill,
+    preset: ui.presetInfo?.name || 'Custom patch',
+    tags: [STAGE_WAVES[p.oscWave || 0] || 'Saw', STAGE_FILT[p.filtMode || 0] || 'Lowpass', fxPatched() ? STAGE_FX[p.fxMode || 0] : 'Dry'],
+    cables,
+    players: [
+      { id: 'mac', name: 'Mac Host', role: 'Desk', online: true, active: macAct },
+      { id: 'p1', name: 'Companion', role: 'Remote', online: peerOnline, active: remAct },
+    ],
+  };
+}
+function pushStage(force = false) {
+  if (!stageCh) return;
+  const now = performance.now();
+  if (!force && (!stageSeen || now - stageSeen > 60000 || now - lastStagePush < 65)) return;
+  lastStagePush = now;
+  try { stageCh.postMessage({ type: 'stage-state', state: stageSnapshot() }); } catch (_) {}
+}
+if (typeof BroadcastChannel !== 'undefined') {
+  stageCh = new BroadcastChannel('patch-to-song-stage');
+  stageCh.onmessage = e => { if (e.data?.type === 'stage-hello') { stageSeen = performance.now(); pushStage(true); } };
+}
+if ($('stageViewBtn')) $('stageViewBtn').onclick = () => { closeMenu(); window.open('stage.html', 'p2s-stage'); stageSeen = performance.now(); pushStage(true); };
 
 window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes'));
