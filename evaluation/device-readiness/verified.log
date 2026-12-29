@@ -1,0 +1,20 @@
+
+Running 1 test using 1 worker
+
+Phone {
+  osc: 6,
+  amount: 0.6611111016921055,
+  caught: 0.6611111016921055,
+  hasRecipe: true,
+  mix: true,
+  clips: [ [ 105840, 262326226 ], [ 105840, 2101019597 ] ]
+}
+(node:82432) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Link omissions [ 'Mix 1' ]
+Phone sketch.patchsong 1009936 bytes
+Tablet edit.patchsong 1009938 bytes
+Preserved the older Mac song at 160 BPM. iPad FX edits stay local until transferred.
+  ✓  1 transfer.spec.mjs:28:1 › Phone sketch to iPad edit to Mac reopen (5.7s)
+
+  1 passed (6.4s)

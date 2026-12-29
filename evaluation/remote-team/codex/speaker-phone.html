@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two-speaker trial · High clicks</title>
+<style>body,main{margin:0;height:100dvh;background:#eae6da;font:16px system-ui}</style>
+<main></main>
+<script src="./trial.js"></script>
+<script type="module">
+import {mountSpeaker} from './speaker.mjs';
+window.startSpeaker=(port,stage)=>mountSpeaker(stage,false).join(port);
+await import('./phone.mjs');
+</script>
+</html>

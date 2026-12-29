@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-speaker timing trial</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 17px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; margin-top: 2.2rem; }
+  button { font: inherit; min-height: 48px; padding: 0 1.1rem; margin: 0 .5rem .5rem 0; }
+  input[type=file] { font: inherit; min-height: 48px; max-width: 100%; }
+  table { border-collapse: collapse; width: 100%; } td { padding: .35rem 0; border-bottom: 1px solid #8884; vertical-align: top; } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  svg { width: 100%; height: auto; margin-top: 1rem; } #verdict { font-weight: 600; }
+</style>
+<h1>Two-speaker timing trial</h1>
+<p>Works offline. It never uses the microphone, and nothing you choose here leaves this device.</p>
+<h2>1. Play a test sound</h2>
+<p>Use the low click on one device and the high click on the other. Started by hand, they show clock drift. They do not stay in sync.</p>
+<p><button data-play="host">Play host (low)</button><button data-play="follower">Play follower (high)</button><button id="stop" disabled>Stop</button></p>
+<p id="playing" role="status">Stopped</p>
+<p><button data-save="host">Save host.wav</button><button data-save="follower">Save follower.wav</button></p>
+<h2>2. Measure a recording</h2>
+<p><label for="file">Choose a WAV recording of both devices</label></p>
+<input id="file" type="file" accept=".wav,audio/wav,audio/x-wav">
+<p id="verdict" role="status"></p>
+<div id="out"></div>
+<script src="trial.js"></script>
+<script>
+const $ = id => document.getElementById(id); let ctx, src, tick;
+function stop() { clearInterval(tick); if (src) src.stop(); if (ctx) ctx.close(); ctx = src = null; $('stop').disabled = true; $('playing').textContent = 'Stopped'; }
+document.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => {
+  stop(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iPad and iPhone: play even when muted
+  const role = b.dataset.play, c = ctx = new AudioContext(); await c.resume(); if (ctx !== c) return;
+  const d = Trial.bar(role, c.sampleRate), buf = c.createBuffer(1, d.length, c.sampleRate); buf.copyToChannel(d, 0);
+  src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(c.destination); const at = c.currentTime + .1; src.start(at); $('stop').disabled = false;
+  const show = () => { const s = Math.max(0, Math.floor(c.currentTime - at)); $('playing').textContent = `Playing ${role} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${c.state === 'running' ? '' : ' · audio was interrupted, start again'}`; }; show(); tick = setInterval(show, 500);
+});
+$('stop').onclick = stop;
+document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const u = URL.createObjectURL(new Blob([Trial.writeWav(Trial.signal(b.dataset.save, 48000, 330), 48000)], { type: 'audio/wav' })), a = document.createElement('a'); a.href = u; a.download = b.dataset.save + '.wav'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); });
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; $('out').replaceChildren(); $('verdict').textContent = 'Measuring…'; await new Promise(r => setTimeout(r, 50));
+  let r; try { const w = Trial.readWav(await f.arrayBuffer()); r = Trial.analyze(w.x, w.sr); } catch (x) { $('verdict').textContent = x.message; return; }
+  $('verdict').textContent = r.verdict === 'measured' ? 'Measured' : 'Inconclusive: ' + r.reasons.join('; ') + '.';
+  if (r.offsetMs == null) return; const ms = v => (v > 0 ? '+' : '') + v.toFixed(1) + ' ms', t = document.createElement('table');
+  const usable = r.verdict === 'measured' ? '' : ' (do not rely on this)';
+  for (const [k, v] of [['Offset at the start, positive means follower late' + usable, ms(r.offsetMs)], ['Drift per minute' + usable, ms(r.driftMsPerMin)], ['Offset at the end' + usable, ms(r.endOffsetMs)], ['95% of beats are within this of the line', r.residualP95Ms.toFixed(1) + ' ms'], ['Beats heard from both', `${r.matched} of ${r.expected}`], ['Missed: host, follower', `${r.missingHost}, ${r.missingFollower}`], ['Ambiguous beats, stray clicks', `${r.ambiguous}, ${r.stray}`], ['Longest gap', r.longestGapS.toFixed(1) + ' s']]) { const q = t.insertRow(); q.insertCell().textContent = k; q.insertCell().textContent = v; }
+  if (r.note) { const n = document.createElement('p'); n.textContent = r.note; $('out').append(n); }
+  const P = r.points, T1 = P[P.length - 1][0], ys = P.map(p => p[1]), lo = Math.min(...ys) - 2, hi = Math.max(...ys) + 2, S = 'http://www.w3.org/2000/svg', g = document.createElementNS(S, 'svg'); g.setAttribute('viewBox', '0 0 640 220'); g.setAttribute('role', 'img'); g.setAttribute('aria-label', 'Offset of the follower on every beat');
+  const X = v => 50 + v / T1 * 580, Y = v => 190 - (v - lo) / (hi - lo) * 175, text = (x, y, s, a) => { const q = document.createElementNS(S, 'text'); q.setAttribute('x', x); q.setAttribute('y', y); q.setAttribute('font-size', 13); q.setAttribute('fill', 'currentColor'); q.setAttribute('text-anchor', a); q.textContent = s; g.append(q); };
+  for (const p of P) { const c = document.createElementNS(S, 'circle'); c.setAttribute('cx', X(p[0])); c.setAttribute('cy', Y(p[1])); c.setAttribute('r', 1.8); c.setAttribute('fill', 'currentColor'); g.append(c); }
+  text(44, 20, hi.toFixed(0) + ' ms', 'end'); text(44, 194, lo.toFixed(0) + ' ms', 'end'); text(50, 212, 'start', 'start'); text(630, 212, (T1 / 60).toFixed(1) + ' min', 'end'); $('out').append(t, g);
+};
+</script>
+</html>

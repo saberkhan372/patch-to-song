@@ -1,0 +1,53 @@
+{
+ "chrome": "159.0.8154.113",
+ "workers": 4,
+ "limitMs": 10000,
+ "rows": [
+  {
+   "variant": "released",
+   "runs": 36,
+   "clean": 36,
+   "timeouts": 0,
+   "other failures": 0,
+   "browser.close median ms": 236,
+   "max ms": 1027
+  },
+  {
+   "variant": "candidate",
+   "runs": 36,
+   "clean": 36,
+   "timeouts": 0,
+   "other failures": 0,
+   "browser.close median ms": 256,
+   "max ms": 795
+  },
+  {
+   "variant": "released+open",
+   "runs": 36,
+   "clean": 36,
+   "timeouts": 0,
+   "other failures": 0,
+   "browser.close median ms": 225,
+   "max ms": 559
+  },
+  {
+   "variant": "candidate+open",
+   "runs": 36,
+   "clean": 36,
+   "timeouts": 0,
+   "other failures": 0,
+   "browser.close median ms": 196,
+   "max ms": 640
+  },
+  {
+   "variant": "candidate+cleanup",
+   "runs": 36,
+   "clean": 36,
+   "timeouts": 0,
+   "other failures": 0,
+   "browser.close median ms": 253,
+   "max ms": 616
+  }
+ ],
+ "notOk": []
+}

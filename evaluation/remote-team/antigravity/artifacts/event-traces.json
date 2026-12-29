@@ -1,0 +1,44 @@
+{
+  "twoThumbFillAndShape": [
+    {
+      "type": "fill",
+      "down": true
+    },
+    {
+      "type": "mix",
+      "down": true,
+      "x": 0.65,
+      "y": 0.7
+    },
+    {
+      "type": "fill",
+      "down": false
+    },
+    {
+      "type": "mix",
+      "down": true,
+      "x": 0.85,
+      "y": 0.85
+    },
+    {
+      "type": "mix",
+      "down": false
+    }
+  ],
+  "ipadCueAndShape": [
+    {
+      "type": "cue",
+      "pattern": 2
+    },
+    {
+      "type": "mix",
+      "down": true,
+      "x": 0.35,
+      "y": 0.65
+    },
+    {
+      "type": "mix",
+      "down": false
+    }
+  ]
+}

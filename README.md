@@ -1,3 +1,5 @@
+> **Remote development branch** · [Start here on a new computer](CURRENT.md). The trials are in `evaluation/remote-team/`. The root app is the release baseline.
+
 # Patch to song
 
 A zero-build static browser instrument for learning modular synthesis, sampling from it with patch-linked retrospective capture, and arranging patterns into a song.

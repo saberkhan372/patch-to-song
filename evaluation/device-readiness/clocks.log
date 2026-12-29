@@ -1,0 +1,4 @@
+Two local engines at 120 BPM, imposed 80 ms late start, no clock drift simulated. Bar offsets in ms [
+  80, 80, 80, 80, 80,
+  80, 80, 80, 80
+]

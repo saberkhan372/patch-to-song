@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Patch to song</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231E1A22'/%3E%3Ccircle cx='9' cy='10' r='3.5' fill='%23F4C83B'/%3E%3Ccircle cx='23' cy='10' r='3.5' fill='%235EB9F0'/%3E%3Cpath d='M9 10C9 21 23 13 23 22' fill='none' stroke='%23FF6E50' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='22' r='3.5' fill='%23FF6E50'/%3E%3C/svg%3E">
+<meta name="claude:search" content="A playable music instrument for learning modular synthesis. Patch six modules with cables, capture the sound onto eight pads, sequence the pads into patterns, and arrange the patterns into a song. Tactile warm-bone pocket instrument with live rolling tape, waveform pads, living ancestry Ripple, and Time Loom.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#EAE6DA;--plate:#F5F2EA;--panel:#DFDACB;--well:#D1CBB8;--line:#C4BDA8;
+  --ink:#201F1D;--soft:#59554C;--dark:#1E1A22;--screen:#1E1A22;--screen-ink:#F7F2EB;
+  --time:#F4C83B;--mod:#5EB9F0;--sound:#FF6E50;--danger:#DC3848;
+  --lip:#B3AC98;
+  --time-edge:#C79E1E;--sound-edge:#C94930;--sound-lip:#B53E26;--danger-edge:#A52230;
+  --screen-line:#352F3C;--screen-lip:#141018;
+  /* Acoustic visual identity tokens (continuously driven by live sound + patch physics) */
+  --voice:#FF6E50;--voice-hi:#F4C83B;--voice-tint:rgba(255,110,80,.06);--voice-glow:rgba(255,110,80,.20);--screen-live:#1E1A22;
+  /* Four text sizes: name, control, label, mark */
+  --t1:18px;--t2:15px;--t3:13px;--t4:11px;
+  /* Three corners: screens are square-ish, things you press are soft, panels are softest. Round = things you turn or plug. */
+  --r-screen:4px;--r-key:7px;--r-panel:10px;
+}
+/* Colour rules
+   yellow = timing (gates, steps, playheads) · blue = modulation · coral = sound, and Catch because it takes sound
+   ink = selected or on · red = recording or deleting · everything else stays bone or screen-dark */
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);height:100%;height:100dvh}
+body{color:var(--ink);font:500 var(--t2)/1.35 "Familjen Grotesk",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,canvas,.num,.mvpad,#wires{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#grid [data-s],#handSteps [data-hs]{touch-action:none}
+.jack.aim i{outline:2px dashed var(--ink);outline-offset:2px}
+#penTip{position:fixed;z-index:120;pointer-events:none;transform:translate(-50%,-100%);padding:4px 9px;color:#FFF8E6;background:#211C29;border:1px solid #F4C83B;border-radius:7px;box-shadow:0 2px 7px #17142138;font:700 12px/1.35 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap}
+#penTip.firm{color:#211C29;background:#F4C83B}
+#penAim{position:fixed;pointer-events:none;z-index:119;transform:translate(-50%,-50%);width:19px;height:19px;border:1px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #201C24;background:radial-gradient(#F4C83B 0 2px,transparent 2px)}
+h1,h2,h3,p{margin:0}h1{font-size:var(--t1);letter-spacing:-.02em;font-weight:700}h2{font-size:var(--t2);line-height:1.1;font-weight:700}
+button,select{font:inherit;color:var(--ink);min-height:40px;border:1px solid var(--line);border-radius:var(--r-key);background:var(--plate);padding:0 11px;cursor:pointer;box-shadow:0 2px 0 var(--lip);transition:transform .08s ease,box-shadow .08s ease,filter .08s ease}
+select{height:40px;padding:0 24px 0 10px;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23201F1D' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
+button:hover:not(:disabled){filter:brightness(1.03)}
+button:active:not(:disabled){transform:translateY(1px);box-shadow:0 1px 0 var(--lip)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.38;cursor:default;filter:none;box-shadow:none}
+[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink);box-shadow:inset 0 2px 4px #00000044}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.grow{flex:1}
+.dim{color:var(--soft)}
+
+/* Top single-row hardware transport bar */
+header{position:relative;background:var(--panel);padding:5px max(12px,1.2vw);border-bottom:1.5px solid var(--line);flex:none;flex-wrap:nowrap!important;gap:6px!important;min-height:52px}
+header h1{margin-right:2px;white-space:nowrap}
+header button,header select{min-height:40px;padding:0 10px;white-space:nowrap;font-weight:600}
+header select{height:40px;line-height:38px;padding:0 24px 0 10px}
+#play{min-width:104px;border:2px solid var(--ink);font-weight:700}
+#play::before{content:"";display:inline-block;width:0;height:0;margin-right:8px;border-left:10px solid var(--ink);border-block:6px solid transparent;vertical-align:-1px}
+#play[aria-pressed=true]::before{width:10px;height:10px;border:0;background:var(--time);border-radius:2px}
+#live{min-width:78px}
+#takePill{background:var(--danger);color:#fff;border-color:var(--danger-edge);box-shadow:0 2px 0 #8F1D29;font-variant-numeric:tabular-nums}
+#takePill[hidden]{display:none}
+.seg{display:flex;background:var(--well);border:1px solid var(--line);border-radius:var(--r-key);padding:2px;gap:2px;align-items:center}
+.seg[hidden]{display:none!important}
+.seg button{background:none;border:0;box-shadow:none;min-height:34px;padding:0 9px;border-radius:var(--r-key);font-weight:600}
+.seg .patlbl{font-size:var(--t4);font-weight:700;color:var(--soft);letter-spacing:.03em;padding:0 3px 0 6px;white-space:nowrap;user-select:none}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--plate);box-shadow:0 1px 2px #00000033}
+.tempo{display:flex;gap:6px;align-items:center;font-size:var(--t3);font-weight:700;color:var(--soft);white-space:nowrap}
+.tempo input{width:70px}.tempo output{min-width:26px;color:var(--ink);font-variant-numeric:tabular-nums}
+#preset{max-width:118px;font-size:var(--t2)}
+#cue{display:flex}#cue button{padding:0 8px;min-width:32px}
+[data-view=song] #cue,[data-view=song] #preset,[data-view=perform] #cue,[data-view=perform] #preset{display:none}
+#tPads{display:none}
+.seg button.queued{box-shadow:inset 0 0 0 2px var(--time-edge);animation:queued .6s steps(2,jump-none) infinite alternate}@keyframes queued{to{background:var(--time)}}
+
+/* Dropdown hardware menus */
+details.more{position:relative}
+details.more summary{list-style:none;min-height:40px;display:inline-flex;align-items:center;justify-content:center;padding:0 11px;border-radius:var(--r-key);background:var(--plate);border:1px solid var(--line);box-shadow:0 2px 0 var(--lip);cursor:pointer;font-weight:700}
+details.more summary::-webkit-details-marker{display:none}
+details.more[open] summary{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+details.more .menu{position:absolute;top:calc(100% + 6px);right:0;z-index:45;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px;display:grid;gap:5px;width:232px;max-width:calc(100vw - 16px);box-shadow:0 10px 28px #1E1A2238}
+details.more .menu button{background:var(--bg);text-align:left;width:100%;min-height:38px;font-size:var(--t2);box-shadow:none;white-space:normal;line-height:1.2;padding:6px 10px}
+details.more .menu button:hover:not(:disabled){background:var(--panel)}
+details.more .menu hr{border:0;border-top:1px solid var(--line);margin:2px 0}
+#rec.on,#take.on{background:var(--danger)!important;color:#fff!important;border-color:var(--danger-edge)!important}
+
+/* Challenge / Guide overlay banner (never pushes layout!) */
+#guide{position:fixed;top:56px;left:max(12px,1.2vw);right:max(12px,1.2vw);z-index:34;background:var(--screen);color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-panel);padding:6px 12px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 24px #1E1A2230}
+#guide.lesson{position:static;flex:none;margin:0 max(12px,1.2vw);padding:4px 10px;box-shadow:none}
+#guide.lesson button{min-height:38px;padding-inline:9px}
+#guide[hidden]{display:none!important}
+#guide p{flex:1 1 280px;line-height:1.25;font-size:var(--t2)}#guide .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#guide button{min-height:34px;box-shadow:none}
+#guide button.quiet{background:none;border:0;color:var(--screen-ink);text-decoration:underline;padding:0 6px}
+
+body.ear .mod canvas,body.ear #wires .flow,body.ear .mdot{opacity:.12}
+body.ear #m-filter canvas,body.ear #m-env canvas,body.ear #m-fx canvas{opacity:1}
+body.ear #liveTape{opacity:.28}
+body.hidevals .mod input[type=range],body.hidevals .mod output,body.hidevals .waves,body.hidevals #wires{opacity:0;pointer-events:none}
+body.hidevals #scaleSel{visibility:hidden}
+
+/* Main musical workspace */
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.92fr) minmax(0,1fr);gap:0 16px;padding:5px max(12px,1.2vw) 4px}
+body.wide-rack main{grid-template-columns:minmax(0,1fr)}
+body.wide-rack #tPads{display:block}
+body.wide-rack:not([data-view=pads]) #right{display:none}
+body.wide-rack[data-view=pads] #stage{display:none}
+main>div{overflow:auto;padding:2px 2px 3px;display:flex;flex-direction:column;gap:7px;min-height:0}
+section{display:flex;flex-direction:column;gap:7px;flex:1 0 auto;min-height:0}
+[data-view=song] #patch,[data-view=perform] #patch,body:not([data-view=song]) #song,body:not([data-view=perform]) #perform{display:none}
+[data-view=perform] main{grid-template-columns:minmax(0,1fr)}
+[data-view=perform] #right{display:none}
+[data-view=perform] #wideBtn{display:none}
+
+/* Living Instrument vitality: quiet architectural stillness in silence, acoustic electricity as you play */
+.mod{transition:outline-color .14s,box-shadow .35s ease,background .35s ease,border-color .45s ease}
+.mod h3::before{transition:background .45s ease,opacity .45s ease,box-shadow .45s ease}
+.mod canvas{transition:box-shadow .4s ease,border-color .4s ease,background .5s ease}
+body:not(.alive) .mod.time{border-top-color:#D8CCA0}
+body:not(.alive) .mod.modu{border-top-color:#A8C0CF}
+body:not(.alive) .mod.sound{border-top-color:#CFA69B}
+body:not(.alive) .mod.down.sound{border-bottom-color:#CFA69B}
+body:not(.alive) .mod.time .jack[data-d=out] i{border-color:#D8CCA0}
+body:not(.alive) .mod.modu .jack[data-d=out] i{border-color:#A8C0CF}
+body:not(.alive) .mod h3::before{opacity:.38;box-shadow:none}
+body:not(.alive) #wires .flow{opacity:0!important}
+body:not(.alive) #wires .cord-main:not(.sound){filter:saturate(.38) brightness(.94)}
+body:not(.alive) #patchBay{background:radial-gradient(#C8C0AE 1px,transparent 1px) 8px 8px/16px 16px,#E5E0D288}
+body:not(.alive) #patchBay span{opacity:.42}
+body.alive .mod.sound{border-top-color:var(--voice)}
+body.alive .mod.down.sound{border-bottom-color:var(--voice)}
+body.alive .mod.sound .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 8px #FF6E5033}
+body.alive .mod.modu .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 7px #5EB9F040}
+body.alive .mod.time .jack[data-d=out] i{box-shadow:0 2px 4px #1E1A2238,0 0 7px #F4C83B40}
+body.alive .mod.sound h3::before{background:var(--voice);box-shadow:0 0 0 2px color-mix(in srgb,var(--voice) 28%,transparent),0 0 8px var(--voice-glow)}
+body.alive .mod.modu h3::before{box-shadow:0 0 0 2px #5EB9F040,0 0 7px #5EB9F055}
+body.alive .mod.time h3::before{box-shadow:0 0 0 2px #F4C83B44,0 0 7px #F4C83B55}
+body.alive .mod canvas{background:var(--screen-live)}
+body.alive .mod.sound canvas{border-color:color-mix(in srgb,var(--voice) 38%,var(--screen-line));box-shadow:inset 0 2px 7px #00000088,0 0 14px var(--voice-glow)}
+body.alive .mod.modu canvas{border-color:color-mix(in srgb,var(--mod) 34%,var(--screen-line));box-shadow:inset 0 2px 7px #00000088,0 0 12px #5EB9F024}
+body.alive #patchBay{background:radial-gradient(color-mix(in srgb,var(--voice) 36%,#B8B09A) 1px,transparent 1px) 8px 8px/16px 16px,linear-gradient(180deg,#E2DCCB66 0%,var(--voice-tint) 100%);border-color:color-mix(in srgb,var(--voice) 28%,#C4BDA8)}
+body.alive #patchBay span{color:color-mix(in srgb,var(--voice) 32%,#7F7664);opacity:.72}
+body.alive .mod.sound input[type=range]::-webkit-slider-thumb{background:var(--voice)}
+body.alive .mod.sound .waves [aria-pressed=true]{color:var(--voice)}
+/* Causality wake-wave when a cable connects or an upstream control moves */
+.mod.woke{box-shadow:0 2px 0 var(--lip),0 0 0 2px var(--wake-col,var(--voice)),0 0 16px color-mix(in srgb,var(--wake-col,var(--voice)) 30%,transparent)!important}
+/* Dare alignment resonance directly on relevant modules */
+body.dare-on .mod.dare-focus{box-shadow:0 2px 0 var(--lip),0 0 0 1.5px color-mix(in srgb,var(--warm,#5EB9F0) 65%,transparent),inset 0 1px 0 #ffffffdd}
+body.dare-on .mod.dare-focus canvas{border-color:var(--warm,#5EB9F0);box-shadow:inset 0 2px 6px #00000088,0 0 14px color-mix(in srgb,var(--warm,#5EB9F0) 32%,transparent)}
+body.dare-solved .mod.dare-focus{box-shadow:0 2px 0 var(--lip),0 0 0 2px #F4C83B,0 0 18px #F4C83B40}
+body.dare-solved #dareBar{border-top-color:#F4C83B;box-shadow:0 -8px 26px #14101B66,inset 0 1px 22px #F4C83B38}
+
+/* Living Ear-First Provocation Bar (docked to #tapeSlot bottom — 0px stolen from rack, wraps cleanly on narrow screens!) */
+#dareBar{position:absolute;left:0;right:0;bottom:0;min-height:100%;z-index:7;background:linear-gradient(90deg,#16131E 0%,#221B2D 100%);color:var(--screen-ink);border-top:2px solid var(--warm,#5EB9F0);padding:5px max(12px,1.2vw);display:flex;align-items:center;gap:6px 7px;flex-wrap:nowrap;box-shadow:0 -6px 22px #14101B55,inset 0 1px 16px color-mix(in srgb,var(--warm,#5EB9F0) 24%,transparent);transition:border-color .4s ease,box-shadow .4s ease}
+#dareBar[hidden]{display:none!important}
+#dareOrb{width:13px;height:13px;border-radius:50%;flex:none;background:var(--warm,#5EB9F0);box-shadow:0 0 12px var(--warm,#5EB9F0);transition:background .35s ease,box-shadow .35s ease}
+#dareOrb.solved{background:#F4C83B;box-shadow:0 0 0 3px #16131E,0 0 0 4.5px #F4C83B,0 0 16px #F4C83Baa}
+#dareCopy{flex:1 1 200px;min-width:0;display:grid;gap:1px}
+#dareTitle{font-size:var(--t3);font-weight:700;line-height:1.15;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareCue{font-size:var(--t4);color:#CBC3D6;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareBar .seg{background:#120F18;border-color:#3A3248;flex:none}
+#dareBar .seg button{color:#CBC3D6;min-height:28px;padding:0 7px;font-size:var(--t4)}
+#dareBar .seg button[aria-pressed=true]{background:var(--warm,#5EB9F0);color:#14101B}
+#dareSel{display:none;height:30px;min-height:30px;padding:0 22px 0 8px;background-color:#2E273B;color:#F7F2EB;border-color:#4B415E;font-size:var(--t4);font-weight:700;box-shadow:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23F7F2EB' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-position:right 7px center;flex:none}
+#dareActs{display:flex;align-items:center;gap:5px;flex:none;flex-wrap:wrap}
+#dareBar button.act{min-height:30px;padding:0 9px;font-size:var(--t4);font-weight:700;background:#2E273B;color:#F7F2EB;border-color:#4B415E;box-shadow:none;white-space:nowrap;flex:none}
+#dareBar button.keep{background:linear-gradient(180deg,#F7D15C 0%,#E8A22B 100%);color:#19141E;border:1px solid #FFE494;box-shadow:0 1px 0 #8F5E0E,inset 0 1px 0 #FFF4CC;letter-spacing:.01em}
+#dareBar button.keep.ready{box-shadow:0 0 0 2px #16131E,0 0 0 3.5px #F4C83B,0 0 16px #F4C83B77}
+#dareBar button.xbtn{min-height:28px;min-width:28px;padding:0 6px;background:none;border:0;color:#ABA1B9;font-size:var(--t1);box-shadow:none;flex:none}
+@media(max-width:960px){
+  #tapeSlot:has(#dareBar:not([hidden])) #tapeBar{display:none}
+  #dareBar{position:relative;left:auto;right:auto;bottom:auto;min-height:0;flex-wrap:wrap;padding:6px 10px;gap:5px}
+  #dareBar .seg{display:none}
+  #dareSel{display:inline-block;padding:0 18px 0 6px}
+  #dareBar button.act{padding:0 7px}
+  #dareCopy{flex:1 0 100%;order:2}
+  #dareTitle,#dareCue{white-space:normal;overflow:visible;text-overflow:clip}
+  #dareActs{flex:1 1 auto;justify-content:flex-end}
+}
+#dareNudge{display:inline-flex;align-items:center;gap:5px;background:#1E1A22;color:var(--screen-ink);padding:1px 4px 1px 8px;border-radius:var(--r-key);font-size:var(--t4);font-weight:600;height:26px;flex:1 1 auto;min-width:0;overflow:hidden}
+#dareNudge span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareNudge[hidden]{display:none!important}
+#dareNudge button{flex:none;min-width:34px;min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);background:var(--time);color:var(--ink);border:0;box-shadow:none}
+#dareNudge .nx{min-width:24px;background:none;color:#ABA1B9;padding:0}
+
+/* Perform Stage: full-viewport sound-reactive graphical score + expressive controls */
+#perform{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:7px}
+#stageWrap{position:relative;flex:1 1 0;min-height:180px;border-radius:var(--r-panel);background:#0E0B14;border:1.5px solid #352F3C;overflow:hidden;box-shadow:inset 0 2px 24px #00000099,0 4px 16px #1E1A2226}
+#stageCanvas{width:100%;height:100%;display:block}
+#stageHud{position:absolute;top:10px;left:14px;right:14px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:var(--t4);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#DDD6E8b8}
+#stagePart{font-size:var(--t2);letter-spacing:-.01em;text-transform:none;color:#F7F2EB;text-shadow:0 1px 10px #000000aa}
+#perfBar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px 10px;box-shadow:0 2px 0 var(--lip)}
+#perfCue{display:flex;gap:5px}
+#perfCue button{min-width:48px;min-height:46px;font-size:var(--t2);font-weight:700}
+#perfCue button.queued{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#perfXYWrap{position:relative;display:flex;align-items:center;gap:6px;flex:1 1 180px;max-width:300px}
+#perfXY{width:100%;height:48px;background:#1A1523;border:1.5px solid #352F3C;border-radius:var(--r-key);touch-action:none;cursor:crosshair;display:block}
+#perfHold{min-height:36px;padding:0 9px;font-size:var(--t4);font-weight:700}
+#perfRec.on{background:var(--danger);color:#fff;border-color:var(--danger-edge)}
+.pan{overflow-x:auto;overflow-y:hidden;flex:1 0 auto;display:flex}
+
+/* Hardware Modular Rack: compact modules + wide open central Patch Bay */
+#mods{position:relative;flex:1;min-width:680px;display:flex;flex-direction:column;gap:0;justify-content:space-between}
+#rowTop{flex:0 1 208px;min-height:180px;display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:minmax(0,1fr);gap:10px}
+#patchBay{flex:1 1 78px;min-height:46px;margin:2px 2px;border-radius:var(--r-panel);background:radial-gradient(#C2B9A3 1px,transparent 1px) 8px 8px/16px 16px,#E2DCCB77;border:1px dashed #C4BDA899;display:flex;align-items:center;justify-content:center;pointer-events:none;position:relative;z-index:1}
+#patchBay span{font-size:var(--t4);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#918874;opacity:.65}
+#rowBot{flex:0 1 218px;min-height:192px;display:grid;grid-template-columns:1.34fr 1.34fr 1.34fr .86fr .56fr;grid-template-rows:minmax(0,1fr);gap:8px}
+.mod{position:relative;border-radius:var(--r-key);padding:6px 8px;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip),inset 0 1px 0 #ffffffcc;display:flex;flex-direction:column;gap:4px;transition:outline-color .12s,box-shadow .12s,background .12s;z-index:2}
+.mod.drop-ok{outline:3px dashed var(--sound);outline-offset:-3px;background:#FFF7F4}
+.mod.osc-drop{outline:3px solid var(--sound);outline-offset:-2px;background:#FFF3EE;box-shadow:0 0 0 4px #FF6E5044}
+.mod.lfo-drop{outline:3px solid var(--mod);outline-offset:-2px;background:#EFF8FF;box-shadow:0 0 0 4px #5EB9F044}
+.mod.up{padding-bottom:0}.mod.down{padding-top:0}
+.mod.time{border-top:4px solid var(--time)}.mod.modu{border-top:4px solid var(--mod)}.mod.sound{border-top:4px solid var(--sound)}
+.mod.down.sound{border-top:1.5px solid var(--line);border-bottom:4px solid var(--sound)}
+.mod h3{font-size:var(--t2);font-weight:700;line-height:1.1;display:flex;justify-content:flex-start;align-items:center;gap:6px;letter-spacing:-.01em}
+.mod h3::before{content:"";width:8px;height:8px;border-radius:50%;flex:none;background:var(--sound);box-shadow:inset 0 1px 1px #00000033}
+.mod.time h3::before{background:var(--time)}.mod.modu h3::before{background:var(--mod)}
+.mod p{display:none}
+.srcbadge{font-size:var(--t4);font-weight:700;background:var(--ink);color:var(--plate);padding:1px 6px;border-radius:var(--r-screen);max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
+.srcbadge:empty{display:none}
+.fx-btn{margin-left:auto;min-height:22px;padding:0 7px;font-size:var(--t4);font-weight:700;border-radius:var(--r-screen);background:var(--bg);color:var(--soft);border:1px solid var(--line);box-shadow:none;line-height:1}
+#m-fx.bypassed canvas{opacity:.48}#m-fx.bypassed .waves,#m-fx.bypassed .params{opacity:.68}
+#scaleSel{margin-left:auto;height:22px;min-height:22px;padding:0 18px 0 7px;background-position:right 6px center;font-size:var(--t4);font-weight:700;border-radius:var(--r-screen);box-shadow:none;line-height:1;position:relative;z-index:4}
+/* a taller touch target that adds no height: the extra area is a see-through border */
+@media(pointer:coarse){#scaleSel{height:32px;min-height:32px;margin:-4px -6px -6px auto;border:solid transparent;border-width:4px 6px 6px;background-clip:padding-box;background-origin:padding-box;box-shadow:inset 0 0 0 1px var(--line)}}
+#m-fx.bypassed .fx-btn{background:var(--sound);color:var(--ink);border-color:var(--sound-edge)}
+.mod canvas{width:100%;height:44px;flex:1 1 44px;min-height:28px;max-height:none;background:var(--screen);border-radius:var(--r-screen);border:1px solid var(--screen-line);box-shadow:inset 0 2px 5px #00000066;display:block}
+#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:46px;flex:1 1 56px;max-height:none;cursor:crosshair;touch-action:none}
+#m-env .jacks,#m-lfo .jacks{margin-top:4px}
+/* Vertical mixer strips for Amp & Output */
+.mod.strip{padding:0 5px 5px}
+.mod.strip h3{justify-content:center;font-size:var(--t2)}
+.mod.strip .jacks{margin:-15px -3px 0}
+.mod.strip .jack{min-width:34px;font-size:var(--t4)}
+.vbody{flex:1 1 0;min-height:0;display:flex;align-items:stretch;justify-content:center;gap:6px;padding-top:2px;overflow:hidden}
+label.vp{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:0;font-size:var(--t4);font-weight:700;color:var(--soft)}
+label.vp output{color:var(--ink);font-size:var(--t4);font-variant-numeric:tabular-nums;flex:none}
+label.vp>span:last-child{flex:none}
+.vsl{position:relative;flex:1 1 0;min-height:0;width:26px;display:flex;align-items:center;justify-content:center;contain:size}
+.vsl input[type=range]{writing-mode:vertical-lr;direction:rtl;width:24px;height:100%;min-height:0;contain:size;touch-action:none}
+.vsl input[type=range]::-webkit-slider-runnable-track{width:5px;height:100%}
+.vsl input[type=range]::-webkit-slider-thumb{margin:0 0 0 -7px}
+.vsl .mdot{left:50%!important;margin:-5px 0 0 -5px}
+#outMeter{width:15px!important;height:auto;align-self:stretch;min-height:0!important;max-height:none!important;flex:0 0 15px!important;border-radius:var(--r-screen);contain:size;margin:14px 0 14px}
+.params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 9px}
+.params label:only-child{grid-column:1/-1}
+label.p{display:block;font-size:var(--t4);line-height:1.05;color:var(--soft);font-weight:600}
+label.p span{display:flex;justify-content:space-between;gap:4px;white-space:nowrap}
+label.p output{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.sl{position:relative;display:block}
+/* Values that live on a screen: a number you can drag, with its range input kept for the keyboard */
+.params.compact{display:flex;gap:4px;align-items:stretch}
+.params.compact label.p{flex:1 1 0;min-width:0;padding-left:2px;letter-spacing:-.02em}
+.num{position:relative;flex:1 1 0;display:flex;flex-direction:column;justify-content:center;gap:1px;min-height:34px;padding:2px 5px;border-radius:var(--r-screen);background:var(--bg);border:1px solid var(--line);font-size:var(--t4);font-weight:600;line-height:1.1;color:var(--soft);cursor:ew-resize;touch-action:none;user-select:none;-webkit-user-select:none;white-space:nowrap}
+#m-filter .num,#m-fx .num{flex:0 0 58px}#m-filter .num+.num,#m-fx .num+.num{flex-basis:46px}
+#m-env .num{flex:1 1 auto;padding-inline:3px}
+.params.compact label.p{font-size:var(--t4)}.params.compact label.p output{font-size:var(--t3)}
+#fmKnobs .num{flex:1 1 0;min-width:0;padding-inline:3px}#fmKnobs[hidden]{display:none}#m-osc .waves svg{max-width:100%}
+.num output{color:var(--ink);font-size:var(--t3);font-weight:700;font-variant-numeric:tabular-nums}
+.num input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+.num:hover{border-color:var(--soft)}
+.num:focus-within{outline:2px solid var(--ink);outline-offset:0}
+.mdot{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--mod);border:2px solid var(--ink);pointer-events:none;box-shadow:0 0 0 2px #fffc;z-index:2}
+
+/* Hardware fader sliders */
+input[type=range]{color:var(--ink);width:100%;height:20px;display:block;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:var(--r-screen);background:var(--well);border:1px solid var(--line)}
+input[type=range]::-moz-range-track{height:5px;border-radius:var(--r-screen);background:var(--well);border:1px solid var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:var(--ink);border:3px solid var(--plate);box-shadow:0 1px 3px #00000044}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--ink);border:3px solid var(--plate)}
+.mod.sound input[type=range]::-webkit-slider-thumb{background:var(--sound);border-color:var(--ink)}
+.mod.modu input[type=range]::-webkit-slider-thumb{background:var(--mod);border-color:var(--ink)}
+.mod.time input[type=range]::-webkit-slider-thumb{background:var(--time);border-color:var(--ink)}
+
+/* Waveform selectors */
+.waves{display:flex;gap:3px}
+.waves button{flex:1;min-height:28px;padding:0;font-size:var(--t3);background:var(--bg);border:1px solid var(--line);box-shadow:none;border-radius:var(--r-screen);display:grid;place-items:center}
+.waves [aria-pressed=true]{background:var(--screen);color:var(--screen-ink);border-color:var(--screen)}
+.mod.modu .waves [aria-pressed=true]{color:var(--mod)}
+.mod.sound .waves [aria-pressed=true]{color:var(--sound)}
+.waves svg{width:22px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+
+/* Machined circular patch sockets */
+.jacks{display:flex;justify-content:space-around;flex:none;margin:0 -9px}.up .jacks{margin-bottom:-15px}.down .jacks{margin-top:-15px}.wide .jacks{padding-left:50%}
+.jack{display:grid;justify-items:center;gap:1px;background:none;border:0;box-shadow:none;padding:0;min-width:44px;min-height:46px;font-size:var(--t4);font-weight:700;line-height:1.1;color:var(--ink);position:relative;z-index:3;touch-action:none;user-select:none;-webkit-user-select:none}
+.jack:hover,.jack:active{filter:none;transform:none;box-shadow:none}
+.jack i{width:30px;height:30px;border-radius:50%;background:var(--screen);border:5px solid var(--sound);box-shadow:0 2px 4px #1E1A2238;pointer-events:none;transition:border-color .45s ease,box-shadow .45s ease}
+.mod.time .jack[data-d=out] i{border-color:var(--time)}.mod.modu .jack[data-d=out] i{border-color:var(--mod)}.mod.sound .jack[data-d=out] i{border-color:var(--sound)}
+.up .jack i{order:2}
+.jack[data-d=in] i{border-color:var(--ink);background:#E3DEC9}
+.jack[data-j$=".in"] i{border-color:var(--sound)}
+.jack.armed i{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 5px var(--plate)}
+.jack.can i{outline:3px dashed var(--ink);outline-offset:2px}
+.point{animation:pt 1s 4}@keyframes pt{50%{box-shadow:0 0 0 6px var(--plate);outline:3px solid var(--ink)}}
+
+/* Patch cables SVG (draped hardware cords over open Patch Bay) */
+#wires{position:absolute;inset:0;width:100%;height:100%;z-index:4;overflow:visible;pointer-events:none}
+#wires path{fill:none;stroke-linecap:round;transition:opacity .12s ease}
+#wires .hit{stroke:transparent;stroke-width:24;stroke-linecap:butt;pointer-events:stroke;cursor:pointer;touch-action:pan-x}
+#wires .hit:focus-visible{stroke:#201F1D38;outline:none}
+#wires .shd{stroke:#1E1A2228;stroke-width:11;transform:translateY(3px)}
+#wires .back{stroke:#1E1A22;stroke-width:9.5}#wires .sel{stroke:var(--ink);stroke-width:15}
+#wires .cord-main{transition:filter .45s ease,stroke .45s ease}
+#wires .flow{stroke:#fff;stroke-width:2.2;stroke-dasharray:2 22;transition:opacity .35s ease}
+#wires .pulses{pointer-events:none}
+#wires.has-sel path.dim{opacity:.28}
+/* Compact floating cable pill inside Patch Bay — never covers the Live Tape! */
+#cablePop{position:absolute;z-index:9;transform:translate(-50%,-50%);background:#1E1A22f5;color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:4px 7px;display:flex;align-items:center;gap:6px;box-shadow:0 8px 22px #1E1A2255;font-size:var(--t4);font-weight:600;white-space:nowrap;pointer-events:auto}
+#cablePop[hidden]{display:none!important}
+#cablePop button{min-height:28px;padding:0 8px;font-size:var(--t4);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none}
+#cablePop button:hover{background:#463D4F}
+#cablePop .xbtn{padding:0 5px;background:none;border:0;color:#B5ACBF;font-size:var(--t2);min-height:26px}
+#cablePop #probeScope{width:68px;height:22px}
+
+/* Sequencer vertical faders */
+.steps{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:4px;position:relative;z-index:3;min-height:0}
+.steps div{display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;border-radius:var(--r-key);padding:3px 0;background:var(--bg);border:1px solid var(--line)}
+.steps div.now{background:var(--time);border-color:var(--time-edge)}
+.steps input{writing-mode:vertical-lr;direction:rtl;width:26px;height:100%;min-height:40px;contain:size;touch-action:none}
+.steps input::-webkit-slider-runnable-track{width:5px;height:100%}.steps input::-webkit-slider-thumb{margin:0 0 0 -7px}
+.steps button{min-height:30px;width:90%;padding:0;font-size:var(--t4);font-weight:700;background:none;border:0;box-shadow:none}
+.steps [aria-pressed=true]{background:var(--screen);color:var(--time);border-radius:var(--r-screen)}
+
+/* Right companion (Desktop) & Pattern view (iPad) */
+#edit{background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-key);padding:7px 8px;display:grid;gap:6px;box-shadow:0 2px 0 var(--lip)}
+#edit .row{position:relative;gap:4px;flex-wrap:wrap}#edit .row button{padding:0 8px;min-height:34px;font-size:var(--t3);font-weight:600;white-space:nowrap;background:var(--bg);box-shadow:0 1px 0 var(--lip)}
+#edit .row [aria-pressed=true]{background:var(--ink);color:var(--plate)}
+#edit .params{grid-template-columns:repeat(5,minmax(0,1fr));gap:1px 7px}
+#edit canvas{width:100%;height:46px;background:var(--screen);border-radius:var(--r-screen);border:1px solid var(--screen-line);touch-action:none;cursor:ew-resize;display:block}
+#edit input[type=text]{font:inherit;font-weight:700;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-key);height:34px;padding:0 8px;flex:1 1 88px;width:88px}
+#edit details.more{position:static}
+#edit details.more summary{min-height:34px;padding:0 9px;background:var(--bg);font-size:var(--t3);box-shadow:0 1px 0 var(--lip)}
+#edit details.more .menu{top:calc(100% + 5px);right:0;left:auto;bottom:auto;min-width:148px;max-width:100%}
+#drumSculpt{display:flex;align-items:stretch;gap:5px;padding-top:5px;border-top:1px solid var(--line);flex-wrap:nowrap}
+#kitPick{flex:0 0 auto;min-width:92px;max-width:120px;height:34px;min-height:34px;padding:0 22px 0 8px;background-color:var(--bg);background-position:right 7px center;font-size:var(--t3);font-weight:700;border-radius:var(--r-screen);box-shadow:0 1px 0 var(--lip)}
+#drumSculpt .num{flex:1 1 0;min-width:52px;min-height:34px;padding:2px 6px}
+#drumSculpt .dtag{align-self:center;font-size:var(--t4);font-weight:700;color:var(--soft);white-space:nowrap}
+#patStatus{display:flex;align-items:center;gap:6px;height:28px;flex:none;font-size:var(--t4);overflow:hidden}
+#patHint{flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#patHint[hidden]{display:none}
+#editLock{flex:0 0 auto;min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);font-weight:700;background:var(--plate);color:var(--soft);border:1px solid var(--line);box-shadow:none}
+#editLock[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+#editLock[hidden]{display:none}
+#patWarn{font-size:var(--t4);color:var(--ink);background:none;border:1px solid var(--ink);padding:1px 6px;border-radius:var(--r-key);display:inline-flex;align-items:center;gap:5px;font-weight:600;height:26px}
+#patWarn[hidden]{display:none}
+#patWarn button{min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);background:var(--ink);color:var(--plate);box-shadow:none}
+
+.scroll{overflow-x:auto;padding:2px}
+.fill{flex:1 1 180px;min-height:160px;display:grid}
+#grid{display:grid;grid-auto-rows:minmax(22px,1fr);grid-template-columns:78px repeat(16,minmax(14px,1fr));gap:3px;min-width:340px}
+#grid .rname{min-height:0;padding:0 5px;border-radius:var(--r-screen);background:none;border:0;box-shadow:none;font-size:var(--t3);font-weight:600;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch}
+#grid .rname:hover{background:var(--panel)}#grid .rname.sel{background:var(--ink);color:var(--plate);box-shadow:inset 3px 0 var(--sound)}
+#grid button[data-s]{min-height:0;padding:0;border-radius:var(--r-screen);background:#D9D2BF;border:1px solid #B9B19A;box-shadow:none}
+#grid button[data-s].b{background:#CDC5B0;border-color:#AFA790}
+#grid button[data-s][aria-pressed=true]{background:var(--sound);border-color:var(--sound-edge)}
+#grid button[data-s].acc[aria-pressed=true]{box-shadow:inset 0 4px 0 var(--time);border-color:var(--ink)}
+#grid button[data-s].fxs[aria-pressed=true]{box-shadow:inset 0 -4px 0 var(--mod);border-color:var(--ink)}
+#grid button[data-s].acc.fxs[aria-pressed=true]{box-shadow:inset 0 4px 0 var(--time),inset 0 -4px 0 var(--mod)}
+#grid button[data-s].now{background:var(--time);border-color:var(--time-edge)}
+#grid button[data-s].now[aria-pressed=true]{background:var(--sound);box-shadow:inset 0 0 0 3px var(--time);border-color:var(--ink)}
+#patTools{gap:5px;flex-wrap:wrap}
+#patTools .sw-num{flex:0 0 auto;min-width:56px;min-height:36px;padding:2px 6px}
+#accBrush,#fxStepBrush{min-height:36px;padding:0 9px;font-size:var(--t3);font-weight:700}
+#accBrush[aria-pressed=true]{background:var(--ink);color:var(--time);border-color:var(--ink)}
+#fxStepBrush[aria-pressed=true]{background:var(--ink);color:var(--mod);border-color:var(--ink)}
+
+/* Song view */
+#rule{background:var(--plate);border:1px solid var(--line);border-radius:var(--r-key);padding:6px 10px;font-size:var(--t3);color:var(--soft)}#rule b{color:var(--ink)}
+.tall{flex:1 1 280px;min-height:240px;display:grid}
+#lanes{display:flex;gap:3px}#lanes .names span:first-child{height:118px}
+#lanes .names{position:sticky;left:0;z-index:4;background:var(--bg);box-shadow:-4px 0 var(--bg);padding-right:4px;flex:0 0 80px;display:grid;grid-template-rows:118px repeat(8,minmax(24px,1fr));gap:3px;font-size:var(--t3);font-weight:600}
+#lanes .names span{align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blk{display:grid;grid-template-rows:118px repeat(8,minmax(24px,1fr));gap:3px;min-width:132px;position:relative;grid-template-columns:minmax(0,1fr)}
+.blk.now .top{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+.blk .top{height:118px;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-key);padding:4px 6px;font-weight:700;overflow:hidden}
+.blk .top .row{flex-wrap:nowrap;gap:2px}
+.blk .top button,.blk .top select{background:none;border:0;box-shadow:none;color:inherit;padding:0 4px;min-width:28px;min-height:34px}
+.blk .top select{height:34px}
+.blk .top .psel select{flex:1 1 0;min-width:0}
+.blk .top select option{color:var(--ink);background:var(--plate)}
+.blk .top .bars{min-width:48px;text-align:center;font-size:var(--t3);font-variant-numeric:tabular-nums}
+.blk .top .bname{font:inherit;font-size:var(--t2);font-weight:700;color:inherit;background:none;border:0;border-radius:var(--r-screen);padding:0 4px;height:32px;flex:1 1 50px;min-width:0}
+.blk .top .bname:hover,.blk .top .bname:focus{background:#00000012}.blk.now .top .bname:hover,.blk.now .top .bname:focus{background:#ffffff1c}
+.ptape{position:absolute;left:0;top:121px;width:100%;height:calc(100% - 121px);display:block;background:var(--screen);border-radius:var(--r-screen);box-shadow:inset 0 2px 6px #00000077}
+.phead{position:absolute;top:121px;bottom:0;width:2px;background:var(--time);pointer-events:none;z-index:2}.phead[hidden]{display:none}
+.mvpad{position:absolute;left:0;right:0;top:121px;bottom:0;z-index:3;touch-action:none;cursor:crosshair;border-radius:var(--r-screen);box-shadow:inset 0 0 0 2px #ffffff40}
+.mvpad:focus-visible{outline:3px solid var(--mod);outline-offset:-3px}
+#rule.drawing{display:flex;align-items:center;gap:10px;padding:3px 6px}#rule.drawing span{flex:1;min-width:0}#rule.drawing button{min-height:32px}
+.cell{grid-column:1;min-height:0;padding:0;border-radius:var(--r-screen);background:#FF6E5024;border:0;box-shadow:none;touch-action:none;z-index:1}
+.cell:hover:not(:disabled){background:#FF6E5040}.cell.off{background:none}.cell.off:hover:not(:disabled){background:#ffffff14}.cell:disabled{background:none;opacity:1}
+.cell:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-2px}
+#launch{display:none}#rec.on~#launch{display:flex}
+
+/* Fixed Bottom Hardware Deck: Live Rolling Tape + Hero Waveform Pads + Hand Bar */
+#deckWrap{position:relative;flex:none;background:var(--panel);border-top:1.5px solid var(--line);display:flex;flex-direction:column}
+
+/* Zero-overlap Dock Slot (Tape + in-place Ripple/Shared/Place/Note — NEVER covers any rack slider!) */
+#tapeSlot{position:relative;flex:none;border-bottom:1px solid var(--line);background:var(--well)}
+#tapeBar{display:flex;align-items:center;gap:7px;padding:4px max(12px,1.2vw);min-height:52px}
+#back{flex:0 0 auto;min-height:42px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--plate);color:var(--ink)}
+#back[aria-expanded=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+.tapeShell{flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:var(--screen);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:2px 8px;box-shadow:inset 0 2px 6px #00000077;position:relative}
+.reel{width:24px;height:24px;flex:none;color:#8D8399;transition:color .15s}
+.tapeShell.live .reel{color:var(--screen-ink)}
+.tapeShell.loom .reel{color:var(--sound)}
+#liveTape{flex:1;height:42px;width:100%;display:block;touch-action:none;cursor:grab;border-radius:var(--r-screen)}
+#liveTape:active{cursor:grabbing}
+#tapeSpeed{flex:0 0 auto;min-height:26px;padding:0 7px;font-size:var(--t4);font-weight:700;background:var(--plate);color:var(--ink);border:0;border-radius:var(--r-screen);box-shadow:none}
+#tapeSpeed[hidden]{display:none!important}
+
+/* The tape, opened: 30 seconds on one ribbon, above the rolling strip */
+#rewind{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:32;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px}
+#rewind[hidden],#placeBar[hidden],#rippleBar[hidden],#sharedBar[hidden]{display:none!important}
+#rewind .seg{background:var(--well)}
+#tapeRoll{background:var(--screen);border:1.5px solid var(--screen-line);border-radius:var(--r-key);box-shadow:inset 0 2px 8px #00000077;overflow:hidden}
+#bigTape{width:100%;height:150px;display:block;touch-action:none;cursor:pointer}
+#eBars{position:relative;height:30px;border-top:1px solid var(--screen-line)}
+#eBars button{position:absolute;top:0;height:100%;min-height:0;min-width:0;padding:0 4px;text-align:left;border:0;border-left:1px solid #F4C83B66;border-radius:0;background:none;box-shadow:none;color:var(--screen-ink);font-size:var(--t4);font-weight:700;overflow:hidden;white-space:nowrap}
+#eBars button:disabled{opacity:.4}
+#eBars button[aria-pressed=true]{background:var(--sound);color:var(--ink)}
+#eBars button:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-3px}
+#eSay{font-size:var(--t3);color:var(--soft);font-weight:600;flex:1 1 180px}
+
+/* Chop editor: same place and shape as the open tape */
+#slicer{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px}
+#slicer{overflow-y:auto;overscroll-behavior:contain;align-content:start}
+#slicer.cover{position:fixed;top:max(6px,env(safe-area-inset-top));bottom:max(6px,env(safe-area-inset-bottom));left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));gap:5px;padding:7px 9px}
+#slicer.cover .seg button{padding:0 7px}
+#slicer[hidden],#slicer [hidden]{display:none}
+#slicer h2{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;outline:0}
+#slicer .seg button{min-width:36px}
+#slSnap[aria-pressed=true],#tapeSnap[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#slRoll{background:var(--screen);border:1.5px solid var(--screen-line);border-radius:var(--r-key);box-shadow:inset 0 2px 8px #00000077;overflow:hidden}
+#slBox{position:relative}
+#slWave{width:100%;height:clamp(96px,24vh,220px);display:block;touch-action:none;cursor:pointer}
+#slCuts{position:absolute;inset:0;pointer-events:none}
+.slcut{position:absolute;top:0;bottom:0;width:18px;min-height:0;margin-left:-9px;padding:0;background:none;border:0;box-shadow:none;pointer-events:none}
+.slcut:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-2px}
+#slPlay{position:relative;height:40px;border-top:1px solid var(--screen-line)}
+#slPlay button{position:absolute;top:0;height:100%;min-height:0;min-width:0;padding:0 6px;text-align:left;border:0;border-left:1px solid #F7F2EB55;border-radius:0;background:none;box-shadow:none;color:var(--screen-ink);font-size:var(--t3);font-weight:700;overflow:hidden;white-space:nowrap}
+#slPlay button:focus-visible{outline:2px solid var(--screen-ink);outline-offset:-3px}
+#slMap{width:100%;height:26px;display:block;touch-action:none;cursor:grab;border-top:1px solid var(--screen-line)}
+#slSay{font-size:var(--t3);color:var(--soft);font-weight:600;min-width:180px}
+#slGo{background:var(--sound);border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip);font-weight:700}
+@media(pointer:coarse){#slicer button:not(.slcut):not(#slPlay button){min-height:44px}#slicer .seg button{min-width:44px}#slPlay{height:44px}}
+@media(max-width:760px){#slicer h2{flex:1 1 calc(100% - 60px);order:-2;max-width:none}#slClose{order:-1}#slicer .grow:empty,#slicer .patlbl{display:none}#slicer .row{gap:5px}#slicer{gap:5px;padding:7px 9px}#slicer .seg button{padding:0 7px}#slSay{min-width:140px;line-height:1.2}#rewind .row:last-child{gap:4px}#rewind .row:last-child button{padding:0 7px}}
+
+/* Collapsible Pad FX Send Bus drawer: same dock pattern as tape & slicer, 0px on default rack */
+#fxBay{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px;overflow-y:auto;overscroll-behavior:contain;align-content:start}
+#fxBay[hidden]{display:none!important}
+#fxBay .seg{background:var(--well)}
+#fxBay.bypassed #pfxParams,#fxBay.bypassed #pfxSends{opacity:.52}
+#pfxOn[aria-pressed=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+#pfxOn[aria-pressed=false]{background:var(--bg);color:var(--soft)}
+#pfxParams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#pfxParams .num{min-height:38px;padding:3px 8px}
+#pfxSay{font-size:var(--t3);color:var(--soft);font-weight:600;line-height:1.3;margin:0}
+#pfxSends{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+#pfxSends .num{min-height:36px;padding:2px 5px;min-width:0}
+#pfxSends .num span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pfxSends .num.empty{opacity:.42;cursor:default}
+#pfxSends .num.hot{border-color:var(--sound);background:#FFF5F2}
+#fxBtn{flex:0 0 auto;min-height:42px;min-width:46px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--plate);color:var(--ink)}
+#fxBtn[aria-expanded=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+#fxBtn.hot:not([aria-expanded=true]){border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip),inset 0 0 0 1px var(--sound)}
+@media(max-width:760px){#pfxSends{grid-template-columns:repeat(4,minmax(0,1fr))}#fxBay{padding:7px 9px;gap:5px}#fxBay>.row{position:sticky;top:0;z-index:1;background:var(--plate)}#fxBay h2,#pfxOn,#pfxClose{order:-1}#pfxClose{margin-left:auto}#fxBay .grow{display:none}#pfxTypes{flex:1 1 100%}#fxBay .seg button{flex:1 1 auto;padding:0 7px}}
+
+/* In-place Dock Bars inside #tapeSlot (0px overlap on rack sliders!) */
+#placeBar,#rippleBar,#sharedBar{position:absolute;inset:0;z-index:6;padding:4px max(12px,1.2vw);background:var(--screen);color:var(--screen-ink);font-size:var(--t3);font-weight:700;justify-content:space-between;flex-wrap:nowrap}
+#placeBar span,#rippleBar span,#sharedBar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#placeBar button,#rippleBar button,#sharedBar button{min-height:36px;padding:0 11px;box-shadow:none;white-space:nowrap}
+
+/* Hero Catch Deck: 8 Tactile Dark-Screened Waveform Pads + Bold Coral Catch */
+#deck{display:flex;align-items:stretch;gap:8px;padding:6px max(12px,1.2vw) 4px}
+#padsWrap{position:relative;flex:1;min-width:0;display:flex}
+#pads{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+#familyCords{position:absolute;left:0;right:0;top:-8px;height:calc(100% + 8px);width:100%;pointer-events:none;z-index:5;overflow:visible}
+#familyCords path{fill:none;stroke-linecap:round;transition:opacity .15s ease,stroke-width .15s ease}
+#familyCords .fcord-bg{stroke:#1E1A22;stroke-width:5;opacity:.65}
+#familyCords .fcord{stroke-width:2.6;opacity:.85}
+#familyCords .fcord.dim{opacity:.22}#familyCords .fcord-bg.dim{opacity:.15}
+#familyCords .fcord.hi{stroke-width:3.4;opacity:1}
+#familyCords .fcord.frz{stroke-dasharray:4 4;opacity:.75}
+#familyCords .fcord.pulse{stroke:#fff!important;stroke-width:4.5!important;opacity:1!important}
+#familyCords circle{pointer-events:none}
+.pad{position:relative;height:62px;min-height:48px;border-radius:var(--r-key);background:var(--screen);color:var(--screen-ink);border:1.5px solid var(--screen-line);text-align:left;padding:5px 7px;display:flex;flex-direction:column;justify-content:space-between;font-weight:700;font-size:var(--t3);line-height:1.05;touch-action:none;overflow:hidden;box-shadow:0 3px 0 var(--screen-lip),inset 0 1px 0 #ffffff1c;transition:transform .09s ease,box-shadow .09s ease,border-color .14s ease,filter .12s ease}
+.pad:active,.pad.pressed{transform:translateY(2px);box-shadow:0 1px 0 var(--screen-lip)}
+.pad.empty{background:var(--bg);color:var(--soft);border-color:var(--line);font-weight:600;box-shadow:inset 0 1px 3px #00000018}
+.pad.print{background:#2D2926;border:1.5px dashed #9D9382;box-shadow:0 3px 0 #1A1715,inset 0 0 0 1px #ffffff0e}
+.pad.print::before,.pad.print::after{content:"";position:absolute;width:16px;height:6px;background:#EAE6DAbb;z-index:2;pointer-events:none}
+.pad.print::before{top:2px;left:-4px;transform:rotate(-32deg)}
+.pad.print::after{top:2px;right:-4px;transform:rotate(32deg)}
+.pad.frozen{border-color:#9D9382;box-shadow:0 3px 0 var(--screen-lip),inset 0 0 0 1.5px #9D938288}.pad.frozen .pwave{filter:grayscale(1)}
+.pad.next{outline:2.5px dashed var(--sound);outline-offset:-3px;color:var(--ink)}
+.pad.sel{outline:3px solid var(--ink);outline-offset:1px;border-color:var(--screen-ink)}
+.pad.fam-hi:not(.sel){outline:2px dashed var(--ink);outline-offset:1px}
+.pad.anc-docked{outline:3px double var(--ink);outline-offset:2px}
+.pad.hit{background:var(--sound);color:var(--ink);border-color:var(--sound-edge);transform:scale(.97) translateY(1px)}
+.pad.confirm{outline:3px solid var(--danger);outline-offset:1px;background:var(--danger);color:#fff}
+.pad.caught{animation:catchPop .42s cubic-bezier(.2,1.4,.4,1)}
+.pad.preserved{animation:keepSeal .78s cubic-bezier(.22,1.25,.36,1)}
+.pad.shiver{animation:padShiver .22s ease-in-out}
+.pad.rippled{animation:rippleWave .34s cubic-bezier(.2,1.5,.4,1)}
+@keyframes catchPop{0%{transform:scale(.8) translateY(-16px);box-shadow:0 0 0 6px var(--sound)}60%{transform:scale(1.03) translateY(1px);box-shadow:0 0 0 4px var(--sound)}100%{transform:none}}
+@keyframes keepSeal{0%{transform:scale(.92) translateY(-4px);box-shadow:0 0 0 2px #16131E,0 0 0 5px #F4C83B,0 0 24px #F4C83Baa}45%{transform:scale(1.03);box-shadow:0 0 0 2px #16131E,0 0 0 4px #F4C83B,0 0 18px #F4C83B66}100%{transform:none;box-shadow:0 3px 0 var(--screen-lip),inset 0 1px 0 #ffffff1c}}
+#keepArcOverlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:55;overflow:visible}
+#keepArcOverlay path{fill:none;stroke-linecap:round;animation:arcSweep .86s cubic-bezier(.22,.9,.28,1) forwards}
+@keyframes arcSweep{0%{stroke-dashoffset:var(--arc-len);opacity:.15}28%{opacity:1}78%{stroke-dashoffset:0;opacity:.95}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes padShiver{0%,100%{transform:none}30%{transform:translateX(-1.5px) rotate(-.6deg);filter:brightness(1.22)}70%{transform:translateX(1.5px) rotate(.6deg);filter:brightness(1.18)}}
+@keyframes rippleWave{0%{transform:scale(.92);box-shadow:0 0 0 5px var(--screen-ink);filter:brightness(1.4)}55%{transform:scale(1.04) translateY(-2px);box-shadow:0 0 0 3px var(--screen-ink)}100%{transform:none}}
+.pad.child-osc{border-top:4px solid var(--sound)}.pad.child-lfo{border-top:4px solid var(--mod)}.pad.child-both{border-top:4px solid var(--screen-ink)}
+.pwave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:var(--r-key);display:block;z-index:0}
+.ptop{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%}
+.ptop>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 2px #000000aa}
+.pad .pbot{position:relative;z-index:1;text-shadow:0 1px 2px #000000aa}
+.pad.empty .ptop>span,.pad.empty .pbot,.pad.hit .ptop>span,.pad.hit .pbot{text-shadow:none}
+.pbadge{flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:var(--t4);font-weight:700;letter-spacing:.03em;line-height:1}
+.pbadge.sock{width:9px;height:9px;border-radius:50%;background:var(--screen);border:2.2px solid var(--sound)}
+.pad.child-lfo .pbadge.sock{border-color:var(--mod)}.pad.child-both .pbadge.sock{border-color:#fff}
+.pbadge.tape{padding:1px 4px;border-radius:var(--r-screen);background:#EAE6DA26;color:#DFDACB;border:1px solid #9D938266}
+.pbadge.lock{width:14px;height:14px;color:var(--screen-ink)}
+.pad small{font-size:var(--t4);font-weight:600;opacity:.85}
+.pbot{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%}
+.pglyph{width:26px;height:11px;flex:none;display:block;overflow:visible}
+#deck.placing .pad.empty{outline:2.5px dashed var(--sound);outline-offset:-3px;color:var(--ink)}
+#capture{flex:0 0 auto;min-width:112px;padding:4px 12px;background:var(--sound);color:var(--ink);border:1.5px solid var(--sound-edge);box-shadow:0 3px 0 var(--sound-lip),inset 0 1px 0 #ffffff66;font-weight:700;font-size:var(--t2);display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.1;white-space:nowrap}
+#capture:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--sound-lip)}
+#capture small{font-size:var(--t4);font-weight:600}
+#capture{flex:0 0 132px;position:relative;overflow:hidden}
+#capture.holding{background:var(--screen);color:var(--screen-ink);border-color:var(--sound);box-shadow:0 3px 0 var(--sound-lip),inset 0 0 0 1.5px var(--sound)}
+#capture.fading::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--sound);transform-origin:left;animation:holdFade 8s linear forwards}
+@keyframes holdFade{to{transform:scaleX(0)}}
+/* A change just landed on this module */
+.mod.landed{animation:landed .5s ease-out}@keyframes landed{0%{outline:4px solid var(--ink);outline-offset:0}100%{outline:4px solid transparent;outline-offset:6px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Performance Hand Bar: Keys | 16 Finger-Sized Steps */
+#handBar{display:flex;align-items:center;gap:8px;padding:4px max(12px,1.2vw) 6px;background:var(--panel)}
+#handMode{flex:0 0 auto}
+#keys{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+#keys[hidden]{display:none!important}
+#keys button{background:#FAF8F2;color:var(--ink);border:1px solid var(--line);box-shadow:0 3px 0 var(--lip),inset 0 1px 0 #fff;min-height:42px;padding:0;font-weight:700;line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none}
+#keys button.on{background:var(--time);border-color:var(--time-edge);transform:translateY(2px);box-shadow:0 1px 0 var(--time-edge)}
+#keys small{display:block;font-size:var(--t4);font-weight:600;color:var(--soft)}
+#handSteps{flex:1;display:flex;gap:4px;align-items:stretch}
+#handSteps[hidden]{display:none!important}
+#handStepLbl{display:flex;align-items:center;padding:0 8px;border-radius:var(--r-key);background:var(--ink);color:var(--plate);font-size:var(--t4);font-weight:700;white-space:nowrap;max-width:118px;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto}
+#handPatSync{flex:0 0 auto;min-height:40px;padding:0 8px;border-radius:var(--r-key);background:var(--plate);color:var(--ink);border:1px solid var(--ink);font-size:var(--t4);font-weight:700;box-shadow:none;white-space:nowrap}
+#handSteps button[data-hs]{flex:1 1 0;min-height:42px;padding:0;border-radius:var(--r-screen);background:#FAF8F2;border:1px solid var(--line);box-shadow:0 2px 0 var(--lip);font-size:var(--t4);font-weight:700;color:var(--soft)}
+#handSteps button[data-hs].b{background:var(--bg)}
+#handSteps button[data-hs][aria-pressed=true]{background:var(--sound);color:var(--ink);border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip)}
+#handSteps button[data-hs].acc[aria-pressed=true]{box-shadow:inset 0 4px 0 var(--time),0 2px 0 var(--sound-lip);border-color:var(--ink)}
+#handSteps button[data-hs].fxs[aria-pressed=true]{box-shadow:inset 0 -4px 0 var(--mod),0 2px 0 var(--sound-lip);border-color:var(--ink)}
+#handSteps button[data-hs].acc.fxs[aria-pressed=true]{box-shadow:inset 0 4px 0 var(--time),inset 0 -4px 0 var(--mod),0 2px 0 var(--sound-lip)}
+#handSteps button[data-hs].now{background:var(--time);border-color:var(--time-edge)}
+#handSteps button[data-hs].now[aria-pressed=true]{background:var(--sound);box-shadow:inset 0 0 0 3px var(--time);border-color:var(--ink)}
+
+/* In-place Hardware Status Strip inside #tapeSlot (0px overlap on synth sliders or Ripple!) */
+#note{position:absolute;inset:0;z-index:8;background:#1E1A22f8;color:var(--screen-ink);padding:4px max(12px,1.2vw);font-size:var(--t3);line-height:1.2;gap:8px;flex-wrap:nowrap;overflow:hidden}
+#tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden]),#dareBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244}
+#note[hidden]{display:none!important}
+#note span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px){#note{top:auto;bottom:calc(100% + 6px);left:10px;right:10px;min-height:42px;height:auto;padding:7px 10px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244;flex-wrap:wrap;align-items:center}#note span{min-width:0;flex:1 1 200px;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.3}}
+#note button{min-height:34px;padding:0 10px;font-size:var(--t3);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none;flex:0 0 auto;white-space:nowrap}
+#note button:hover{background:#463D4F}
+#note .xbtn{padding:0 8px;background:none;border:0;color:#B5ACBF;font-size:var(--t1);min-height:32px;margin-left:auto}
+#note input.copyUrl{flex:0 1 260px;height:32px;background:#120F15;color:var(--screen-ink);border:1px solid #544960;border-radius:var(--r-key);padding:0 8px;font:600 var(--t3) monospace}
+#probeScope{width:96px;height:28px;background:#120F15;border:1px solid var(--screen-line);border-radius:var(--r-screen);flex:none;display:block}
+
+/* Peel the Sound floating magnetic-tape drag overlay */
+#peelOverlay{position:fixed;inset:0;pointer-events:none;z-index:60}
+#peelOverlay[hidden]{display:none!important}
+#peelCordSvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#peelGhost{position:absolute;transform:translate(-50%,-115%);background:var(--screen);color:var(--screen-ink);border:2px solid var(--sound);border-radius:var(--r-panel);padding:5px 8px;width:154px;box-shadow:0 12px 28px #1E1A2266;display:grid;gap:3px}
+#peelGhost.lfo{border-color:var(--mod)}
+#peelGhost canvas{width:100%;height:28px;display:block;border-radius:var(--r-screen);background:#141118}
+#peelGhost small{font-size:var(--t4);font-weight:700;letter-spacing:.01em;color:var(--screen-ink);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#peelGhost.lfo small{color:var(--mod)}
+
+/* Responsive Breakpoints */
+@media(max-width:1339px) and (pointer:fine){#patTools{gap:3px}#patTools button{padding:0 7px}}
+@media(min-width:1340px){main{grid-template-columns:minmax(0,1.92fr) minmax(472px,1fr)}body.wide-rack main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1240px){
+  main{grid-template-columns:minmax(0,1fr)}
+  h1,#wideBtn{display:none}
+  #tPads{display:block}
+  [data-view=pads] #stage>section{display:none}
+  [data-view=pads] #stage{flex:none;overflow:visible;padding-bottom:0;display:none}
+  body:not([data-view=pads]) #right{display:none}
+}
+@media(max-width:1100px){
+  header{gap:4px!important}
+  header button,header select{padding:0 8px;font-size:var(--t2)}
+  header select{padding:0 22px 0 8px}
+  .tempo input{width:56px}
+  #cue button{padding:0 6px;min-width:28px}
+  #preset{max-width:96px}
+  #dareBtn{display:none}
+}
+@media(max-height:756px){
+  header{min-height:46px;padding-block:3px}
+  header button,header select,details.more summary{min-height:36px;height:36px;line-height:34px}
+  main{padding-block:3px}
+  #rowTop{flex:0 1 174px;min-height:160px}#rowBot{flex:0 1 184px;min-height:170px}
+  #patchBay{flex:1 1 40px;min-height:34px}#patchBay span{display:none}
+  .mod{padding:4px 7px;gap:2px}
+  .mod canvas{min-height:20px;height:24px}#m-filter canvas,#m-env canvas,#m-fx canvas{min-height:26px;height:30px}
+  .waves button{min-height:24px}input[type=range]{height:18px}.steps input[type=range],.vsl input[type=range]{height:100%}
+  #tapeBar{min-height:44px;padding-block:3px}#liveTape{height:34px}#back{min-height:36px}
+  #deck{padding-block:4px}.pad{height:50px}
+  #handBar{padding-block:3px}#keys button,#handSteps button[data-hs],#fxBtn{min-height:36px}
+}
+@media(max-height:620px) and (pointer:fine){ /* a 720p laptop with the browser's own bars showing */
+  .pad{height:44px;min-height:44px}#tapeBar{min-height:38px;padding-block:1px}
+  #rowTop{flex-basis:164px}#rowBot{flex-basis:174px}#grid{grid-auto-rows:minmax(17px,1fr)}
+}
+@media(pointer:coarse){.num,#patTools .sw-num,#accBrush,#fxStepBrush{min-height:44px}}
+@media(max-width:860px){
+  header{gap:3px!important;padding:4px 8px}
+  header button,header select{padding:0 6px;font-size:var(--t3)}
+  header select{padding:0 18px 0 6px}#preset{max-width:72px}
+  #play{min-width:78px}#live{min-width:60px}#dareBtn{display:none}
+  .tempo input{width:34px}#cue .patlbl{display:none}
+  #cue button{min-width:24px;padding:0 5px}
+  #viewSeg button{padding:0 6px}
+  #rowTop{flex:0 1 196px;min-height:172px;grid-template-columns:1.5fr 1.25fr .95fr}
+  #rowBot{flex:0 1 224px;min-height:204px}
+  #patchBay{flex:1 1 56px;min-height:40px}
+  #m-filter .params.compact,#m-fx .params.compact,#fmKnobs{flex-wrap:wrap;gap:2px 4px}
+  #m-filter .num,#m-fx .num,#m-filter .num+.num,#m-fx .num+.num,#fmKnobs .num{flex:1 1 40%;min-height:30px}
+  #m-filter .params.compact label.p,#m-fx .params.compact label.p{flex:1 0 100%}
+}
+@media(max-width:760px){
+  header{flex-wrap:wrap!important}
+  #appMenu{position:static}#appMenu .menu{right:8px;left:auto;top:calc(100% + 4px)}
+  #deck{flex-wrap:wrap}#padsWrap{flex:1 0 100%}#pads{flex:1 0 100%;grid-template-columns:repeat(4,minmax(0,1fr))}#capture{flex:1 1 auto;min-height:44px}.pad{height:52px}
+  #handBar{flex-wrap:wrap}#handSteps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}#handStepLbl,#handPatSync{display:none}
+}
+@media(max-width:600px){
+  #deck .pad{height:44px}
+  #handBar{gap:4px 8px;padding:4px 8px 5px}
+  #handBar #fxBtn{margin-left:auto}
+  #handMode button,#handBar #fxBtn{min-height:30px;height:30px}
+  #keys,#handSteps{flex:1 0 100%;order:2;gap:3px}
+  #keys button{min-height:44px}
+  #handSteps button[data-hs]{min-height:32px}
+  #keys small{display:none}
+}
+@media(max-width:520px){#edit .params{grid-template-columns:repeat(3,minmax(0,1fr))}#drumSculpt{flex-wrap:wrap}}
+/* Tall touch displays have room to play the rack and the pattern together. */
+@media (any-pointer:coarse) and (min-width:761px) and (min-height:850px){
+  #rowTop,#rowBot{flex-grow:1}
+  #rowTop{max-height:340px}#rowBot{max-height:360px}
+  #perfXYWrap{max-width:500px}#perfXY{height:88px}
+  #liveTape{height:54px}
+}
+@media (any-pointer:coarse) and (min-width:800px) and (max-width:1240px) and (min-height:1150px) and (orientation:portrait){
+  body[data-view=patch]:not(.wide-rack) main{grid-template-rows:minmax(0,1.24fr) minmax(0,1fr);row-gap:6px}
+  body[data-view=patch]:not(.wide-rack) #right{display:flex}
+  body[data-view=patch]:not(.wide-rack) #tPads{display:none}
+}
+@media(prefers-reduced-motion:reduce){.mod,.mod canvas,.mod h3::before,#wires .cord-main,#wires .flow,#dareBar,#dareOrb{transition:none!important}.mod.landed{animation:none}.seg button.queued{animation:none;background:var(--time)}#capture.fading::after{animation-timing-function:steps(4)}.point,.pad.caught,.pad.preserved,.pad.shiver,.pad.rippled,#keepArcOverlay path{animation:none!important}.pad.shiver,.pad.rippled,.pad.preserved{filter:brightness(1.22)}.point{outline:3px solid var(--ink)}}
+@media(min-width:760px) and (min-height:757px) and (max-height:808px){
+  body:has(#guide.lesson:not([hidden])) #patchBay{flex-basis:42px;min-height:40px}
+}
+#projects{width:min(480px,94vw);max-height:88dvh;overflow:auto;color:var(--ink);background:var(--plate);border:2px solid var(--ink);border-radius:var(--r-panel);padding:18px;box-shadow:0 16px 50px #0004}
+#projects::backdrop{background:#17142188}
+#projects h2{font-size:22px;letter-spacing:-.5px}
+#projects h3,#projectForm label{display:block;font-size:14px;font-weight:700;margin-bottom:6px}
+#projects button{min-height:44px}
+#projectStatus{color:var(--soft);margin:8px 0 18px}
+#projects[aria-busy=true] .projectBody,#otherProjects[hidden]{display:none}
+#projectName{flex:1;font:600 16px system-ui;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-key);padding:10px}
+#projectForm{margin-bottom:12px}
+#newProject{background:var(--sound);border-color:var(--sound-edge);font-weight:700}
+#otherProjects{border-top:1px solid var(--line);padding-top:14px;margin-top:20px}
+#projectList{display:grid;gap:7px}
+#projectList button{display:grid;text-align:left;gap:3px;padding:9px 12px;background:var(--bg);overflow-wrap:anywhere}
+#projectList small{color:var(--soft)}
+#appMenu .menu{max-height:calc(100dvh - 155px);overflow-y:auto}
+/* Perform and Pocket share one instrument. Only the orientation changes. */
+[data-view=perform] #handBar,[data-view=perform] #padsWrap,[data-view=perform] #tapeBar{display:none}
+[data-view=perform] #deck{display:none}
+[data-view=perform] #deck.placing{display:flex}
+[data-view=perform] #deck.placing #padsWrap{display:block}
+[data-view=perform] #tapeSlot:has(#placeBar:not([hidden]),#sharedBar:not([hidden]),#rippleBar:not([hidden]),#note:not([hidden])){min-height:52px}
+#perform{flex:1 0 auto;gap:10px;min-height:415px}
+#perform [hidden]{display:none!important}
+#stageWrap{min-height:68px;flex:1 0 75px;max-height:30vh}
+#performHands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;flex:3 0 227px}
+.perfPanel{display:flex;flex-direction:column;min-width:0;gap:10px;padding:12px;border-radius:var(--r-panel);background:var(--plate);border:1.5px solid var(--line);box-shadow:0 2px var(--lip)}
+.perfHead{display:flex;gap:7px;align-items:center;min-height:44px}
+.perfHead h2{margin-right:auto;font-size:20px;letter-spacing:-.03em}
+.perfHead button,.perfHead select,#perfBar button{min-height:40px;font-weight:650}
+.perfHead .seg,.perfHead button,.perfHead h2{flex-shrink:0;white-space:nowrap}
+#perfVoice{min-width:0;max-width:40%;text-overflow:ellipsis;margin-left:4px}
+@media(max-width:875px){
+ #perfVoice{padding-left:6px;padding-right:20px;background-position:right 5px center;font-size:13px}
+ #holdNote span{display:none}
+}
+#shapeTarget{min-width:0;max-width:46%;text-overflow:ellipsis}
+#shapeKeep{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#playGrid{display:grid;flex:1;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:9px}
+#playGrid button{display:flex;position:relative;justify-content:center;align-items:center;min-height:52px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:var(--sound);color:var(--ink);border:1px solid var(--sound-edge);box-shadow:inset 0 1px #ffffff50,0 3px var(--sound-lip);padding:4px;font-weight:700;font-size:clamp(20px,2vw,34px)}
+#playGrid button:disabled{background:var(--well);border-color:var(--lip);box-shadow:none}
+#playGrid small{position:absolute;left:7px;top:6px;font-size:12px;color:var(--ink)}
+#playGrid.padMode button{font-size:clamp(12px,1.4vw,19px);line-height:1.05;overflow-wrap:anywhere}
+#playGrid.padMode button.selected{outline:3px solid var(--ink);outline-offset:1px}
+#playGrid button.sounding{background:var(--time);transform:translateY(2px);box-shadow:0 1px var(--time-edge)}
+#perfXYWrap{flex:1;max-width:none;display:block;min-height:116px;position:relative;background:var(--screen);border-radius:8px}
+#perfXY{position:absolute;inset:0;height:100%;width:100%;background:radial-gradient(#524955 1px,transparent 1px) center/20px 20px}
+#perfXYWrap span{position:absolute;background:var(--screen);border-radius:3px;padding:3px 6px;color:var(--plate);font-weight:650;pointer-events:none;font-size:14px}
+#axisTop,#axisBottom{left:50%;transform:translateX(-50%)}#axisTop{top:4px}#axisBottom{bottom:4px}
+#axisLeft,#axisRight{top:50%;transform:translateY(-50%)}#axisLeft{left:4px}#axisRight{right:4px}
+#perfInfo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;min-height:44px}
+#perfHint{margin:0;font-weight:600}#shapeValues{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:650;color:#234a63}
+#perfNext{font-size:var(--t3);font-weight:650}
+#perfBar{flex-wrap:nowrap}
+#perfBar button{padding:0 10px}
+#perfCue button{min-width:38px}
+#perfBar #perfFill{touch-action:none;min-width:56px}#perfFill[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#perfBar #perfCatch{background:var(--sound);color:var(--ink);border-color:var(--sound-edge)}
+@media(max-width:1000px){
+ #perfBar{padding:4px;gap:4px}#perfBar button,.perfHead button{padding:0 7px;font-size:13px}
+ .perfHead{gap:4px}.perfHead h2{font-size:16px}.perfHead select{font-size:14px}
+ .perfPanel{padding:7px}#performHands{gap:8px}#perfNext{font-size:0}
+}
+@media(max-width:760px),(max-height:520px){
+ [data-view=perform] #dareBtn,[data-view=perform] #earBtn,[data-view=perform] header h1,[data-view=perform] #takePill,[data-view=perform] .tempo{display:none}
+ #perform{gap:6px;min-height:0}
+ #perfBar{flex-wrap:wrap;gap:5px}
+ #stageWrap{flex-basis:54px;min-height:50px;max-height:13svh}
+ #stageHud{top:5px;left:9px;right:9px}#stagePart{font-size:14px}
+ #playGrid{gap:6px}#playGrid small{display:none}#playGrid button{min-height:46px}
+ #perfInfo{flex-wrap:wrap;gap:3px;min-height:0;font-size:13px;padding:2px 4px}
+ #shapeValues{font-size:12px}#perfXYWrap span{font-size:12px}
+ .perfPanel{gap:5px;padding:6px 6px 9px}
+ #perfBar button,.perfHead button{min-height:36px;padding:0 6px}
+ #perfCue{gap:4px}#perfCue button{min-width:34px}
+}
+@media(max-width:650px) and (orientation:portrait){
+ #performHands{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1fr;flex:3 0 363px}
+ #perfBar{justify-content:space-between}#perfBar #perfNext{display:none}
+ #perfBar #perfCue{flex:1}#perfCue button{min-width:26px;flex:1}
+ #perfBar #perfFill{min-width:44px;flex:1 0 44px}#perfCover span{display:none}
+ #perfBar #perfCatch{order:1}#perfFx,#perfCover,#perfRec,#perfCatch{flex:auto}
+ #perfBar #perfMode{min-width:37%}#perfMode button{flex:1}
+ #perfBar #perfCue:not([hidden]){min-width:52%}
+ #stageMeta{font-size:10px}
+ #perfInfo{align-content:start;min-height:52px}#shapeValues{order:-1;width:100%}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #stageWrap{display:none}#performHands{flex:1 0 170px}
+ #perfBar{flex-wrap:nowrap}#perfBar button{font-size:12px;padding:0 4px}
+ #perfBar #perfCover{display:none}
+ #perfBar #perfFill{min-width:44px}
+ #perfInfo{min-height:28px}
+ #perfXYWrap{min-height:99px}
+}
+@media(max-width:360px),(max-height:610px) and (max-width:650px){
+ #stageWrap{display:none}
+ .perfHead h2{font-size:14px}
+ #performHands{flex-basis:322px}
+ #perfXYWrap{min-height:98px}
+}
+#perfHint{max-width:68ch}
+#perfInfo{align-content:center}
+#perfCatch{white-space:nowrap}
+#playGrid button span{max-width:100%}
+#shapeTarget{flex-shrink:1}
+@media (max-width:540px){
+ [data-view=perform] #viewSeg{order:3;flex:auto}
+ [data-view=perform] #viewSeg button{flex:1}
+ #perfBar button{font-size:12px;padding:0 5px}
+ #perfBar{gap:4px}
+ #perfBar #perfMode{min-width:38%}
+ #perfBar #perfCue:not([hidden]){min-width:55%}
+ #perfInfo{font-size:12px}
+}
+@media (max-width:350px){
+ #perfBar button{font-size:11px;padding:0 3px}
+ #perfBar #perfMode{min-width:35%}
+ .perfHead button,.perfHead select{font-size:12px}
+}
+@media (max-width:620px) and (orientation:landscape){
+ #perfBar button{font-size:11px;padding:0 2px}
+ #perfCue button{min-width:25px}
+ .perfHead button,.perfHead select{font-size:12px}
+}
+@media(max-width:400px) and (orientation:portrait){#perfBar #perfCover{display:none}} /* Song has it too. Fill needs the room */
+@media(max-width:360px) and (orientation:portrait){
+ #perform{gap:4px}
+ #performHands{flex-basis:310px;gap:5px}
+ .perfHead{min-height:35px}
+ #perfBar button,.perfHead button,.perfHead select{min-height:33px;height:33px}
+ #perfBar button{padding-inline:2px}
+ #perfBar{gap:3px}
+ #perfInfo{min-height:42px}
+}
+</style></head><body>
+<div id="penTip" aria-hidden="true" hidden></div><div id="penAim" aria-hidden="true" hidden></div>
+<header class="row">
+ <h1>Patch to song</h1>
+ <button id="play">Play loop</button>
+ <button id="live" title="Hear the patch along with the pads">Patch on</button>
+ <label class="tempo">BPM <input type="range" id="bpm" min="60" max="160"><output id="bpmO"></output></label>
+ <div class="seg" id="cue" role="group" aria-label="Play or queue pattern"></div>
+ <div class="seg" id="viewSeg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button><button id="tPerform">Perform</button></div>
+ <select id="preset" aria-label="Load a patch"></select>
+ <span class="grow"></span>
+ <button id="takePill" hidden aria-label="Stop recording live take">● Stop 0:00</button>
+ <button id="dareBtn" aria-pressed="false" title="Living musical dares: Make it nervous, Make it breathe, Bring it back in disguise, and Keep both">Dares</button>
+ <button id="wideBtn" aria-pressed="false" title="Expand Patch rack to full width">⤢ Wide</button>
+ <button id="undo">Undo</button>
+ <button id="earBtn" aria-pressed="false" title="Hide scopes and animations to focus by ear">Ear</button>
+ <details class="more" id="appMenu"><summary aria-label="More tools and menu">⋯</summary><div class="menu">
+  <button id="myProjects">My projects</button>
+  <button id="redo">Redo</button>
+  <button id="take" aria-pressed="false" aria-label="Record live audio to WAV">Rec take (WAV)</button>
+  <button id="nudge" title="Make small random changes to this patch">Surprise patch</button>
+  <hr>
+  <button id="tryDare" title="Living ear-first musical dares with Keep both">Living dares</button>
+  <button id="tryCh" title="Short predict-and-repair synth challenges">Challenges</button>
+  <button id="replayG">Show guide</button>
+  <hr>
+  <button id="demoSong" title="Load a finished 1-minute example song">Demo song (Ratchet Teeth)</button>
+  <button id="shareSongMenu" title="Copy a zero-server link for this song">Share song link</button>
+  <button id="wavMenu" hidden>Save song as WAV</button>
+  <hr>
+  <button id="reset">Start over</button>
+ </div></details>
+</header>
+<dialog id="projects" aria-labelledby="projectsTitle">
+ <div class="row"><h2 id="projectsTitle">My projects</h2><span class="grow"></span><button id="closeProjects" aria-label="Close projects">Done</button></div>
+ <p id="projectStatus" role="status"></p>
+ <div class="projectBody">
+  <form id="projectForm">
+   <label for="projectName">Current song</label>
+   <div class="row"><input type="text" id="projectName" maxlength="80" autocomplete="off"><button>Rename</button></div>
+  </form>
+  <div class="row"><button id="newProject">New song</button><button id="copyProject">Duplicate</button><button id="exportProject" title="Save an editable .patchsong file with all audio and patches">Export file</button><button id="importProject" title="Open a .patchsong file as a new project">Import file</button><input type="file" id="importProjectFile" accept=".patchsong,.zip,application/octet-stream,application/zip" hidden></div>
+  <section id="otherProjects" hidden><h3>Open a saved song</h3><div id="projectList"></div></section>
+ </div>
+</dialog>
+
+<div id="guide" hidden><p id="gText" aria-live="polite"></p><div class="acts" id="gActs"></div></div>
+<main>
+ <div id="stage">
+  <section id="patch" aria-label="Patch">
+   <div class="pan"><div id="mods"></div></div>
+  </section>
+  <section id="song" aria-label="Song">
+   <div class="row">
+    <button id="rec">Record pattern changes</button>
+    <button id="addB">Add part</button>
+    <button id="drawMv" aria-pressed="false" title="Draw a filter sweep or a volume build across a part">Draw move</button>
+    <button id="wav" hidden>Save as WAV</button>
+    <button id="shareSong" title="Copy a zero-server link for this song">Share song</button>
+    <button id="coverBtn" title="Download a 1080×1080 graphic-score album cover PNG from your song">Cover PNG</button>
+    <div class="seg" id="launch" role="group" aria-label="Launch a pattern"></div>
+    <span class="grow"></span>
+    <span id="len" class="dim" style="font-weight:700;font-variant-numeric:tabular-nums"></span>
+   </div>
+   <p id="rule"></p>
+   <div class="scroll tall"><div id="lanes"></div></div>
+  </section>
+  <section id="perform" aria-label="Perform stage">
+   <div id="stageWrap">
+    <canvas id="stageCanvas" aria-label="Sound-reactive graphical score of your music"></canvas>
+    <div id="stageHud"><span id="stagePart">Perform · Live Score</span><span id="stageMeta">100 BPM · Minor</span></div>
+   </div>
+   <div id="perfBar">
+    <div class="seg" id="perfMode" role="group" aria-label="Performance playback mode"><button id="pmLoop" aria-pressed="true">Loop</button><button id="pmSong" aria-pressed="false">Song</button></div>
+    <div id="perfCue" role="group" aria-label="Launch pattern"></div>
+    <button id="perfFill" aria-pressed="false" disabled title="Hold through beat 4 for a fill. Let go to return to your pattern.">Fill</button>
+    <span id="perfNext" class="grow"></span>
+    <button id="perfCatch">Catch</button>
+    <button id="perfFx" aria-controls="fxBay" aria-expanded="false">Pad FX</button>
+    <button id="perfRec" aria-pressed="false">Record audio</button>
+    <button id="perfCover" title="Export 1080×1080 graphic-score album artwork" aria-label="Cover PNG">Cover<span> PNG</span></button>
+   </div>
+   <div id="performHands">
+    <div class="perfPanel">
+     <div class="perfHead"><h2>Play</h2>
+      <select id="perfVoice" aria-label="Preview a sound" title="Try a sound. Keep replaces your patch. Reset returns to it."><option value="">My patch</option></select>
+      <div class="seg" role="group" aria-label="Play surface"><button id="playNotes" aria-pressed="true">Keys</button><button id="playPads" aria-pressed="false">Pads</button></div>
+      <button id="holdNote" aria-label="Hold note" aria-pressed="false">Hold<span> note</span></button>
+     </div>
+     <div id="playGrid" role="group" aria-label="Live keys"></div>
+    </div>
+    <div class="perfPanel">
+     <div class="perfHead"><h2>Shape</h2>
+      <select id="shapeTarget" aria-label="Shape target"><option value="sound">Live patch</option><option value="send">Pad FX</option><option value="mix">Whole mix</option></select>
+      <button id="perfHold" aria-pressed="false" hidden>Hold filter</button>
+      <button id="shapeReset">Reset</button><button id="shapeKeep">Keep</button>
+     </div>
+     <div id="perfXYWrap">
+      <canvas id="perfXY" tabindex="0" aria-label="Shape sound" aria-describedby="shapeValues"></canvas>
+      <span id="axisTop"></span><span id="axisBottom"></span><span id="axisLeft"></span><span id="axisRight"></span>
+     </div>
+    </div>
+   </div>
+   <div id="perfInfo"><p id="perfHint" role="status"></p><output id="shapeValues" aria-live="off"></output></div>
+  </section>
+ </div>
+ <div id="right">
+  <div id="edit"></div>
+  <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><button id="fxStepBrush" aria-pressed="false" title="Tap steps to throw just those hits into Pad FX (or Alt-click any step)">FX step</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
+  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
+  <div class="scroll fill"><div id="grid"></div></div>
+ </div>
+</main>
+<div id="say" class="sr" aria-live="polite"></div>
+<div id="deckWrap">
+ <div id="rewind" hidden role="region" aria-label="The last 30 seconds of tape">
+  <div class="row"><h2 id="eTitle">Last 30 seconds</h2><span class="grow"></span><div class="seg" role="group" aria-label="Clip length"><button id="eB">1 beat</button><button id="e1">1 bar</button><button id="e2">2 bars</button></div><div class="seg" role="group" aria-label="What to catch"><button id="ePatch">Patch</button><button id="eAll">Everything</button></div><button id="eRefresh" title="Re-read the latest 30 seconds of tape">Refresh</button><button id="eClose" aria-label="Close the tape">×</button></div>
+  <div id="tapeRoll"><canvas id="bigTape" aria-label="The last 30 seconds. Tap a bar to pick it, or drag to loop any moment. Bars are also buttons below."></canvas><div id="eBars" role="group" aria-label="Bars, oldest first"></div></div>
+  <div class="row"><button id="loomHold" aria-pressed="false" title="Keep the loop playing hands-free">Hold</button><button id="tapeSnap" aria-pressed="true" title="Loops start on the nearest hit">Snap</button><div class="seg" role="group" aria-label="Loop speed"><button id="lmRev" data-r="-1">−1×</button><button id="lmHalf" data-r="0.5">0.5×</button><button id="lmNorm" data-r="1" aria-pressed="true">1×</button><button id="lmDbl" data-r="2">2×</button></div><p id="eSay" aria-live="polite" class="grow"></p></div>
+ </div>
+ <div id="slicer" hidden role="region" aria-labelledby="slTitle">
+  <div class="row"><h2 id="slTitle" tabindex="-1">Chop</h2><div class="seg" role="group" aria-label="How to cut"><button id="slSmart" title="Cut on the strongest hits">Smart</button><button id="slEqual" title="Cut into even lengths">Equal</button><button id="slFree" title="Place each cut yourself">Free</button></div><div class="seg" role="group" aria-label="Number of slices"><span class="patlbl">Slices</span><button id="slN1" aria-label="1 slice, trim only">1</button><button id="slN2">2</button><button id="slN3">3</button><button id="slN4">4</button></div><button id="slSnap" aria-pressed="true" title="Cuts stick to hits and quiet spots. Hold Alt to move freely">Snap</button><span class="grow"></span><div class="seg" role="group" aria-label="Zoom"><button id="slOut" aria-label="Zoom out">−</button><button id="slFit">Fit</button><button id="slIn" aria-label="Zoom in">+</button></div><button id="slClose" aria-label="Close the chop editor">×</button></div>
+  <div id="slRoll"><div id="slBox"><canvas id="slWave" aria-hidden="true"></canvas><div id="slCuts"></div></div><div id="slPlay" role="group" aria-label="Hear each slice"></div><canvas id="slMap" aria-hidden="true"></canvas></div>
+  <div class="row"><button id="slUndo">Undo cut</button><p id="slSay" aria-live="polite" class="grow"></p><button id="slGo">Chop to 4 pads</button></div>
+ </div>
+ <div id="fxBay" hidden role="region" aria-labelledby="pfxTitle">
+  <div class="row">
+   <h2 id="pfxTitle" tabindex="-1">Pad FX</h2>
+   <button id="pfxOn" aria-pressed="true" title="Bypass or enable the Pad FX send bus">On</button>
+   <div class="seg" id="pfxTypes" role="group" aria-label="Pad effect type">
+    <button id="pfxT0" data-ft="0" aria-pressed="true">Sync Delay</button>
+    <button id="pfxT1" data-ft="1" aria-pressed="false">Chorus</button>
+    <button id="pfxT2" data-ft="2" aria-pressed="false">Phaser</button>
+    <button id="pfxT3" data-ft="3" aria-pressed="false">Bitcrusher</button>
+   </div>
+   <span class="grow"></span>
+   <button id="pfxClose" aria-label="Close Pad FX">×</button>
+  </div>
+  <div id="pfxParams" role="group" aria-label="Effect parameters"></div>
+  <p id="pfxSay" aria-live="polite"></p>
+  <div id="pfxSends" role="group" aria-label="Per-pad FX sends"></div>
+ </div>
+ <div id="tapeSlot">
+  <div id="placeBar" hidden class="row" aria-live="polite"></div>
+  <div id="rippleBar" hidden class="row" aria-live="polite"></div>
+  <div id="sharedBar" hidden class="row" aria-live="polite"></div>
+  <div id="dareBar" hidden role="region" aria-label="Living musical dare"></div>
+  <div id="note" hidden class="row" aria-live="polite"></div>
+  <div id="tapeBar" role="region" aria-label="Live rolling tape">
+   <button id="back" aria-expanded="false" aria-controls="rewind" title="Open the last 30 seconds of tape">30s</button>
+   <div class="tapeShell" id="tapeShell">
+    <svg class="reel" id="reelL" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <canvas id="liveTape" aria-label="Live rolling tape showing the last 8 seconds. Drag to scrub. Press harder with a pen to shorten the loop."></canvas>
+    <button id="tapeSpeed" hidden title="Loop speed. Tap to go back to 1×">1×</button>
+    <svg class="reel" id="reelR" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 4.5V8.5M18.5 15.8L15 13.8M5.5 15.8L9 13.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+   </div>
+  </div>
+ </div>
+ <div id="deck" role="region" aria-label="Catch deck and pads">
+  <div id="padsWrap">
+   <svg id="familyCords" aria-hidden="true"></svg>
+   <div id="pads" role="group" aria-label="Pads, keys 1 to 8"></div>
+  </div>
+  <button id="capture" title="Catch the last bar onto the next empty pad"><span>Catch</span><small id="capMeta">1 bar · patch</small></button>
+ </div>
+ <div id="handBar" role="region" aria-label="Playable keys and 16-step row">
+  <div class="seg" id="handMode" role="group" aria-label="Performance bar mode"><button id="mKeys" aria-pressed="true">Keys</button><button id="mSteps" aria-pressed="false">Steps</button></div>
+  <div id="keys" role="group" aria-label="Play the patch by hand"></div>
+  <div id="handSteps" hidden role="group" aria-label="Selected pad 16 steps"></div>
+  <button id="fxBtn" aria-expanded="false" aria-controls="fxBay" title="Open collapsible Pad FX send bus (Sync Delay, Chorus, Phaser, Bitcrusher)">FX</button>
+ </div>
+</div>
+<div id="peelOverlay" hidden aria-hidden="true">
+ <svg id="peelCordSvg"><path id="peelCord" fill="none" stroke="#FF6E50" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/></svg>
+ <div id="peelGhost"><canvas id="peelWave"></canvas><small id="peelLbl"></small></div>
+</div>
+<script src="engine.js"></script>
+<script src="project-file.js"></script>
+<script src="app.js"></script>
+</body></html>

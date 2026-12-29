@@ -1,0 +1,28 @@
+# Resume on a new computer
+
+Use branch `dev/remote-sync`. The root application stays at the production baseline 6d2da5c. Work on the integrated prototype in [evaluation/remote-team/codex](evaluation/remote-team/codex). The sibling [Claude](evaluation/remote-team/claude/HANDOFF-2.md) and [Antigravity](evaluation/remote-team/antigravity/HANDOFF-2.md) snapshots preserve the original experiments. Their assignment notes are historical.
+
+## Start on a Mac
+
+Install Git, Node.js 22 or 24 with npm, and Chrome. The QR screenshot test also needs Swift from Xcode Command Line Tools. From a new checkout:
+
+```sh
+git clone --branch dev/remote-sync https://github.com/saberkhan372/patch-to-song.git MusicApp
+cd MusicApp/evaluation
+npm ci
+npm run remote
+```
+
+Open [Remote](http://127.0.0.1:8043/?remote=wifi) on the Mac. In another terminal in the same evaluation directory run `npm run speakers` for [the separate two-speaker trial](http://127.0.0.1:8044/). Use Control-C to stop a helper. Both default to the Mac's en0 interface. If Wi-Fi uses en1, for example, use `npm run remote -- en1` or `npm run speakers -- en1`. Only open QR invitations on a trusted private network. Control and timing messages are unencrypted.
+
+Use `npm test` in evaluation for the focused Chrome and protocol checks. See [the technical handoff](evaluation/remote-team/codex/HANDOFF.md) for broader tests. Install dependencies in evaluation even when working in one of its subfolders. The root Playwright config keeps release CI separate.
+
+## Status and next step
+
+Remote controls one Mac engine. The speaker trial plays distinct clicks on separate clocks. No independent instrument jam yet. The prior review passed 45 browser checks, 2 protocol tests and 191 Node tests. Synthetic clocks scheduled 150 bars with a maximum 4.59 ms difference in one no-network-delay scenario. Hardware alignment, physical Safari recovery and classroom Wi-Fi remain unverified.
+
+Next, run [the two-speaker check](evaluation/remote-team/codex/SPEAKERS.md) on a Mac and iPad with an equidistant recorder. Measure the WAV locally. Record offset, drift, residual p95 and gaps before integrating instrument sync. For iPhone control only, follow [the wireless checklist](evaluation/remote-team/codex/WIRELESS.md).
+
+## Personal music
+
+A clone contains code and synthetic tests. Songs, recordings and browser storage stay on the original computer. Export each important project through My projects → Export file, transfer the .patchsong file privately, and import it on the new device. Song links omit full-mix audio. See [handoff checklist](evaluation/device-readiness/README.md).

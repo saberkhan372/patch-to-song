@@ -1,0 +1,969 @@
+TAP version 13
+# Subtest: finds every drum hit within 4 ms, quiet hats over a ringing kick included, and nothing extra
+ok 1 - finds every drum hit within 4 ms, quiet hats over a ringing kick included, and nothing extra
+  ---
+  duration_ms: 63.814958
+  ...
+# Subtest: strong hits rank above soft ones
+ok 2 - strong hits rank above soft ones
+  ---
+  duration_ms: 31.648
+  ...
+# Subtest: silence, a steady tone and a slow swell have no false hits
+ok 3 - silence, a steady tone and a slow swell have no false hits
+  ---
+  duration_ms: 45.04675
+  ...
+# Subtest: zero crossings sit between samples of opposite sign, and back never moves later
+ok 4 - zero crossings sit between samples of opposite sign, and back never moves later
+  ---
+  duration_ms: 5.366334
+  ...
+# Subtest: snap prefers a hit, then a quiet spot, then leaves the cut almost where it was
+ok 5 - snap prefers a hit, then a quiet spot, then leaves the cut almost where it was
+  ---
+  duration_ms: 35.763375
+  ...
+# Subtest: smart cuts land on hits when equal cuts would miss them
+ok 6 - smart cuts land on hits when equal cuts would miss them
+  ---
+  duration_ms: 19.441167
+  ...
+# Subtest: smart always gives the count asked for, in order, inside the trim, even with no hits
+ok 7 - smart always gives the count asked for, in order, inside the trim, even with no hits
+  ---
+  duration_ms: 26.6975
+  ...
+# Subtest: reads 30 seconds of tape quickly enough to open without a stall
+ok 8 - reads 30 seconds of tape quickly enough to open without a stall
+  ---
+  duration_ms: 124.806833
+  ...
+# Subtest: slices land on the steps where each was first heard
+ok 9 - slices land on the steps where each was first heard
+  ---
+  duration_ms: 0.403
+  ...
+# Subtest: slices the pad never reached before it played again stay silent
+ok 10 - slices the pad never reached before it played again stay silent
+  ---
+  duration_ms: 0.200042
+  ...
+# Subtest: slices too close for a step of their own are reported, not stacked
+ok 11 - slices too close for a step of their own are reported, not stacked
+  ---
+  duration_ms: 0.091875
+  ...
+# Subtest: says how far a slice cut between two steps has to move
+ok 12 - says how far a slice cut between two steps has to move
+  ---
+  duration_ms: 0.063792
+  ...
+# Subtest: swing and reversed order are followed
+ok 13 - swing and reversed order are followed
+  ---
+  duration_ms: 0.109042
+  ...
+# Subtest: queued pattern waits for the next bar
+ok 14 - queued pattern waits for the next bar
+  ---
+  duration_ms: 257.034291
+  ...
+# Subtest: capture preserves the starting patch across a mid-bar edit
+ok 15 - capture preserves the starting patch across a mid-bar edit
+  ---
+  duration_ms: 145.187667
+  ...
+# Subtest: song excludes the live oscillator and stops at the end
+ok 16 - song excludes the live oscillator and stops at the end
+  ---
+  duration_ms: 192.18275
+  ...
+# Subtest: removing the playing final part stops the song once and it can replay
+ok 17 - removing the playing final part stops the song once and it can replay
+  ---
+  duration_ms: 147.999042
+  ...
+# Subtest: removing an earlier part while a later one plays lets the playing part finish cleanly
+ok 18 - removing an earlier part while a later one plays lets the playing part finish cleanly
+  ---
+  duration_ms: 106.969833
+  ...
+# Subtest: removing the playing middle part halts immediately with cut=true
+ok 19 - removing the playing middle part halts immediately with cut=true
+  ---
+  duration_ms: 52.551916
+  ...
+# Subtest: shortening the playing part below its current bar halts cleanly with cut=true
+ok 20 - shortening the playing part below its current bar halts cleanly with cut=true
+  ---
+  duration_ms: 50.909334
+  ...
+# Subtest: cable probe silences cleanly on stop even while stopped
+ok 21 - cable probe silences cleanly on stop even while stopped
+  ---
+  duration_ms: 32.528333
+  ...
+# Subtest: recent (Earlier) exports finite audio segments and patch history
+ok 22 - recent (Earlier) exports finite audio segments and patch history
+  ---
+  duration_ms: 321.378334
+  ...
+# Subtest: offline song render with pad sample produces finite non-silent audio
+ok 23 - offline song render with pad sample produces finite non-silent audio
+  ---
+  duration_ms: 77.286416
+  ...
+# Subtest: live take streams master mix chunks cleanly, excludes probe tone, and flushes on stop
+ok 24 - live take streams master mix chunks cleanly, excludes probe tone, and flushes on stop
+  ---
+  duration_ms: 31.00425
+  ...
+# Subtest: live take automatically flushes with cap=true when reaching takeMax
+ok 25 - live take automatically flushes with cap=true when reaching takeMax
+  ---
+  duration_ms: 27.913958
+  ...
+# Subtest: regrow reproduces a Noise + Random LFO + Filter feedback bar bit-for-bit
+ok 26 - regrow reproduces a Noise + Random LFO + Filter feedback bar bit-for-bit
+  ---
+  duration_ms: 434.72
+  ...
+# Subtest: Oscillator 6th wave auto level-matches across generations and LFO 5th shape extracts [0..1] contour
+ok 27 - Oscillator 6th wave auto level-matches across generations and LFO 5th shape extracts [0..1] contour
+  ---
+  duration_ms: 89.455666
+  ...
+# Subtest: Time Loom voice mixes into master output and take stream, then fades cleanly off
+ok 28 - Time Loom voice mixes into master output and take stream, then fades cleanly off
+  ---
+  duration_ms: 43.234375
+  ...
+# Subtest: odd tempos across 60-160 BPM at 44.1 and 48 kHz always capture valid recipes for 1 beat, 1 bar, and 2 bars
+ok 29 - odd tempos across 60-160 BPM at 44.1 and 48 kHz always capture valid recipes for 1 beat, 1 bar, and 2 bars
+  ---
+  duration_ms: 4206.833459
+  ...
+# Subtest: hand-played multi-note catch preserves opening note and melody across Ripple patch override
+ok 30 - hand-played multi-note catch preserves opening note and melody across Ripple patch override
+  ---
+  duration_ms: 113.355583
+  ...
+# Subtest: missing Oscillator Wave 5 sample outputs exact silence instead of white noise
+ok 31 - missing Oscillator Wave 5 sample outputs exact silence instead of white noise
+  ---
+  duration_ms: 16.282833
+  ...
+# Subtest: Time Loom: Catch Loom captures stopped performance, Stop silences Hold, and scrub crossfades cleanly
+ok 32 - Time Loom: Catch Loom captures stopped performance, Stop silences Hold, and scrub crossfades cleanly
+  ---
+  duration_ms: 176.471916
+  ...
+# Subtest: live tape peak stream and loomSnap capture heard drums even when Patch is off
+ok 33 - live tape peak stream and loomSnap capture heard drums even when Patch is off
+  ---
+  duration_ms: 88.202291
+  ...
+# Subtest: Time Loom: consecutive grabs replace buffer with fresh audio, and Catch Tape survives 5s after release
+ok 34 - Time Loom: consecutive grabs replace buffer with fresh audio, and Catch Tape survives 5s after release
+  ---
+  duration_ms: 151.593583
+  ...
+# Subtest: Space FX: Echo produces delayed repeats, Room produces reverb tail, Grit adds harmonics, and regrow stays finite/deterministic
+ok 35 - Space FX: Echo produces delayed repeats, Room produces reverb tail, Grit adds harmonics, and regrow stays finite/deterministic
+  ---
+  duration_ms: 259.377667
+  ...
+# Subtest: recent() attaches per-beat recipes and recorded barLen across tempo changes
+ok 36 - recent() attaches per-beat recipes and recorded barLen across tempo changes
+  ---
+  duration_ms: 198.822375
+  ...
+# Subtest: SongEngine.regrow warms up Space FX Echo/Room tails on bar > 0 while staying deterministic
+ok 37 - SongEngine.regrow warms up Space FX Echo/Room tails on bar > 0 while staying deterministic
+  ---
+  duration_ms: 707.246334
+  ...
+# Subtest: Groove: Swing delays odd 16th steps cleanly while keeping exact bar length, and Accents boost hit amplitude
+ok 38 - Groove: Swing delays odd 16th steps cleanly while keeping exact bar length, and Accents boost hit amplitude
+  ---
+  duration_ms: 203.389291
+  ...
+# Subtest: Shared-link state tuple reproduces Echo + LFO Space FX recipe nearly sample-for-sample
+ok 39 - Shared-link state tuple reproduces Echo + LFO Space FX recipe nearly sample-for-sample
+  ---
+  duration_ms: 695.34875
+  ...
+# Subtest: Swing is part of a recipe: regrow and links reproduce a heavily swung catch
+ok 40 - Swing is part of a recipe: regrow and links reproduce a heavily swung catch
+  ---
+  duration_ms: 1149.722125
+  ...
+# Subtest: song link keeps every generation of an 8-pad living family, in either pad order
+ok 41 - song link keeps every generation of an 8-pad living family, in either pad order
+  ---
+  duration_ms: 2381.043667
+  ...
+# Subtest: song link with unresolvable parents still ends and reports what it left out
+ok 42 - song link with unresolvable parents still ends and reports what it left out
+  ---
+  duration_ms: 261.06975
+  ...
+# Subtest: song link length is judged in encoded bytes: non-Latin names are refused or open, never copied broken
+ok 43 - song link length is judged in encoded bytes: non-Latin names are refused or open, never copied broken
+  ---
+  duration_ms: 2247.204167
+  ...
+# Subtest: sample ids that name built-ins never reach the engine as samples
+ok 44 - sample ids that name built-ins never reach the engine as samples
+  ---
+  duration_ms: 147.111583
+  ...
+# Subtest: Harmony: no scale holds a semitone or tritone, and Minor is exactly the old tuning
+ok 45 - Harmony: no scale holds a semitone or tritone, and Minor is exactly the old tuning
+  ---
+  duration_ms: 236.474083
+  ...
+# Subtest: Harmony: a hand-played pad rippled into another scale changes its first note too
+ok 46 - Harmony: a hand-played pad rippled into another scale changes its first note too
+  ---
+  duration_ms: 76.990125
+  ...
+# Subtest: Harmony: every part key keeps the exact length, the groove, and lands on pitch
+ok 47 - Harmony: every part key keeps the exact length, the groove, and lands on pitch
+  ---
+  duration_ms: 773.741
+  ...
+# Subtest: Harmony: only living, pitched pads follow a key, unless chosen by hand
+ok 48 - Harmony: only living, pitched pads follow a key, unless chosen by hand
+  ---
+  duration_ms: 103.206209
+  ...
+# Subtest: Harmony: a key change moves only its own part, never drums, never spills, and live equals export
+ok 49 - Harmony: a key change moves only its own part, never drums, never spills, and live equals export
+  ---
+  duration_ms: 1596.885167
+  ...
+# Subtest: Harmony: scale, part keys and Follow key travel in links; old links and bad values fall back to home
+ok 50 - Harmony: scale, part keys and Follow key travel in links; old links and bad values fall back to home
+  ---
+  duration_ms: 355.801083
+  ...
+# Subtest: Transitions: an open line changes nothing at all, and Loop mode ignores moves
+ok 51 - Transitions: an open line changes nothing at all, and Loop mode ignores moves
+  ---
+  duration_ms: 456.307083
+  ...
+# Subtest: Transitions: volume follows the line, a filter sweep opens up, and live equals export
+ok 52 - Transitions: volume follows the line, a filter sweep opens up, and live equals export
+  ---
+  duration_ms: 683.332
+  ...
+# Subtest: Transitions: a move shapes only its own part, and a sound ringing past a drop stays dropped
+ok 53 - Transitions: a move shapes only its own part, and a sound ringing past a drop stays dropped
+  ---
+  duration_ms: 330.199625
+  ...
+# Subtest: Transitions: drawing or clearing a line mid-part does not click
+ok 54 - Transitions: drawing or clearing a line mid-part does not click
+  ---
+  duration_ms: 284.285167
+  ...
+# Subtest: Transitions: moves travel in links beside keys; damaged ones are dropped; a full song of them still opens or is refused
+ok 55 - Transitions: moves travel in links beside keys; damaged ones are dropped; a full song of them still opens or is refused
+  ---
+  duration_ms: 1033.965167
+  ...
+# Subtest: Shared-link regrow at 84 BPM matches live 1-beat Square + Echo + LFO-mod within < 0.5% RMS
+ok 56 - Shared-link regrow at 84 BPM matches live 1-beat Square + Echo + LFO-mod within < 0.5% RMS
+  ---
+  duration_ms: 564.891042
+  ...
+# Subtest: Living Dares: Nervous, Breathe, Disguise, and judgment-only Argue evaluate honestly
+ok 57 - Living Dares: Nervous, Breathe, Disguise, and judgment-only Argue evaluate honestly
+  ---
+  duration_ms: 644.923666
+  ...
+# Subtest: Perform live master filter is audible in Song mode and exact-zero when bypassed
+ok 58 - Perform live master filter is audible in Song mode and exact-zero when bypassed
+  ---
+  duration_ms: 204.1835
+  ...
+# Subtest: Transitions: switching a part between Filter and Volume while it plays does not click
+ok 59 - Transitions: switching a part between Filter and Volume while it plays does not click
+  ---
+  duration_ms: 232.0235
+  ...
+# Subtest: links keep knob moves and re-plugging made while the sound was caught
+ok 60 - links keep knob moves and re-plugging made while the sound was caught
+  ---
+  duration_ms: 512.461125
+  ...
+# Subtest: links carry a sound plugged in part way through a catch, in either pad order and through later knob moves
+ok 61 - links carry a sound plugged in part way through a catch, in either pad order and through later knob moves
+  ---
+  duration_ms: 1164.257916
+  ...
+# Subtest: links carry a plugged-in sound whose pad has been cleared, and its own plugged-in sound
+ok 62 - links carry a plugged-in sound whose pad has been cleared, and its own plugged-in sound
+  ---
+  duration_ms: 372.033416
+  ...
+# Subtest: links follow only sounds that were heard: a source that was off, then switched on, travels; one never switched on blocks nothing
+ok 63 - links follow only sounds that were heard: a source that was off, then switched on, travels; one never switched on blocks nothing
+  ---
+  duration_ms: 415.358083
+  ...
+# Subtest: links keep slow Random LFO on Noise in step
+ok 64 - links keep slow Random LFO on Noise in step
+  ---
+  duration_ms: 724.581625
+  ...
+# Subtest: links carry a 12-second hand take whole, and name a take that is too long
+ok 65 - links carry a 12-second hand take whole, and name a take that is too long
+  ---
+  duration_ms: 858.595542
+  ...
+# Subtest: puzzles: what you can hear decides, not what you cannot
+ok 66 - puzzles: what you can hear decides, not what you cannot
+  ---
+  duration_ms: 22.125083
+  ...
+# Subtest: Harmony: a key change does not change how loud a resonant pad is
+ok 67 - Harmony: a key change does not change how loud a resonant pad is
+  ---
+  duration_ms: 446.484542
+  ...
+# Subtest: Ripple and the loop check reach the last pad of an 8-pad family, in either pad order
+ok 68 - Ripple and the loop check reach the last pad of an 8-pad family, in either pad order
+  ---
+  duration_ms: 1127.113209
+  ...
+# Subtest: FM sounds travel in links exactly, say version 2, and leave every other link at version 1
+ok 69 - FM sounds travel in links exactly, say version 2, and leave every other link at version 1
+  ---
+  duration_ms: 795.903792
+  ...
+# Subtest: damaged FM values in a link are held in range and never go bad
+ok 70 - damaged FM values in a link are held in range and never go bad
+  ---
+  duration_ms: 372.229959
+  ...
+# Subtest: FM puzzles: the FM knobs count only while the FM wave is on, and Ratio has to be close
+ok 71 - FM puzzles: the FM knobs count only while the FM wave is on, and Ratio has to be close
+  ---
+  duration_ms: 24.1505
+  ...
+# Subtest: Held Fill runs the slices backward on beat 4 and leaves every other sound alone
+ok 72 - Held Fill runs the slices backward on beat 4 and leaves every other sound alone
+  ---
+  duration_ms: 556.11325
+  ...
+# Subtest: Letting go returns to the exact pattern on the next step
+ok 73 - Letting go returns to the exact pattern on the next step
+  ---
+  duration_ms: 874.199125
+  ...
+# Subtest: Each fill slice stops when the next one starts, so slices never pile up
+ok 74 - Each fill slice stops when the next one starts, so slices never pile up
+  ---
+  duration_ms: 86.806792
+  ...
+# Subtest: Without slices, the first hit of beat 4 becomes a roll
+ok 75 - Without slices, the first hit of beat 4 becomes a roll
+  ---
+  duration_ms: 120.074375
+  ...
+# Subtest: Only a real chop counts: overlapping copies and lone slices roll instead
+ok 76 - Only a real chop counts: overlapping copies and lone slices roll instead
+  ---
+  duration_ms: 0.175958
+  ...
+# Subtest: Accents and FX marks travel with their slice
+ok 77 - Accents and FX marks travel with their slice
+  ---
+  duration_ms: 188.166333
+  ...
+# Subtest: Song parts keep their mutes, and an empty or muted pattern stays silent
+ok 78 - Song parts keep their mutes, and an empty or muted pattern stays silent
+  ---
+  duration_ms: 257.091
+  ...
+# Subtest: Stop clears Fill, so the next Play starts clean
+ok 79 - Stop clears Fill, so the next Play starts clean
+  ---
+  duration_ms: 556.424083
+  ...
+# Subtest: no amount is a plain sine, and more amount is brighter
+ok 80 - no amount is a plain sine, and more amount is brighter
+  ---
+  duration_ms: 509.773083
+  ...
+# Subtest: partials sit exactly where the ratio puts them, on every note and after long play
+ok 81 - partials sit exactly where the ratio puts them, on every note and after long play
+  ---
+  duration_ms: 901.643708
+  ...
+# Subtest: a whole-number ratio sounds the same whatever played before it
+ok 82 - a whole-number ratio sounds the same whatever played before it
+  ---
+  duration_ms: 225.592334
+  ...
+# Subtest: each strike starts bright and settles to the tail, including repeated keys with no gap
+ok 83 - each strike starts bright and settles to the tail, including repeated keys with no gap
+  ---
+  duration_ms: 264.018084
+  ...
+# Subtest: release fades to silence, and strikes do not click
+ok 84 - release fades to silence, and strikes do not click
+  ---
+  duration_ms: 159.80375
+  ...
+# Subtest: high notes do not fold back, and nothing clips or goes bad at the extremes
+ok 85 - high notes do not fold back, and nothing clips or goes bad at the extremes
+  ---
+  duration_ms: 811.578417
+  ...
+# Subtest: the same patch sounds the same at 44.1 and 48 kHz
+ok 86 - the same patch sounds the same at 44.1 and 48 kHz
+  ---
+  duration_ms: 344.028917
+  ...
+# Subtest: a catch rebuilds exactly from its recipe: steady, swept, hand played and at 48 kHz
+ok 87 - a catch rebuilds exactly from its recipe: steady, swept, hand played and at 48 kHz
+  ---
+  duration_ms: 1380.54425
+  ...
+# Subtest: Ripple can turn FM on, off or up, and a song key moves the pitch but not the length
+ok 88 - Ripple can turn FM on, off or up, and a song key moves the pitch but not the length
+  ---
+  duration_ms: 416.091708
+  ...
+# Subtest: songs without FM keep exactly the state they had
+ok 89 - songs without FM keep exactly the state they had
+  ---
+  duration_ms: 109.616083
+  ...
+# Subtest: all 24 presets are grouped, explained in 1 sentence, distinct, and level-balanced
+ok 90 - all 24 presets are grouped, explained in 1 sentence, distinct, and level-balanced
+  ---
+  duration_ms: 2516.120542
+  ...
+# Subtest: all 4 drum kits are finite, distinct, level-matched, and Classic preserves start0-start2
+ok 91 - all 4 drum kits are finite, distinct, level-matched, and Classic preserves start0-start2
+  ---
+  duration_ms: 768.654958
+  ...
+# Subtest: kit switching preserves patterns, accents, song, and captured pads
+ok 92 - kit switching preserves patterns, accents, song, and captured pads
+  ---
+  duration_ms: 129.019667
+  ...
+# Subtest: direct Tune, Tone, and Decay edit appropriate drums cleanly and extend decay buffer
+ok 93 - direct Tune, Tone, and Decay edit appropriate drums cleanly and extend decay buffer
+  ---
+  duration_ms: 268.240083
+  ...
+# Subtest: 20-step preview drag reuses one buffer and retains at most 1 final buffer on commit
+ok 94 - 20-step preview drag reuses one buffer and retains at most 1 final buffer on commit
+  ---
+  duration_ms: 775.912459
+  ...
+# Subtest: sculpted drums come back bit for bit when you return to their kit
+ok 95 - sculpted drums come back bit for bit when you return to their kit
+  ---
+  duration_ms: 451.002
+  ...
+# Subtest: a kit with nothing changed leaves nothing extra in the song
+ok 96 - a kit with nothing changed leaves nothing extra in the song
+  ---
+  duration_ms: 288.231541
+  ...
+# Subtest: Reset drum returns the kit sound and forgets the change
+ok 97 - Reset drum returns the kit sound and forgets the change
+  ---
+  duration_ms: 140.181959
+  ...
+# Subtest: a drum rebuilt from another patch is named in the message, not dropped in silence
+ok 98 - a drum rebuilt from another patch is named in the message, not dropped in silence
+  ---
+  duration_ms: 133.476625
+  ...
+# Subtest: an untouched drum from a song saved with an older kit voicing is not called changed
+ok 99 - an untouched drum from a song saved with an older kit voicing is not called changed
+  ---
+  duration_ms: 175.2595
+  ...
+# Subtest: damaged kit memory in a saved song is ignored
+ok 100 - damaged kit memory in a saved song is ignored
+  ---
+  duration_ms: 664.733542
+  ...
+# Subtest: zero send or bypassed Pad FX produces bit-for-bit identical output to dry baseline
+ok 101 - zero send or bypassed Pad FX produces bit-for-bit identical output to dry baseline
+  ---
+  duration_ms: 498.636792
+  ...
+# Subtest: all 4 Pad FX algorithms (Sync Delay, Chorus, Phaser, Bitcrusher) are audible, finite, and distinct
+ok 102 - all 4 Pad FX algorithms (Sync Delay, Chorus, Phaser, Bitcrusher) are audible, finite, and distinct
+  ---
+  duration_ms: 651.283792
+  ...
+# Subtest: Sync Delay locks repeat timing directly to BPM and musical division
+ok 103 - Sync Delay locks repeat timing directly to BPM and musical division
+  ---
+  duration_ms: 360.5995
+  ...
+# Subtest: Song mode Pad FX matches offline export deterministically and respects volume fade moves
+ok 104 - Song mode Pad FX matches offline export deterministically and respects volume fade moves
+  ---
+  duration_ms: 227.477416
+  ...
+# Subtest: no old echo or chorus comes back after switching effect or bypassing
+ok 105 - no old echo or chorus comes back after switching effect or bypassing
+  ---
+  duration_ms: 1442.2335
+  ...
+# Subtest: echoes still ring on after the drums stop, and while other settings change
+ok 106 - echoes still ring on after the drums stop, and while other settings change
+  ---
+  duration_ms: 215.963791
+  ...
+# Subtest: echoes follow a part's filter move and volume move like the drum itself
+ok 107 - echoes follow a part's filter move and volume move like the drum itself
+  ---
+  duration_ms: 912.025125
+  ...
+# Subtest: starter: song and audio come back exactly
+ok 108 - starter: song and audio come back exactly
+  ---
+  duration_ms: 312.860666
+  ...
+# 3 sounds, 153468 bytes of audio, 160566 byte file
+# Subtest: drums: song and audio come back exactly
+ok 109 - drums: song and audio come back exactly
+  ---
+  duration_ms: 491.639584
+  ...
+# 3 sounds, 161664 bytes of audio, 168517 byte file
+# Subtest: demo: song and audio come back exactly
+ok 110 - demo: song and audio come back exactly
+  ---
+  duration_ms: 576.836959
+  ...
+# 5 sounds, 741468 bytes of audio, 755480 byte file
+# Subtest: family: song and audio come back exactly
+ok 111 - family: song and audio come back exactly
+  ---
+  duration_ms: 837.542083
+  ...
+# 6 sounds, 1140900 bytes of audio, 1158972 byte file
+# Subtest: a family rebuilds from the file alone, including ancestors whose pads are gone
+ok 112 - a family rebuilds from the file alone, including ancestors whose pads are gone
+  ---
+  duration_ms: 1264.072292
+  ...
+# Subtest: slices share one copy of their sound
+ok 113 - slices share one copy of their sound
+  ---
+  duration_ms: 243.887459
+  ...
+# Subtest: any device rate, odd length, view into a bigger buffer, and every float value
+ok 114 - any device rate, odd length, view into a bigger buffer, and every float value
+  ---
+  duration_ms: 41.427541
+  ...
+# Subtest: results are detached and inputs are left alone
+ok 115 - results are detached and inputs are left alone
+  ---
+  duration_ms: 209.424167
+  ...
+# Subtest: fields a later version adds to a song are kept
+ok 116 - fields a later version adds to a song are kept
+  ---
+  duration_ms: 66.512958
+  ...
+# Subtest: audio that was already gone is reported, not invented and not refused
+ok 117 - audio that was already gone is reported, not invented and not refused
+  ---
+  duration_ms: 194.272875
+  ...
+# Subtest: a sound plugged in part way through a catch is saved, for pads and for ancestors
+ok 118 - a sound plugged in part way through a catch is saved, for pads and for ancestors
+  ---
+  duration_ms: 239.195875
+  ...
+# Subtest: names
+ok 119 - names
+  ---
+  duration_ms: 298.577083
+  ...
+# Subtest: knob ranges match the app, so new modules cannot be forgotten here
+ok 120 - knob ranges match the app, so new modules cannot be forgotten here
+  ---
+  duration_ms: 1.013542
+  ...
+# Subtest: every preset and kit can be saved
+ok 121 - every preset and kit can be saved
+  ---
+  duration_ms: 1565.981458
+  ...
+# Subtest: things that are not projects
+ok 122 - things that are not projects
+  ---
+  duration_ms: 41.8425
+  ...
+# Subtest: a newer version is named as such before anything else is judged
+ok 123 - a newer version is named as such before anything else is judged
+  ---
+  duration_ms: 233.730708
+  ...
+# Subtest: unzipped and zipped again
+ok 124 - unzipped and zipped again
+  ---
+  duration_ms: 35.809292
+  ...
+# Subtest: cut short anywhere, it is refused
+ok 125 - cut short anywhere, it is refused
+  ---
+  duration_ms: 84.020291
+  ...
+# Subtest: one wrong byte is either refused or makes no difference
+ok 126 - one wrong byte is either refused or makes no difference
+  ---
+  duration_ms: 996.553583
+  ...
+# Subtest: files that disagree with themselves
+ok 127 - files that disagree with themselves
+  ---
+  duration_ms: 369.069334
+  ...
+# Subtest: many entries pointing at one block cannot multiply memory
+ok 128 - many entries pointing at one block cannot multiply memory
+  ---
+  duration_ms: 36.0625
+  ...
+# Subtest: song values that would crash or hang the app later
+ok 129 - song values that would crash or hang the app later
+  ---
+  duration_ms: 301.407166
+  ...
+# Subtest: sounds the file never had are caught wherever they are mentioned
+ok 130 - sounds the file never had are caught wherever they are mentioned
+  ---
+  duration_ms: 305.912958
+  ...
+# Subtest: size limits
+ok 131 - size limits
+  ---
+  duration_ms: 295.935375
+  ...
+# Subtest: encoding refuses what decoding would refuse
+ok 132 - encoding refuses what decoding would refuse
+  ---
+  duration_ms: 162.928042
+  ...
+# Subtest: the codec cannot reach the page or storage
+ok 133 - the codec cannot reach the page or storage
+  ---
+  duration_ms: 0.569459
+  ...
+# Subtest: FM sounds round-trip bit for bit in a version 2 file; everything else stays version 1
+ok 134 - FM sounds round-trip bit for bit in a version 2 file; everything else stays version 1
+  ---
+  duration_ms: 668.438583
+  ...
+# Subtest: C1.1: marked step on a zero-send pad throws into Pad FX while unmarked hits stay bit-for-bit dry
+ok 135 - C1.1: marked step on a zero-send pad throws into Pad FX while unmarked hits stay bit-for-bit dry
+  ---
+  duration_ms: 383.812875
+  ...
+# Subtest: C1.2: marked step on a non-zero send pad boosts above ordinary send while unmarked hits preserve pad.send
+ok 136 - C1.2: marked step on a non-zero send pad boosts above ordinary send while unmarked hits preserve pad.send
+  ---
+  duration_ms: 204.85375
+  ...
+# Subtest: C1.3: manual hits ignore fxSteps and always use ordinary pad.send
+ok 137 - C1.3: manual hits ignore fxSteps and always use ordinary pad.send
+  ---
+  duration_ms: 151.2805
+  ...
+# Subtest: C1.4: Song mode with Filter move applies muffled echo to marked step and matches offline render bit-for-bit
+ok 138 - C1.4: Song mode with Filter move applies muffled echo to marked step and matches offline render bit-for-bit
+  ---
+  duration_ms: 382.30375
+  ...
+# Subtest: C1.5: ProjectFile validates fxSteps strictly and round-trips losslessly
+ok 139 - C1.5: ProjectFile validates fxSteps strictly and round-trips losslessly
+  ---
+  duration_ms: 249.812625
+  ...
+# Subtest: C1.6: \#song= link omits fxSteps when zero, round-trips fxs + pfx on zero-send pad, and keeps URL growth bounded
+ok 140 - C1.6: \#song= link omits fxSteps when zero, round-trips fxs + pfx on zero-send pad, and keeps URL growth bounded
+  ---
+  duration_ms: 211.293959
+  ...
+# Subtest: A marked step sounds exactly like an ordinary send at the same level, under every kind of part move
+ok 141 - A marked step sounds exactly like an ordinary send at the same level, under every kind of part move
+  ---
+  duration_ms: 983.554917
+  ...
+# Subtest: Bypass, zero Wet, muted parts and unmarked songs leave the sound untouched
+ok 142 - Bypass, zero Wet, muted parts and unmarked songs leave the sound untouched
+  ---
+  duration_ms: 484.194125
+  ...
+# Subtest: A mark without a playing step is dropped, and broken or missing marks become none
+ok 143 - A mark without a playing step is dropped, and broken or missing marks become none
+  ---
+  duration_ms: 459.346083
+  ...
+# Subtest: a scheduled start is silent until its frame, then lands on it
+ok 144 - a scheduled start is silent until its frame, then lands on it
+  ---
+  duration_ms: 337.665167
+  ...
+# Subtest: a fractional start frame does not accumulate rounding
+ok 145 - a fractional start frame does not accumulate rounding
+  ---
+  duration_ms: 265.538916
+  ...
+# Subtest: Stop cancels a waiting start and reports the stop once
+ok 146 - Stop cancels a waiting start and reports the stop once
+  ---
+  duration_ms: 125.351541
+  ...
+# Subtest: a late start joins at the next bar line with the right bar number
+ok 147 - a late start joins at the next bar line with the right bar number
+  ---
+  duration_ms: 126.485625
+  ...
+# Subtest: a late Song start lands in the right part, and a start later than the Song ends
+ok 148 - a late Song start lands in the right part, and a start later than the Song ends
+  ---
+  duration_ms: 520.900875
+  ...
+# Subtest: a second schedule or an immediate Play replaces the first
+ok 149 - a second schedule or an immediate Play replaces the first
+  ---
+  duration_ms: 38.346291
+  ...
+# Subtest: restart after Stop starts a clean grid, and an old sync message is ignored
+ok 150 - restart after Stop starts a clean grid, and an old sync message is ignored
+  ---
+  duration_ms: 122.589667
+  ...
+# Subtest: a sync for a waiting start leaves the loop that is still playing alone
+ok 151 - a sync for a waiting start leaves the loop that is still playing alone
+  ---
+  duration_ms: 175.32875
+  ...
+# Subtest: an 80 ms offset closes without a skip, a double or a rushed beat (swing 0)
+ok 152 - an 80 ms offset closes without a skip, a double or a rushed beat (swing 0)
+  ---
+  duration_ms: 335.811375
+  ...
+# Subtest: an 80 ms offset closes without a skip, a double or a rushed beat (swing 60)
+ok 153 - an 80 ms offset closes without a skip, a double or a rushed beat (swing 60)
+  ---
+  duration_ms: 329.85725
+  ...
+# Subtest: steering changes step times, not pitch: a held note is identical sample for sample
+ok 154 - steering changes step times, not pitch: a held note is identical sample for sample
+  ---
+  duration_ms: 343.444666
+  ...
+# Subtest: a grid more than a beat away and malformed sync messages are not chased
+ok 155 - a grid more than a beat away and malformed sync messages are not chased
+  ---
+  duration_ms: 58.4585
+  ...
+# Subtest: Catch keeps its recipe while steering: 50 ppm, 0 frames out, 1 beats
+ok 156 - Catch keeps its recipe while steering: 50 ppm, 0 frames out, 1 beats
+  ---
+  duration_ms: 94.148709
+  ...
+# Subtest: Catch keeps its recipe while steering: 50 ppm, 0 frames out, 4 beats
+ok 157 - Catch keeps its recipe while steering: 50 ppm, 0 frames out, 4 beats
+  ---
+  duration_ms: 108.972375
+  ...
+# Subtest: Catch keeps its recipe while steering: 50 ppm, 0 frames out, 8 beats
+ok 158 - Catch keeps its recipe while steering: 50 ppm, 0 frames out, 8 beats
+  ---
+  duration_ms: 91.17575
+  ...
+# Subtest: Catch keeps its recipe while steering: -200 ppm, 0 frames out, 1 beats
+ok 159 - Catch keeps its recipe while steering: -200 ppm, 0 frames out, 1 beats
+  ---
+  duration_ms: 88.582417
+  ...
+# Subtest: Catch keeps its recipe while steering: -200 ppm, 0 frames out, 4 beats
+ok 160 - Catch keeps its recipe while steering: -200 ppm, 0 frames out, 4 beats
+  ---
+  duration_ms: 95.656667
+  ...
+# Subtest: Catch keeps its recipe while steering: -200 ppm, 0 frames out, 8 beats
+ok 161 - Catch keeps its recipe while steering: -200 ppm, 0 frames out, 8 beats
+  ---
+  duration_ms: 145.309291
+  ...
+# Subtest: Catch keeps its recipe while steering: 200 ppm, 400 frames out, 1 beats
+ok 162 - Catch keeps its recipe while steering: 200 ppm, 400 frames out, 1 beats
+  ---
+  duration_ms: 100.904625
+  ...
+# Subtest: Catch keeps its recipe while steering: 200 ppm, 400 frames out, 4 beats
+ok 163 - Catch keeps its recipe while steering: 200 ppm, 400 frames out, 4 beats
+  ---
+  duration_ms: 116.062208
+  ...
+# Subtest: Catch keeps its recipe while steering: 200 ppm, 400 frames out, 8 beats
+ok 164 - Catch keeps its recipe while steering: 200 ppm, 400 frames out, 8 beats
+  ---
+  duration_ms: 93.939875
+  ...
+# Subtest: Catch keeps its recipe while steering: 0 ppm, 3528 frames out, 1 beats
+ok 165 - Catch keeps its recipe while steering: 0 ppm, 3528 frames out, 1 beats
+  ---
+  duration_ms: 97.18775
+  ...
+# Subtest: Catch keeps its recipe while steering: 0 ppm, 3528 frames out, 4 beats
+ok 166 - Catch keeps its recipe while steering: 0 ppm, 3528 frames out, 4 beats
+  ---
+  duration_ms: 101.755583
+  ...
+# Subtest: Catch keeps its recipe while steering: 0 ppm, 3528 frames out, 8 beats
+ok 167 - Catch keeps its recipe while steering: 0 ppm, 3528 frames out, 8 beats
+  ---
+  duration_ms: 95.135667
+  ...
+# Subtest: without a schedule everything matches the released engine bit for bit
+ok 168 - without a schedule everything matches the released engine bit for bit
+  ---
+  duration_ms: 2410.478625
+  ...
+# Subtest: a 30 second gap while drifting at 200 ppm
+ok 169 - a 30 second gap while drifting at 200 ppm
+  ---
+  duration_ms: 5326.553459
+  ...
+# Subtest: a quiet follower beside a loud host
+ok 170 - a quiet follower beside a loud host
+  ---
+  duration_ms: 3073.6245
+  ...
+# Subtest: offset near zero, clicks on top of each other
+ok 171 - offset near zero, clicks on top of each other
+  ---
+  duration_ms: 2664.950917
+  ...
+# Subtest: devices started by hand 700 ms apart
+ok 172 - devices started by hand 700 ms apart
+  ---
+  duration_ms: 2678.420583
+  ...
+# Subtest: a reflection louder than the direct sound
+ok 173 - a reflection louder than the direct sound
+  ---
+  duration_ms: 2615.719916
+  ...
+# Subtest: gentle steering shows as a small remainder, not as drift
+ok 174 - gentle steering shows as a small remainder, not as drift
+  ---
+  duration_ms: 2370.026959
+  ...
+# Subtest: inconclusive: follower silent
+ok 175 - inconclusive: follower silent
+  ---
+  duration_ms: 1752.371667
+  ...
+# Subtest: inconclusive: both devices play the host sound
+ok 176 - inconclusive: both devices play the host sound
+  ---
+  duration_ms: 1195.299833
+  ...
+# Subtest: inconclusive: noise only
+ok 177 - inconclusive: noise only
+  ---
+  duration_ms: 1294.02625
+  ...
+# Subtest: inconclusive: silence
+ok 178 - inconclusive: silence
+  ---
+  duration_ms: 1034.120833
+  ...
+# Subtest: inconclusive: noise buries the clicks
+ok 179 - inconclusive: noise buries the clicks
+  ---
+  duration_ms: 1111.311334
+  ...
+# Subtest: inconclusive: half the clicks lost
+ok 180 - inconclusive: half the clicks lost
+  ---
+  duration_ms: 840.768
+  ...
+# Subtest: inconclusive: wrong tempo
+ok 181 - inconclusive: wrong tempo
+  ---
+  duration_ms: 837.385375
+  ...
+# Subtest: inconclusive: nearly half a bar apart
+ok 182 - inconclusive: nearly half a bar apart
+  ---
+  duration_ms: 791.453083
+  ...
+# Subtest: inconclusive: playback jumps 60 ms part way
+ok 183 - inconclusive: playback jumps 60 ms part way
+  ---
+  duration_ms: 856.38225
+  ...
+# Subtest: inconclusive: too short
+ok 184 - inconclusive: too short
+  ---
+  duration_ms: 5.241625
+  ...
+# Subtest: inconclusive: one device stops a third of the way in
+ok 185 - inconclusive: one device stops a third of the way in
+  ---
+  duration_ms: 825.871209
+  ...
+# Subtest: the played signal and WAV files round trip
+ok 186 - the played signal and WAV files round trip
+  ---
+  duration_ms: 1234.601208
+  ...
+# Subtest: a fixed offset with no drift
+ok 187 - a fixed offset with no drift
+  ---
+  duration_ms: 4115.999542
+  ...
+# Subtest: an early follower has a negative offset
+ok 188 - an early follower has a negative offset
+  ---
+  duration_ms: 2573.19
+  ...
+# Subtest: drift is kept apart from the fixed offset
+ok 189 - drift is kept apart from the fixed offset
+  ---
+  duration_ms: 2609.4995
+  ...
+# Subtest: drift the other way crosses zero
+ok 190 - drift the other way crosses zero
+  ---
+  duration_ms: 2628.171708
+  ...
+# Subtest: room noise, hum, reflections and lost clicks
+ok 191 - room noise, hum, reflections and lost clicks
+  ---
+  duration_ms: 2887.535334
+  ...
+1..191
+# tests 191
+# suites 0
+# pass 191
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29524.685458

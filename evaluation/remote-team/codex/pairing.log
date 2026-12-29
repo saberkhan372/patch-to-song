@@ -1,0 +1,34 @@
+
+Running 20 tests using 2 workers
+
+  ✓   2 tests/pairing-panel.spec.mjs:59:1 › host explains Wi-Fi/unencrypted controls before start, draws 4-module quiet-zone QR, confirms digits, and keeps Play uncovered (2.8s)
+  ✓   3 tests/pairing-panel.spec.mjs:146:1 › phone shows matching digits, hands full screen to mountRemote on connect, and removes stale code on recovery (1.0s)
+  ✓   4 tests/pairing-panel.spec.mjs:183:1 › all recovery reasons (wrong code, blocked network, host busy, backgrounded, cancelled, expired) render clearly without auto-reconnect (658ms)
+  ✓   5 tests/pairing-panel.spec.mjs:207:1 › keyboard navigation, Escape cancel, focus restoration, and clean teardown (714ms)
+  ✓   6 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (phone/confirm) at 320×568 (911ms)
+  ✓   7 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (phone/confirm) at 390×844 (1.1s)
+  ✓   8 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (phone/confirm) at 667×375 (956ms)
+  ✓   9 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (phone/confirm) at 844×390 (706ms)
+  ✓  10 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (phone/confirm) at 768×1024 (608ms)
+  ✓  11 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (host/invite) at 1024×768 (542ms)
+Phone link
+
+Round trip · median 6 ms · 95th percentile 93 ms (43 recent replies)
+
+Next bar · 1 landed · 0 missed
+
+Expired messages · 0
+
+Done
+  ✓  12 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (host/invite) at 1280×800 (1.2s)
+  ✓  13 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (host/connected) at 1280×800 (716ms)
+  ✓   1 tests/wireless.spec.mjs:32:1 › single-use QR invitation, host approval, cue, dropped touch holds and fresh pairing (12.8s)
+  ✓  14 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (phone/confirm) at 320×568 (large text) (719ms)
+  ✓  16 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (phone/disconnected) at 667×375 (large text) (1.2s)
+  ✓  17 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (host/confirm) at 768×1024 (large text) (518ms)
+  ✓  18 tests/pairing-panel.spec.mjs:261:3 › layout fits cleanly (host/invite) at 1280×800 (large text) (740ms)
+  ✓  15 tests/wireless.spec.mjs:97:1 › unclaimed invitation expires and closes its listener (3.8s)
+  ✓  19 tests/pairing-panel.spec.mjs:306:1 › capture pairing & recovery visual artifacts (1.7s)
+  ✓  20 tests/wireless.spec.mjs:106:1 › wrong invitation cannot claim the slot and cancel revokes pending approval (1.4s)
+
+  20 passed (21.5s)

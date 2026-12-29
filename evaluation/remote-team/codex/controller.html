@@ -1,0 +1,20 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote · Local test</title>
+<style>
+body,main { margin:0;height:100dvh;background:#eae6da;font:18px system-ui }
+</style>
+<main>Waiting for host…</main>
+<script type="module">
+import {connect} from './remote-client.mjs';
+import {mountRemote} from './remote-panel.mjs';
+if (opener) {
+  addEventListener('message', e => {
+    if (e.source !== opener || e.origin !== location.origin || e.data !== 'paired' || !e.ports[0]) return;
+    document.querySelector('main').replaceChildren();
+    connect(e.ports[0], document.querySelector('main'), mountRemote);
+    window.opener = null;
+  });
+  opener.postMessage('ready', location.origin);
+}
+</script>

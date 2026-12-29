@@ -1,0 +1,9 @@
+# Claude · audio reliability and a two-speaker measurement tool
+
+Work only in evaluation/remote-team/claude. Read your HANDOFF.md and ../README.md. Preserve your timing work. Use synthetic tests only. Leave the Remote helper, panel, other copies and main untouched. No publishing, commits, network listeners or recording people.
+
+1. Investigate the intermittent Chrome shutdown hang. Your live worklet test leaves an AudioContext open. Treat that as a hypothesis. Compare baseline and candidate under the same Chrome version, workloads, worker count and bounded shutdown timeout. Capture where teardown stalls. Try explicit cleanup in finally, including node disconnect, closing the message port and awaiting AudioContext.close(). Repeat at least 35 times per variant if practical. Report failures and timeouts per variant, and distinguish a reduction from a proven fix.
+2. Prepare an offline two-speaker trial kit using distinguishable original percussive clicks for host and follower. Include a standalone local page or script for test signals and an analyzer for a user-selected WAV. No microphone capture or uploads. Report signed offset (positive means follower late), drift in ms/minute, residual p95 and missed or ambiguous hits. Separate the fixed acoustic offset from drift. Test against generated fixtures with known offset, drift, noise, missing hits and a 30-second gap. Return an inconclusive result when matching is unreliable.
+3. Document a five-minute Mac/iPad trial at 120 BPM using built-in speakers and an equidistant recorder, including how to tell a fixed offset from drift and what still requires a live shared clock. Do not claim physical results from fixtures.
+
+Return HANDOFF-2.md with commands, reproducible results, unresolved risks and the minimum change you recommend. Keep all experimental sync code isolated.

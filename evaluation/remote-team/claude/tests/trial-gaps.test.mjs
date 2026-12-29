@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { T, run, near } from './trial-fixture.mjs';
+const good = (name, o, off, drift, more = () => {}) => test(name, () => { const r = run(o); assert.equal(r.verdict, 'measured', r.reasons.join('; ')); near(r.offsetMs, off, .3, 'offset'); near(r.driftMsPerMin, drift, .1, 'drift'); more(r); });
+good('a 30 second gap while drifting at 200 ppm', { offset: t => 5 + 12 * t / 60, gap: [120, 150], noise: .01 }, 5, 12, r => { near(r.longestGapS, 30.5, 1, 'gap'); near(r.missingHost, 59, 1, 'missing'); });
+good('a quiet follower beside a loud host', { offset: () => 25, folGain: .03, hostGain: .6, noise: .003 }, 25, 0);
+good('offset near zero, clicks on top of each other', { offset: () => .4 }, .4, 0);
+good('devices started by hand 700 ms apart', { offset: () => 700 }, 700, 0);
+good('a reflection louder than the direct sound', { offset: () => 9, echo: 1.3 }, 9, 0);
+test('gentle steering shows as a small remainder, not as drift', () => { const r = run({ offset: t => 10 + 2 * Math.sin(t / 8) }); assert.equal(r.verdict, 'measured'); near(r.driftMsPerMin, 0, .3, 'drift'); near(r.residualP95Ms, 2, .3, 'residual'); });

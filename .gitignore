@@ -1,9 +1,21 @@
 .DS_Store
-
-# Research, papers, guidance, recordings, and working notes stay local
 research/
 guidance/
-evaluation/
 review/
-CURRENT.md
-DECISIONS.md
+/evaluation/*
+!/evaluation/remote-team/
+!/evaluation/device-readiness/
+!/evaluation/package.json
+!/evaluation/package-lock.json
+node_modules/
+test-results/
+playwright-report/
+clock-results/
+trial-results/
+.review-staging/
+*.log
+*.patchsong
+*.wav
+*.m4a
+.env
+.env.*

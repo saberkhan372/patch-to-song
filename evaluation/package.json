@@ -1,0 +1,12 @@
+{
+  "name": "patch-to-song-trials",
+  "private": true,
+  "scripts": {
+    "remote": "node remote-team/codex/wireless.mjs",
+    "speakers": "node remote-team/codex/wireless.mjs --speakers",
+    "test": "cd remote-team/codex && node --test tests/remote-host.test.mjs && playwright test tests/wireless.spec.mjs tests/speaker.spec.mjs tests/backup-clock.spec.mjs tests/clock-bridge.spec.mjs --workers=1 --reporter=list"
+  },
+  "engines": {"node": ">=20"},
+  "dependencies": {"ws": "8.23.4", "qrcode-terminal": "0.12.0"},
+  "devDependencies": {"@playwright/test": "1.56.1"}
+}
