@@ -1,5 +1,15 @@
 import {ClockFollower} from './clock.mjs';
 
+const clampLatency=value=>Number.isFinite(value)?Math.max(0,Math.min(.25,value)):0;
+
+function readLatency(ctx) {
+  const output=clampLatency(ctx.outputLatency);
+  return output>0?output:clampLatency(ctx.baseLatency);
+}
+
+const latencyMs=seconds=>seconds===null?'—':`${Math.round(seconds*1000)} ms`;
+const signed=value=>value<0?`−${-value}`:value>0?`+${value}`:'0';
+
 // Both roles generate the same local test signals as the offline analyzer.
 // Only timing and transport messages cross the link.
 export function mountSpeaker(root,mac) {
@@ -12,6 +22,9 @@ export function mountSpeaker(root,mac) {
     .trial output{display:block;background:#201f1d;color:#f4c83b;font-weight:600;padding:20px;border-radius:12px;margin:20px 0}
     .trial button{font:inherit;font-weight:700;border:2px solid;border-radius:10px;background:#f5f2ea;min-height:48px;padding:10px 16px;margin:0 6px 8px 0}
     .trial button:enabled{cursor:pointer}.trial button:disabled{opacity:.45}
+    .trial .latency,.trial .trim-value{font-variant-numeric:tabular-nums}
+    .trial .trim{border:1px solid;border-radius:12px;margin:12px 0;padding:12px}
+    .trial .trim input{display:block;width:100%;margin:12px 0;accent-color:#201f1d}
     .trial button.start:enabled{background:#f4c83b}.trial a{color:inherit}`;
   root.append(style);
   const card = document.createElement('section');
@@ -20,15 +33,50 @@ export function mountSpeaker(root,mac) {
     <p>Use built-in speakers at moderate volume. Keep both screens awake and visible.</p>
     <output role="status">Pair your other device to begin.</output>
     <span><button disabled>Enable sound</button><button class="start" disabled>${mac?'Start both':'Stop both'}</button></span>
+    <p class="latency" hidden></p>
+    ${mac?'':`<fieldset class="trim" hidden>
+      <legend>Follower manual trim</legend>
+      <label>Trim −100..+100 ms · negative plays earlier
+        <input type="range" min="-100" max="100" step="1" value="0">
+      </label>
+      <p class="trim-value" aria-hidden="true">0 ms</p>
+      <button type="button">−1 ms</button><button type="button">+1 ms</button><button type="button">Reset 0 ms</button>
+    </fieldset>`}
     <p>${mac?'Pair first, then enable sound on both devices. Start a separate recorder before pressing Start both.':'Enable sound here, then start the trial on the Mac. A double click marks each bar.'}</p>
     ${mac?'<p>Use trusted private Wi-Fi only. Timing messages are unencrypted.</p><a href="/measure.html" target="_blank" rel="noopener">Measure a WAV after the trial</a>':''}`;
   root.append(card);
   const controls=card.querySelector('span'), [enable,run]=card.querySelectorAll('button'), status=card.querySelector('output');
+  const latency=card.querySelector('.latency'), trim=card.querySelector('.trim');
   let port, changed, ctx, buffer, clock, interval, last, remoteReady, ready, grid, next, count=0, target, startId=0;
+  let hostOutLat=null, followerOutLat=null, trimMs=0;
   let pong=0, sent=0, pending=new Map();
   const sources=new Set();
   const frame=()=>Math.round(ctx.currentTime*ctx.sampleRate);
   const send=data=>port?.postMessage(data);
+  const compensation=()=> (hostOutLat??0)-(followerOutLat??0);
+  if(trim) {
+    const slider=trim.querySelector('input'), value=trim.querySelector('.trim-value');
+    const [decrease,increase,reset]=trim.querySelectorAll('button');
+    function setTrim(ms) {
+      slider.value=ms;
+      trimMs=slider.valueAsNumber;
+      const label=`${signed(trimMs)} ms`;
+      slider.setAttribute('aria-valuetext',label);
+      value.textContent=label;
+    }
+    slider.oninput=()=>setTrim(slider.value);
+    decrease.onclick=()=>setTrim(trimMs-1);
+    increase.onclick=()=>setTrim(trimMs+1);
+    reset.onclick=()=>setTrim(0);
+    setTrim(0);
+  }
+  function displayLatency() {
+    if(!ready) return;
+    const correction=hostOutLat===null||followerOutLat===null?'':` (comp ${signed(Math.round(compensation()*1000))} ms)`;
+    const text=`Audio latency: Mac ${latencyMs(hostOutLat)} · Follower ${latencyMs(followerOutLat)}${correction}`;
+    if(latency.textContent!==text) latency.textContent=text;
+    latency.hidden=false;
+  }
   function display(text) { if(status.textContent!==text) status.textContent=text; }
   function clearPlay() {
     for(const source of sources) {source.stop(); source.disconnect();}
@@ -47,6 +95,9 @@ export function mountSpeaker(root,mac) {
     ctx?.close().catch(()=>{});
     ctx=buffer=clock=null;
     ready=remoteReady=false;
+    hostOutLat=followerOutLat=null;
+    latency.hidden=true;
+    if(trim) trim.hidden=true;
     pong=sent=count=startId=0;
     pending.clear();
     enable.disabled=true;
@@ -73,16 +124,19 @@ export function mountSpeaker(root,mac) {
     const now=ctx.currentTime;
     const map=mac ? t=>t/ctx.sampleRate : t=>clock.fit().toLocal(t)/ctx.sampleRate;
     const rate=mac?ctx.sampleRate:clock.hostSr;
-    const first=map(grid);
+    const comp=mac?0:compensation(), offset=trimMs/1000;
+    const first=map(grid)+comp+offset;
     if (next<150) {
-      const desired=map(grid+next*2*rate);
+      const desired=map(grid+next*2*rate)+comp;
       // Correct by no more than 10 ms per two-second bar. Each chirp keeps its pitch.
-      const at=target===null?desired:target+Math.max(-.01,Math.min(.01,desired-target));
+      const corrected=target===null?desired:target+Math.max(-.01,Math.min(.01,desired-target));
+      // Manual trim takes effect on the next unscheduled bar, independently of the clock correction.
+      const at=corrected+offset;
       if (at-now<.05) return disconnect();
       if (at-now<=.75) {
         playBar(at);
         next++;
-        target=at+2;
+        target=(next===150?at:corrected)+2;
       }
     }
     if (next===150 && now>=target) {
@@ -98,7 +152,7 @@ export function mountSpeaker(root,mac) {
       const id=++sent;
       if(ready) pending.set(id,frame());
       pending.delete(id-20);
-      send({id,ready:!!ready,locked:count>=12});
+      send({id,ready:!!ready,locked:count>=12,outLat:followerOutLat??0});
     }
     if(grid!=null) return schedule();
     run.disabled=!(mac && ready && remoteReady);
@@ -113,12 +167,16 @@ export function mountSpeaker(root,mac) {
     last=performance.now();
     if(mac) {
       remoteReady=m.locked===true && m.ready===true;
-      send({id:m.id,sr:ready?ctx.sampleRate:0,frame:ready?frame():0,grid,run:startId});
+      followerOutLat=m.ready===true?clampLatency(m.outLat):null;
+      displayLatency();
+      send({id:m.id,sr:ready?ctx.sampleRate:0,frame:ready?frame():0,grid,run:startId,outLat:hostOutLat??0});
     } else if(ready && pending.has(m.id) && Number.isFinite(m.sr) && m.sr>=8000 && m.sr<=192000 &&
               Number.isSafeInteger(m.frame) && m.frame>=0) {
       clock ??= new ClockFollower(ctx.sampleRate,m.sr);
       clock.add(pending.get(m.id),m.frame,frame());
       pending.delete(m.id);
+      hostOutLat=clampLatency(m.outLat);
+      displayLatency();
       remoteReady=++count>=12;
       // Let the last scheduled bar finish locally. An explicit Stop still cuts it short.
       if (grid!=null && m.grid===null && next<150) clearPlay();
@@ -137,7 +195,11 @@ export function mountSpeaker(root,mac) {
       const samples=Trial.bar(mac?'host':'follower',audio.sampleRate);
       buffer=audio.createBuffer(1,samples.length,audio.sampleRate);
       buffer.copyToChannel(samples,0);
+      if(mac) hostOutLat=readLatency(audio);
+      else followerOutLat=readLatency(audio);
       ready=true;
+      displayLatency();
+      if(trim) trim.hidden=false;
     } catch {disconnect();}
   };
   run.onclick=()=>{
