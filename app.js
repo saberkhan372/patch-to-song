@@ -188,12 +188,26 @@ function stockDrumInfo(id) {
   if (mK) return { kit: +mK[1], role: +mK[2] };
   return null;
 }
-function padNeeds(p) {
+const heardSources = q => [q.p.oscWave === 5 && q.p.oscSrc?.sid, q.p.lfoShape === 4 && q.p.lfoSrc?.sid].filter(Boolean);
+// Sounds plugged in part way through a catch are named only in its recorded moves: "named" is all of them, "heard" leaves out any that were switched off.
+// sync() asks on every knob move and a recording never changes, so each is read once.
+const moveSources = new WeakMap();
+function movedSources(evs) {
+  if (!evs) return { named: [], heard: [] };
+  if (!moveSources.has(evs)) {
+    const named = new Set(), heard = new Set();
+    for (const e of evs) if (e.t === 'patch') {
+      const q = JSON.parse(e.patch);
+      for (const src of [q.p.oscSrc, q.p.lfoSrc]) if (src?.sid) named.add(src.sid);
+      for (const id of heardSources(q)) heard.add(id);
+    }
+    moveSources.set(evs, { named: [...named], heard: [...heard] });
+  }
+  return moveSources.get(evs);
+}
+function padNeeds(p) { // every sound this one is rebuilt from
   if (!p || !p.patch?.p) return [];
-  const out = [];
-  if (p.patch.p.oscWave === 5 && p.patch.p.oscSrc?.sid) out.push(p.patch.p.oscSrc.sid);
-  if (p.patch.p.lfoShape === 4 && p.patch.p.lfoSrc?.sid && !out.includes(p.patch.p.lfoSrc.sid)) out.push(p.patch.p.lfoSrc.sid);
-  return out;
+  return [...new Set([...heardSources(p.patch), ...(p.changed ? movedSources(p.recipe?.evs).heard : [])])];
 }
 function sidReferenced(id, ignoreIdx = -1) {
   if (!id) return false;
@@ -447,12 +461,14 @@ function usedSampleIds(s = S) {
     addPatch(p.patch);
     if (p.parents) for (const id of p.parents) ids.add(id);
     if (p.recipe && p.recipe.parents) for (const id of p.recipe.parents) ids.add(id);
+    for (const id of movedSources(p.recipe?.evs).named) ids.add(id);
   }
   for (const dep of Object.values(s.deps || {})) {
     if (!dep) continue;
     if (dep.sid) ids.add(dep.sid);
     addPatch(dep.patch);
     if (dep.recipe?.parents) for (const id of dep.recipe.parents) ids.add(id);
+    for (const id of movedSources(dep.recipe?.evs).named) ids.add(id);
   }
   return ids;
 }
@@ -4616,18 +4632,28 @@ function decodeSongUrl(hash) {
         if (item.aid) aidRemap.set(item.aid, sp.aid);
       } else if (item.k === 'r') pending.push({ item, idx });
     });
+    const resolves = id => { ensureStockDep(id); return sidRemap.has(id); };
+    const useLocal = src => { src.sid = sidRemap.get(src.sid); if (aidRemap.has(src.aid)) src.aid = aidRemap.get(src.aid); };
+    let loose = false; // older links could leave out a sound plugged in part way through: when nothing else resolves, rebuild without it
     while (pending.length) { // each pass can resolve one more generation; stops when nothing is left to resolve
       let progress = false;
       for (let k = pending.length - 1; k >= 0; k--) {
         const { item, idx } = pending[k];
         const q = sanitizePatch(item.patch); if (!q) { pending.splice(k, 1); continue; }
-        const oSid = q.p.oscWave === 5 && q.p.oscSrc?.sid, lSid = q.p.lfoShape === 4 && q.p.lfoSrc?.sid;
-        // Lazily materialize any referenced built-in kit drum (even if that starter slot was edited or switched)
-        ensureStockDep(oSid); ensureStockDep(lSid);
-        // Resolve strictly against import-local sidRemap/localSmp!
-        if ((oSid && !sidRemap.has(oSid)) || (lSid && !sidRemap.has(lSid))) continue;
-        if (oSid) { q.p.oscSrc.sid = sidRemap.get(oSid); if (aidRemap.has(q.p.oscSrc.aid)) q.p.oscSrc.aid = aidRemap.get(q.p.oscSrc.aid); }
-        if (lSid) { q.p.lfoSrc.sid = sidRemap.get(lSid); if (aidRemap.has(q.p.lfoSrc.aid)) q.p.lfoSrc.aid = aidRemap.get(q.p.lfoSrc.aid); }
+        // Each move holds only what changed. Rebuild them all with the sender's ids first, then swap in ours
+        const moves = []; let live = q;
+        if (Array.isArray(item.pe)) for (const x of item.pe.slice(0, MAX_EDITS)) {
+          if (!Array.isArray(x) || !Number.isFinite(+x[0]) || !x[1] || typeof x[1] !== 'object') continue;
+          const n = sanitizePatch({ p: { ...live.p, ...x[1] }, cables: Array.isArray(x[2]) ? x[2] : live.cables }); if (!n) continue;
+          moves.push([+x[0], live = n]);
+        }
+        // Resolve strictly against import-local sidRemap/localSmp! (Built-in kit drums are made when first asked for, even if that starter slot was edited or switched)
+        if (!heardSources(q).every(resolves)) continue;
+        if (!loose && !moves.every(([, n]) => heardSources(n).every(resolves))) continue;
+        for (const k of ['oscSrc', 'lfoSrc']) {
+          if (q.p[k] && resolves(q.p[k].sid)) useLocal(q.p[k]);
+          for (const [, n] of moves) if (n.p[k]) { if (resolves(n.p[k].sid)) useLocal(n.p[k]); else delete n.p[k]; }
+        }
         // Reuse already-rendered shared sample (e.g. chopped siblings!)
         let nid = item.sid && sidRemap.get(item.sid);
         const sr = [44100, 48000].includes(Math.round(+item.sr)) ? Math.round(+item.sr) : 44100;
@@ -4659,15 +4685,9 @@ function decodeSongUrl(hash) {
         if (Array.isArray(item.sv)) for (let vi = 0; vi < Math.min(e.v.length, item.sv.length); vi++) if (Number.isFinite(+item.sv[vi])) e.v[vi] = Math.max(-4, Math.min(4, +item.sv[vi]));
         const st = e.snapshot();
         const evs = Array.isArray(item.ke) ? item.ke.slice(0, MAX_KEYS).filter(x => Array.isArray(x) && Number.isFinite(+x[0])).map(([at, deg]) => ({ at: Math.max(0, Math.min(len, Math.round(+at))), t: 'key', deg: deg == null ? null : Math.max(0, Math.min(10, Math.round(+deg))) })) : [];
-        let live = q;
-        if (Array.isArray(item.pe)) for (const x of item.pe.slice(0, MAX_EDITS)) {
-          if (!Array.isArray(x) || !Number.isFinite(+x[0]) || !x[1] || typeof x[1] !== 'object') continue;
-          const n = sanitizePatch({ p: { ...live.p, ...x[1] }, cables: Array.isArray(x[2]) ? x[2] : live.cables }); if (!n) continue;
-          for (const k of ['oscSrc', 'lfoSrc']) if (n.p[k] && n.p[k].sid !== q.p[k]?.sid) { ensureStockDep(n.p[k].sid); const id = sidRemap.get(n.p[k].sid); if (id) n.p[k].sid = id; else delete n.p[k]; }
-          evs.push({ at: Math.max(0, Math.min(len, Math.round(+x[0]))), t: 'patch', patch: JSON.stringify(live = n) });
-        }
-        const edited = live !== q; if (edited) evs.sort((m, n) => m.at - n.at);
-        const parents = [q.p.oscWave === 5 && q.p.oscSrc?.sid, q.p.lfoShape === 4 && q.p.lfoSrc?.sid].filter(Boolean);
+        for (const [at, n] of moves) evs.push({ at: Math.max(0, Math.min(len, Math.round(at))), t: 'patch', patch: JSON.stringify(n) });
+        const edited = moves.length > 0; if (edited) evs.sort((m, n) => m.at - n.at);
+        const parents = heardSources(q);
         const rec = { v: 1, len, sr, hand: !!item.hand, patch: clone(q), st, evs, parents, drumAmp: +item.da || 0 };
         if (!nid) {
           const res = SongEngine.regrow(rec, localSmp, edited ? undefined : q);
@@ -4695,8 +4715,10 @@ function decodeSongUrl(hash) {
         }
         pending.splice(k, 1);
         progress = true;
+        if (loose) break;
       }
-      if (!progress) break;
+      if (!progress && loose) break;
+      loose = !progress;
     }
     for (const { item, idx } of pending) if (idx >= 0) omitted.push(String(item.n || 'Sound').slice(0, 16));
     const pats = [0, 1, 2, 3].map(pi => Array.from({ length: 8 }, (_, r) => (obj.pats[pi]?.[r] | 0) & 0xffff));

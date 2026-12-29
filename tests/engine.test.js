@@ -1058,6 +1058,56 @@ test('links keep knob moves and re-plugging made while the sound was caught', ()
   assert.ok(relRms(c.d, steady.d) > .3, 'the moves matter in this example');
 });
 
+// A sound plugged in part way through a catch is named only by a later move, never by the starting patch.
+const srcOf = (q, over = {}) => ({ sid: q.sid, aid: q.aid, name: q.name, start: 0, end: 1, semi: 0, rev: false, ...over });
+function catchPlugged(app, name, start, plug, later = { filtCut: 2500 }) { // plug changes the patch at .3 of the bar, later is a knob move after it
+  const p = gated({ filtCut: 5000, ...start }), q = structuredClone(p); Object.assign(q.p, plug); const z = structuredClone(q); Object.assign(z.p, later);
+  const at = [[Math.round(bar * 1.3 / 128) * 128, q], [Math.round(bar * 1.6 / 128) * 128, z]];
+  const c = catchWith(p, (e, i) => { if (!i) for (const id in app.smp) e.msg({ t: 'sample', id, ...app.smp[id] }); for (const [t, patch] of at) if (i === t) e.msg({ t: 'patch', patch }); });
+  assert.ok(c.changed); app.smp['s' + name] = { d: c.d, sr };
+  return app.pad(name, 's' + name, JSON.parse(c.patch), c.changed, c.recipe);
+}
+const plainPad = (app, name, over) => { const p = gated(over), c = catchBar(p); app.smp['s' + name] = { d: c.d, sr }; return app.pad(name, 's' + name, p, false, c.recipe); };
+const openLink = (app, change) => {
+  const enc = app.encodeSongPayload(), o = JSON.parse(Buffer.from(enc.code, 'base64url')); change?.(o);
+  const out = app.decodeSongUrl('#song=' + Buffer.from(JSON.stringify(o)).toString('base64url')), at = n => out.data.pads.find(q => q?.name === n);
+  return { enc, o, out, at, off: n => relRms(app.smp['s' + n].d, out.localSmp[at(n).sid].d) };
+};
+const midIds = q => q.recipe.evs.filter(e => e.t === 'patch').flatMap(e => { const { p } = JSON.parse(e.patch); return [p.oscSrc?.sid, p.lfoSrc?.sid].filter(Boolean); });
+
+test('links carry a sound plugged in part way through a catch, in either pad order and through later knob moves', () => {
+  for (const [knob, on] of [['oscSrc', { oscWave: 5 }], ['lfoSrc', { lfoShape: 4, filtMod: .9 }]]) for (const order of [[0, 1], [1, 0]]) {
+    const app = loadLinks(), a = plainPad(app, 'A', { envS: .7 }), b = catchPlugged(app, 'B', {}, { ...on, [knob]: srcOf(a) });
+    app.S.pads = Array(8).fill(null); app.S.pads[order[0]] = a; app.S.pads[order[1]] = b;
+    const r = openLink(app), got = r.at('B'); assert.deepEqual(r.enc.skipped, []); assert.deepEqual(r.out.omitted, []);
+    assert.ok(midIds(got).length === 2 && midIds(got).every(id => id === r.at('A').sid), 'both moves point at the rebuilt sound');
+    assert.equal(JSON.parse(got.recipe.evs.at(-1).patch).p[knob].aid, r.at('A').aid);
+    assert.ok(r.off('B') < .06, `${knob} ${order}: ${r.off('B')}`);
+    assert.ok(relRms(SongEngine.regrow(got.recipe, r.out.localSmp).d, r.out.localSmp[got.sid].d) < 1e-6, 'and it can be rebuilt again later');
+  }
+});
+
+test('links carry a plugged-in sound whose pad has been cleared, and its own plugged-in sound', () => {
+  const app = loadLinks(), a = plainPad(app, 'A', { envS: .7 }), b = catchPlugged(app, 'B', {}, { oscWave: 5, oscSrc: srcOf(a) }), c = catchPlugged(app, 'C', {}, { oscWave: 5, oscSrc: srcOf(b) });
+  const dep = ({ name, sid, aid, patch, changed, recipe }) => ({ name, sid, aid, patch, changed, recipe });
+  app.S.pads = [null, null, null, c, null, null, null, null]; app.S.deps = { sA: dep(a), sB: dep(b) };
+  const r = openLink(app); assert.deepEqual(r.enc.skipped, []); assert.equal(r.o.deps.length, 2); assert.equal(Object.keys(r.out.data.deps).length, 2);
+  assert.ok(r.off('C') < .1, `${r.off('C')}`); assert.ok(midIds(r.at('C')).every(id => id in r.out.data.deps));
+  // The same song as an older app would have sent it: the pad still opens, rebuilt without the sound the link never had
+  const old = openLink(app, o => { delete o.deps; }); assert.ok(old.at('C')); assert.deepEqual(old.out.omitted, []); assert.deepEqual(midIds(old.at('C')), []);
+});
+
+test('links follow only sounds that were heard: a source that was off, then switched on, travels; one never switched on blocks nothing', () => {
+  const app = loadLinks(), a = plainPad(app, 'A', { envS: .7 }); app.S.pads = Array(8).fill(null);
+  app.S.pads[0] = a; app.S.pads[1] = catchPlugged(app, 'B', { oscSrc: srcOf(a) }, { oscWave: 5 });
+  app.smp.tape = { d: new Float32Array(sr).fill(.1), sr }; app.S.pads[2] = app.pad('Mix 1', 'tape', null);
+  app.S.pads[3] = catchPlugged(app, 'Off', { lfoSrc: srcOf(app.S.pads[2]) }, { envR: .2 });
+  app.S.pads[4] = catchPlugged(app, 'On', {}, { oscWave: 5, oscSrc: srcOf(app.S.pads[2]) });
+  const r = openLink(app); assert.deepEqual(r.enc.skipped, ['Mix 1', 'On'], 'a sound built on a recording is named, not sent wrong');
+  assert.ok(r.off('B') < .06, `${r.off('B')}`); assert.ok(r.off('Off') < .06, `${r.off('Off')}`);
+  assert.ok(midIds(r.at('Off')).every(id => id in r.out.localSmp), 'nothing points at a sound the link does not have');
+});
+
 test('links keep slow Random LFO on Noise in step', () => {
   for (const lfoRate of [.3, .47, .75]) {
     const p = gated({ oscWave: 4, lfoShape: 3, lfoRate }); p.cables.push('lfo.out>filter.mod'); p.p.filtMod = .8;

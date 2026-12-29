@@ -164,6 +164,17 @@ test('audio that was already gone is reported, not invented and not refused', ()
   assert.deepEqual(decodeProject(encodeProject(data)).meta.missing, ['fam-bass']);
 });
 
+test('a sound plugged in part way through a catch is saved, for pads and for ancestors', () => {
+  const src = (sid) => ({ sid, name: 'x', start: 0, end: 1 }), moved = (p) => { const q = box.mk({}); Object.assign(q.p, p); return { at: 9, t: 'patch', patch: JSON.stringify(q) }; };
+  const d = new Float32Array([0, 0.5]), s = family().s;
+  for (const k of ['midOsc', 'midLfo', 'midDep']) box.smp[k] = { d, sr: 48000 };
+  s.pads[4].recipe.evs.push(moved({ oscSrc: src('midOsc') }), { at: 10, t: 'key', deg: 2 }, moved({ lfoSrc: src('midLfo') }), moved({}));
+  s.deps['fam-child'].recipe.evs.push(moved({ oscSrc: src('midDep') }));
+  const data = saved(s), { meta, data: got } = decodeProject(encodeProject(data));
+  assert.deepEqual(meta.missing, []);
+  for (const k of ['midOsc', 'midLfo', 'midDep']) assert.deepEqual(got.smp[k]?.d, d, k);
+});
+
 test('names', () => {
   const name = (n) => decodeProject(encodeProject(starter(), { name: n })).meta.name;
   assert.equal(name('Été 🎹 "b/c"'), 'Été 🎹 "b/c"');

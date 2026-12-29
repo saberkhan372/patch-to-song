@@ -1,5 +1,5 @@
 import { test, expect, loadApp } from './app-fixture.mjs';
-import { family, mix, readSaved } from './project-songs.mjs';
+import { clearPad, family, mix, pluggedIn, readSaved } from './project-songs.mjs';
 
 test.use({ launchOptions: { executablePath: process.env.CHROMIUM_PATH } });
 
@@ -46,6 +46,46 @@ test('a real song reopens from its file alone: same state, same audio, same rebu
   expect(info.sounds).toBe(6); // four slices share one, plus two drums, the edited drum, the cleared parent and the mix
   await p.click('#play');
   await p.waitForFunction(() => app.ui.snap?.playing && app.ui.snap.step > 3);
+});
+
+// The source is named only inside the catch's recorded moves: not in its first patch, its parents or the rack.
+test('a sound plugged in part way through a catch survives clearing its pad and reloading', async ({ page: p, appURL }) => {
+  const src = await pluggedIn(p);
+  await clearPad(p, 3);
+  const rebuild = () => { const d = SongEngine.regrow(app.S.pads[4].recipe, app.smp).d; let h = 0; for (const x of new Uint32Array(d.buffer, d.byteOffset, d.length)) h = (Math.imul(h, 31) + x) | 0; return [d.length, h]; };
+  const before = await p.evaluate(rebuild);
+  await readSaved(p);
+  expect(await p.evaluate((src) => src in saved.smp, src)).toBe(true);
+  expect(await p.evaluate(() => ProjectFile.decodeProject(ProjectFile.encodeProject(saved)).meta.missing)).toEqual([]);
+  await loadApp(p, appURL);
+  expect(await p.evaluate(rebuild)).toEqual(before);
+});
+
+test('a song link carries a sound plugged in part way through a catch, before and after its pad is cleared', async ({ page: p, browser, appURL }) => {
+  await pluggedIn(p);
+  const mine = await p.evaluate(() => Array.from(app.smp[app.S.pads[4].sid].d));
+  const receive = async (name) => {
+    const { code, skipped } = await p.evaluate(() => app.encodeSongPayload());
+    expect(skipped).toEqual([]);
+    const q = await (await browser.newContext()).newPage();
+    await loadApp(q, appURL + '#song=' + code);
+    const off = () => q.evaluate(([mine, name]) => {
+      const x = app.S.pads.find((y) => y?.name === name), rms = (d) => { let e = 0, n = 0; for (let i = 0; i < mine.length; i++) { e += (d[i] - mine[i]) ** 2; n += mine[i] ** 2; } return Math.sqrt(e / n); };
+      return [rms(app.smp[x.sid].d), rms(SongEngine.regrow(x.recipe, app.smp).d)];
+    }, [mine, name]);
+    for (const x of await off()) expect(x).toBeLessThan(0.05);
+    // Keep it, let it save, reload: the received song must still be able to rebuild the sound
+    await q.getByRole('button', { name: 'Keep this song' }).click();
+    await q.waitForTimeout(700);
+    await loadApp(q, appURL);
+    for (const x of await off()) expect(x).toBeLessThan(0.05);
+    await q.context().close();
+  };
+  const name = await p.evaluate(() => app.S.pads[4].name);
+  await receive(name);
+  await clearPad(p, 3);
+  expect(await p.evaluate(() => Object.keys(app.S.deps || {}))).toHaveLength(1); // how it was made is kept, so it can travel
+  await receive(name);
 });
 
 test('a bad file changes nothing on the page or in storage', async ({ page: p }) => {

@@ -51,6 +51,28 @@ export async function mix(p) {
   await halt(p);
   return at;
 }
+// Pad 3 is plugged into Osc half way through the bar that lands on pad 4. Returns pad 3's sound id.
+// Both catches are of a second bar: links do not store the few milliseconds of fade-in after pressing Play.
+export async function pluggedIn(p) {
+  await p.locator('#bpm').press('End');
+  await bars(p, 2);
+  await p.click('#capture');
+  await caught(p, 3);
+  await halt(p);
+  await p.click('#play');
+  await p.waitForFunction(() => app.ui.snap?.playing && app.ui.snap.bar === 1 && app.ui.snap.step % 16 >= 5);
+  await p.click('#pad3');
+  await p.getByRole('button', { name: '→ Osc', exact: true }).click();
+  await p.waitForFunction(() => app.ui.snap.bar >= 2);
+  await p.click('#capture');
+  await caught(p, 4);
+  await halt(p);
+  await p.selectOption('#preset', { label: 'Rubber bass' }); // the rack lets go of it, so only the recorded moves still name it
+  const src = await p.evaluate(() => app.S.pads[3].sid);
+  const named = await p.evaluate((src) => { const q = app.S.pads[4]; return { moves: q.recipe.evs.some((e) => (e.patch || '').includes(src)), first: JSON.stringify(q.recipe.patch).includes(src), parents: q.parents.includes(src) }; }, src);
+  if (!named.moves || named.first || named.parents) throw new Error('not plugged in part way through: ' + JSON.stringify(named));
+  return src;
+}
 // What the app itself saved for this song: exactly { s, smp } from snapshot().
 export const readSaved = (p) =>
   p.evaluate(async () => {
