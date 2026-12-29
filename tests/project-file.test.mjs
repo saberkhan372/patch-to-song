@@ -196,6 +196,8 @@ test('every preset and kit can be saved', () => {
   assert.ok(list.length > 15);
   for (const q of list) { const data = starter(); data.s.patch = clone(q); decodeProject(encodeProject(data)); }
   for (let k = 0; k < 4; k++) { box.S = box.fresh(); box.switchDrumKit(k); decodeProject(encodeProject(saved(box.S))); }
+  drums(); box.switchDrumKit(2); const kept = decodeProject(encodeProject(saved(box.S))).data.s.kitEdits; // sculpting waiting with a kit that is not loaded
+  assert.deepEqual(clone(kept), { 1: { 0: { tune: -9, decay: 0.3 }, 2: { tone: 6100 } } });
 });
 
 /* ---------- bad files ---------- */

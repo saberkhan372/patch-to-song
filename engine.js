@@ -975,6 +975,24 @@ class SongEngine {
 }
 // Where to cut a sound. Pure functions over samples, shared by the chop editor and the tape.
 const Cuts = {
+  // A pad that plays on the steps in `row` was cut into slices that start `off` steps into it. Where does each slice go so the phrase
+  // sounds the same? Slices the pad never reached before it played again are left out. `tight` ones share a step with an earlier slice.
+  // `by` is how many steps late a slice plays (early when below zero), because it was cut between two steps.
+  lay(row, off, swing = 0) {
+    const pos = j => j + (j & 1 ? swing : 0), order = off.map((_, k) => k).sort((a, b) => off[a] - off[b]), hits = [], tight = new Set();
+    for (let s = 0; s < 16; s++) if (row >> s & 1) {
+      let next = 1; while (!(row >> (s + next) % 16 & 1)) next++;
+      const taken = new Set();
+      for (const k of order) {
+        const x = pos(s) + off[k]; let at = Math.floor(x + 1e-6);
+        if (pos(at + 1) - x < Math.abs(x - pos(at)) - 1e-6) at++;
+        if (at - s >= next) break;
+        if (taken.has(at)) { tight.add(k); continue; }
+        taken.add(at); hits.push({ k, at: at % 16, from: s, by: pos(at) - x });
+      }
+    }
+    return { hits, tight: [...tight].sort((a, b) => a - b) };
+  },
   // Loudness every `hop` samples, for the sound itself and for its fast part (so a hi-hat shows over a ringing kick)
   contour(d, sr) {
     const hop = Math.max(16, Math.round(sr * 0.003)), n = Math.floor(d.length / hop), full = new Float32Array(n), fast = new Float32Array(n);
