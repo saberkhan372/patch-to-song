@@ -578,6 +578,39 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 /* Responsive Breakpoints */
 @media(max-width:1339px) and (pointer:fine){#patTools{gap:3px}#patTools button{padding:0 7px}}
 @media(min-width:1340px){main{grid-template-columns:minmax(0,1.92fr) minmax(472px,1fr)}body.wide-rack main{grid-template-columns:minmax(0,1fr)}}
+/* 16" MacBook Pro & large desktop displays (1728x980+ default scaled, 2056x1200 More Space) */
+@media(min-width:1560px) and (min-height:860px){
+  :root{--t1:19px;--t2:15.5px;--t3:13.5px;--t4:11.5px}
+  header{min-height:56px;padding:6px 20px;gap:8px!important}
+  main{grid-template-columns:minmax(0,1.86fr) minmax(540px,1fr);gap:0 20px;padding:8px 20px 6px}
+  body.wide-rack main{grid-template-columns:minmax(0,1fr)}
+  #rowTop{flex:1 1 268px;min-height:224px;max-height:310px;gap:12px}
+  #rowBot{flex:1 1 278px;min-height:236px;max-height:320px;gap:10px}
+  #patchBay{flex:.52 1 92px;min-height:74px;max-height:148px}
+  .mod{padding:9px 11px;gap:6px}
+  .mod.up{padding-bottom:0}.mod.down{padding-top:0}
+  .mod.strip{padding:0 7px 8px}
+  .mod canvas{min-height:54px;flex:1 1 74px}
+  #m-filter canvas,#m-env canvas,#m-fx canvas{min-height:78px;flex:1 1 102px}
+  .num{min-height:40px;padding:3px 7px}
+  .waves button{min-height:32px}
+  #edit{padding:10px 12px;gap:8px}
+  #edit canvas{height:76px}
+  #grid{grid-template-columns:96px repeat(16,minmax(18px,1fr));gap:4px}
+  #lanes .names{flex:0 0 100px}
+  .blk{min-width:156px}
+  #tapeBar{min-height:60px;padding:5px 20px}
+  #liveTape{height:50px}
+  #deck{padding:8px 20px 6px;gap:10px}
+  #pads{gap:8px}
+  .pad{height:76px;padding:7px 9px}
+  #capture{flex:0 0 154px}
+  #handBar{padding:6px 20px 8px;gap:10px}
+  #keys button,#handSteps button[data-hs],#fxBtn{min-height:48px}
+  #stageWrap{min-height:170px;max-height:35vh}
+  #performHands{gap:18px}
+  .perfPanel{padding:16px;gap:12px}
+}
 @media(max-width:1240px){
   main{grid-template-columns:minmax(0,1fr)}
   h1,#wideBtn{display:none}

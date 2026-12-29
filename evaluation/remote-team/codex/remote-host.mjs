@@ -1,3 +1,8 @@
+const HEARTBEAT_MS = 1500;
+const TICKET_TTL_MS = 1500;
+const GESTURE_MAX_AGE_MS = 600;
+const HOLD_IDLE_MS = 600;
+
 function valid(g) {
   if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
   const n = Object.keys(g).length;
@@ -53,8 +58,12 @@ export function createHost(surface, changed, now = () => performance.now()) {
     changed(false);
   }
   function publish() {
-    if (now() - lastSeen >= 1500) return disconnect();
+    if (now() - lastSeen >= HEARTBEAT_MS) return disconnect();
     const state = surface.state();
+    if ((mix || state.fill) && now() - lastSeen >= HOLD_IDLE_MS) {
+      release();
+      state.fill = false;
+    }
     if (!state.playing || state.mode !== 'loop') {
       release();
       pending = null;
@@ -62,29 +71,34 @@ export function createHost(surface, changed, now = () => performance.now()) {
     }
     if (state.queued === null) localBar = null;
     const ticket = crypto.randomUUID();
-    for (const [key, time] of tickets) if (now() - time >= 600) tickets.delete(key);
+    for (const [key, time] of tickets) if (now() - time >= TICKET_TTL_MS) tickets.delete(key);
     tickets.set(ticket, now());
     port.postMessage({ ticket, state: { connected: true, ...state, mix } });
   }
   function receive({ data }) {
-    if (!port || now() - lastSeen >= 1500) return disconnect();
+    if (!port || now() - lastSeen >= HEARTBEAT_MS) return disconnect();
     if (!data || !Number.isSafeInteger(data.seq) || data.seq <= sequence) return;
-    if (!tickets.has(data.ticket) || now() - tickets.get(data.ticket) >= 600) {
+    const issuedAt = tickets.get(data.ticket);
+    const receivedAt = now();
+    const age = receivedAt - issuedAt;
+    if (issuedAt === undefined || age >= TICKET_TTL_MS) {
       stale++;
-      // A late lift must never leave a remote hold alive behind fresh heartbeats.
-      if (mix || surface.state().fill) disconnect();
       return;
     }
     const g = data.gesture;
     if (g !== null && !valid(g)) return;
     sequence = data.seq;
-    lastSeen = now();
+    lastSeen = receivedAt;
     if (g === null) {
       if (lastEcho !== data.ticket) {
         lastEcho = data.ticket;
-        rtts.push(lastSeen - tickets.get(data.ticket));
+        rtts.push(lastSeen - issuedAt);
         if (rtts.length > 600) rtts.shift();
       }
+      return;
+    }
+    if (age >= GESTURE_MAX_AGE_MS && (g.type === 'cue' || g.down === true)) {
+      stale++;
       return;
     }
     const state = surface.state();

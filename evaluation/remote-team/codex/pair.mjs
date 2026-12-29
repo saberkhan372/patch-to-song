@@ -5,7 +5,30 @@ import {socketPort} from './port.mjs';
 export function installWifi(surface,play,makeHost=createHost) {
   const button = document.createElement('button');
   button.textContent = 'Pair phone';
-  play.after(button);
+  const stats = document.createElement('button');
+  stats.textContent = 'Link stats';
+  stats.hidden = true;
+  const hdr = play.closest?.('header');
+  let led, label;
+  if (hdr) {
+    const bar = document.createElement('div');
+    bar.id = 'remoteBar';
+    bar.setAttribute('role','region');
+    bar.setAttribute('aria-label','Phone remote');
+    bar.style.cssText = 'display:flex;align-items:center;gap:8px;flex:none;min-height:38px;padding:3px max(12px,1.2vw);background:var(--panel);border-bottom:1px solid var(--line);font-size:var(--t3);font-weight:700';
+    led = document.createElement('span');
+    led.setAttribute('aria-hidden','true');
+    led.style.cssText = 'width:9px;height:9px;border-radius:50%;flex:none;background:var(--soft)';
+    label = document.createElement('span');
+    label.textContent = 'Phone remote · Ready';
+    label.style.cssText = 'color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto';
+    for (const b of [button,stats]) b.style.cssText = 'min-height:30px;padding:0 10px;font-size:var(--t3);font-weight:700;white-space:nowrap';
+    bar.append(led,label,stats,button);
+    hdr.after(bar);
+  } else {
+    play.after(button);
+    button.after(stats);
+  }
   const dialog = document.createElement('dialog');
   dialog.style.cssText = 'max-width:min(360px,90vw);padding:20px;border:2px solid #201f1d;border-radius:16px;background:#f5f2ea;color:#201f1d;text-align:center';
   dialog.style.width = '90vw';
@@ -17,10 +40,6 @@ export function installWifi(surface,play,makeHost=createHost) {
   link.style.cssText = 'color:inherit;font-size:13px';
   dialog.append(root,link);
   document.body.append(dialog);
-  const stats = document.createElement('button');
-  stats.textContent = 'Link stats';
-  stats.hidden = true;
-  button.after(stats);
   const summary = document.createElement('dialog');
   summary.style.cssText = dialog.style.cssText;
   summary.innerHTML = '<h2>Phone link</h2><p></p><p></p><p></p><button>Done</button>';
@@ -46,6 +65,12 @@ export function installWifi(surface,play,makeHost=createHost) {
     button.textContent = connected ? 'Disconnect phone' : 'Pair phone';
     stats.hidden = !host.report;
     stats.textContent = connected ? 'Link stats' : 'Last link';
+    if (led && label) {
+      led.style.background = connected ? '#2FB36D' : 'var(--soft)';
+      led.style.boxShadow = connected ? '0 0 0 3px rgba(47,179,109,.28)' : 'none';
+      label.textContent = connected ? 'Phone remote · Connected' : 'Phone remote · Disconnected';
+      label.style.color = connected ? 'var(--ink)' : 'var(--soft)';
+    }
     if (connected) { clear(); dialog.close(); }
   });
   let countdown, deadline, code, state;
