@@ -36,7 +36,7 @@ class SongEngine {
     this.perfOn = false; this.perfAmt = 0; this.perfCut = 1800; this.perfTgtCut = 1800; this.perfRes = 0.25; this.perfTgtRes = 0.25; this.pIc1 = 0; this.pIc2 = 0;
     // Pad FX Send Bus (0 = Sync Delay, 1 = Chorus, 2 = Phaser, 3 = Bitcrusher). Exact zero when bypassed or all sends = 0.
     this.padFx = { on: true, type: 0, time: 0.5, feed: 0.45, wet: 0.65 };
-    this.pfxAmt = 0; this.pfxTail = 0;
+    this.pfxAmt = 0; this.pfxTail = 0; this.pfxUsed = false; // used: the buffers below may hold sound
     this.pfxDelMax = Math.ceil(sr * 2.1); this.pfxDel = new Float32Array(this.pfxDelMax); this.pfxW = 0; this.pfxDelS = sr * 0.45; this.pfxLp = 0;
     this.pfxChMax = Math.ceil(sr * 0.06); this.pfxCh = new Float32Array(this.pfxChMax); this.pfxChW = 0; this.pfxPh = 0;
     this.pfxAp = new Float64Array(4); this.pfxApOut = 0;
@@ -144,9 +144,9 @@ class SongEngine {
             feed: Number.isFinite(+f.feed) ? Math.max(0, Math.min(1, +f.feed)) : 0.45,
             wet: Number.isFinite(+f.wet) ? Math.max(0, Math.min(1, +f.wet)) : 0.65,
           };
-          if (nextType !== prevType) { this.pfxAp.fill(0); this.pfxApOut = 0; this.pfxLp = 0; this.pfxCrush = 0; this.pfxCnt = 0; }
+          if (nextType !== prevType) this.clearPadFx();
         }
-        if (this.pfxTail <= 0) {
+        if (this.pfxTail <= 0 || !this.pfxUsed) { // nothing is ringing, so start at the right length instead of gliding to it
           const beats = [0.25, 0.5, 0.75, 1, 2][Math.max(0, Math.min(4, Math.round(this.padFx.time * 4)))];
           this.pfxDelS = Math.max(32, Math.min(this.pfxDelMax - 4, (60 / Math.max(40, this.bpm || 100)) * beats * this.sr));
         }
@@ -259,18 +259,18 @@ class SongEngine {
     const part = this.song[this.block], id = part.id ?? this.block, at = this.blockBar * 16 + s, len = part.bars * 16;
     if (!this.bus || this.bus.id !== id) {
       if (this.bus) this.bus.v0 = this.bus.v1; // sounds still ringing from the last part hold its final value
-      this.buses.push(this.bus = { id, on: false, k: 1, kx: -1, x: 1, v0: 1, v1: 1, s1: 0, s2: 0, sum: 0, n: 0 });
+      this.buses.push(this.bus = { id, on: false, k: 1, kx: -1, x: 1, v0: 1, v1: 1, s1: 0, s2: 0, e1: 0, e2: 0, sum: 0, sSum: 0, toFx: 0, n: 0 });
       if (part.mv) this.bus.x = SongEngine.move(part.mv, at / len);
     }
     const b = this.bus;
     if (part.mv) { b.on = true; b.k = part.mv[0] === 'f' ? 1 : 0; if (b.kx < 0) b.kx = b.k; b.v0 = SongEngine.move(part.mv, at / len); b.v1 = SongEngine.move(part.mv, (at + 1) / len); }
     else b.v0 = b.v1 = 1;
   }
-  moveMix(b, frac) { // one sample of one part's sounds, through its move
+  moveMix(b, frac) { // one sample of one part's sounds, through its move. b.toFx is the same for what the part sends to Pad FX
     const to = b.v0 + (b.v1 - b.v0) * (b === this.bus ? frac : 1);
     b.x += (to - b.x) * 0.005; if (Math.abs(to - b.x) < 1e-5) b.x = to;
     b.kx += (b.k - b.kx) * 0.005; if (Math.abs(b.k - b.kx) < 1e-5) b.kx = b.k; // 1 filter, 0 volume; glides if you switch mid-part
-    let y = b.sum * b.x * b.x;
+    let y = b.sum * b.x * b.x; b.toFx = b.sSum * b.x * b.x;
     if (b.kx > 0) {
       const G = Math.tan(3.14159265 * Math.min(this.sr * 0.45, 90 * Math.pow(2, b.x * 7.6)) / this.sr), a1 = 1 / (1 + G * (G + 0.9));
       const v3 = b.sum - b.s2, bp = a1 * b.s1 + G * a1 * v3, low = b.s2 + G * bp;
@@ -278,8 +278,14 @@ class SongEngine {
       const dry = Math.max(0, (b.x - 0.94) / 0.06); // fully open is exactly the untouched sound
       const f = dry >= 1 ? b.sum : low * (1 - dry) + b.sum * dry;
       y = b.kx === 1 ? f : f * b.kx + y * (1 - b.kx);
+      if (b.sSum || b.e1 || b.e2) { // the same filter with its own memory
+        const e3 = b.sSum - b.e2, ebp = a1 * b.e1 + G * a1 * e3, elow = b.e2 + G * ebp;
+        b.e1 = 2 * ebp - b.e1; b.e2 = 2 * elow - b.e2;
+        const ef = dry >= 1 ? b.sSum : elow * (1 - dry) + b.sSum * dry;
+        b.toFx = b.kx === 1 ? ef : ef * b.kx + b.toFx * (1 - b.kx);
+      }
     }
-    if (b.x === 1 && b.v0 === 1 && b.v1 === 1 && !(b === this.bus && this.song[this.block]?.mv)) { b.on = false; b.s1 = b.s2 = 0; }
+    if (b.x === 1 && b.v0 === 1 && b.v1 === 1 && !(b === this.bus && this.song[this.block]?.mv)) { b.on = false; b.s1 = b.s2 = b.e1 = b.e2 = 0; }
     return y;
   }
   hit(i, accent = false) {
@@ -293,11 +299,16 @@ class SongEngine {
     const send = Math.max(0, Math.min(1, +(pad.send || 0)));
     this.voices.push({ pad: i, d: smp.d, pos: pad.rev ? b - 1 : a, a, b, rate: pad.rev ? -rate : rate, gain, send, fade: 0, age: 0, bus: part ? this.bus : null });
   }
+  clearPadFx() { // an effect that has been switched or left off must not play old sound when it comes back
+    this.pfxDel.fill(0); this.pfxCh.fill(0); this.pfxAp.fill(0);
+    this.pfxApOut = this.pfxLp = this.pfxCrush = this.pfxCnt = 0; this.pfxUsed = false;
+  }
   stepPadFx(inp) {
     const f = this.padFx, sr = this.sr;
     const tgt = f.on && f.wet > 0 ? f.wet : 0;
     if (Math.abs(inp) > 1e-6) this.pfxTail = Math.ceil(sr * 2.6);
-    if (this.pfxTail <= 0 && this.pfxAmt < 1e-5) { this.pfxAmt = 0; return 0; }
+    if (this.pfxTail <= 0 && this.pfxAmt < 1e-5) { if (this.pfxUsed) this.clearPadFx(); this.pfxAmt = 0; return 0; }
+    this.pfxUsed = true;
     if (this.pfxTail > 0) this.pfxTail--;
     this.pfxAmt += (tgt - this.pfxAmt) * 0.004;
     if (Math.abs(tgt - this.pfxAmt) < 1e-5) this.pfxAmt = tgt;
@@ -852,7 +863,7 @@ class SongEngine {
         const g = s * q.gain;
         const snd = Math.max(0, Math.min(1, +(this.pads[q.pad]?.send ?? q.send ?? 0)));
         if (q.bus) q.bus.n = 1;
-        if (q.bus && q.bus.on) { q.bus.sum += g; q.bus.sSum = (q.bus.sSum || 0) + g * snd; }
+        if (q.bus && q.bus.on) { q.bus.sum += g; q.bus.sSum += g * snd; }
         else { pads += g; padSendIn += g * snd; }
         q.pos += q.rate;
         if (q.pos >= q.b || q.pos < q.a) this.voices.splice(j, 1);
@@ -861,9 +872,9 @@ class SongEngine {
         const b = this.buses[j];
         if (b.on) {
           pads += this.moveMix(b, Math.max(0, Math.min(1, 1 - this.toNext / this.stepNow)));
-          if (b.sSum) padSendIn += b.sSum * b.x * b.x;
+          padSendIn += b.toFx;
         }
-        if (!b.n && b !== this.bus && Math.abs(b.s1) + Math.abs(b.s2) < 1e-5) this.buses.splice(j, 1);
+        if (!b.n && b !== this.bus && Math.abs(b.s1) + Math.abs(b.s2) + Math.abs(b.e1) + Math.abs(b.e2) < 1e-5) this.buses.splice(j, 1);
         b.sum = b.sSum = b.n = 0;
       }
       const pfxOut = this.stepPadFx(padSendIn);

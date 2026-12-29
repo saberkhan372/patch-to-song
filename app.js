@@ -1515,7 +1515,7 @@ $('ePatch').onclick = $('eAll').onclick = e => {
   const next = e.currentTarget.id === 'eAll' ? 'all' : 'patch'; if (next === ui.rewindSrc) return;
   ui.rewindSrc = ui.capSrc = next; pads(); readTape();
 };
-addEventListener('resize', () => { if (ui.rewind) drawTape(); if (sl) { $('slicer').classList.remove('cover'); renderSlicer(); } });
+addEventListener('resize', () => { if (ui.fxOpen) fitFxBay(); if (ui.rewind) drawTape(); if (sl) { $('slicer').classList.remove('cover'); renderSlicer(); } });
 
 /* ---------- drawing the patch ---------- */
 const jacks = {}, scopes = [], outs = [], mdots = {};
@@ -4064,12 +4064,17 @@ function closeFxBay(refocus) {
   syncFxBtn();
   if (refocus || hadFocus) $('fxBtn')?.focus({ preventScroll: true });
 }
+function fitFxBay() { // never taller than the room above the deck
+  $('fxBay').style.maxHeight = Math.max(120, $('deckWrap').getBoundingClientRect().top - 8) + 'px';
+}
+new ResizeObserver(() => { if (ui.fxOpen) fitFxBay(); }).observe($('deckWrap')); // Steps makes the deck taller
 function openFxBay() {
   if (ui.fxOpen) { closeFxBay(true); return; }
   closeRewind(); closeSlicer(); stopProbe();
   ui.fxOpen = true;
   $('fxBay').hidden = false;
   renderFxBay();
+  fitFxBay();
   syncFxBtn();
   $('pfxTitle')?.focus({ preventScroll: true });
 }

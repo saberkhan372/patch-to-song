@@ -440,7 +440,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 @media(max-width:760px){#slicer h2{flex:1 1 calc(100% - 60px);order:-2;max-width:none}#slClose{order:-1}#slicer .grow:empty,#slicer .patlbl{display:none}#slicer .row{gap:5px}#slicer{gap:5px;padding:7px 9px}#slicer .seg button{padding:0 7px}#slSay{min-width:140px;line-height:1.2}#rewind .row:last-child{gap:4px}#rewind .row:last-child button{padding:0 7px}}
 
 /* Collapsible Pad FX Send Bus drawer: same dock pattern as tape & slicer, 0px on default rack */
-#fxBay{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px;max-height:calc(100dvh - 130px);overflow-y:auto;overscroll-behavior:contain;align-content:start}
+#fxBay{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px;overflow-y:auto;overscroll-behavior:contain;align-content:start}
 #fxBay[hidden]{display:none!important}
 #fxBay .seg{background:var(--well)}
 #fxBay.bypassed #pfxParams,#fxBay.bypassed #pfxSends{opacity:.52}
@@ -457,7 +457,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #fxBtn{flex:0 0 auto;min-height:42px;min-width:46px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--plate);color:var(--ink)}
 #fxBtn[aria-expanded=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
 #fxBtn.hot:not([aria-expanded=true]){border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip),inset 0 0 0 1px var(--sound)}
-@media(max-width:760px){#pfxSends{grid-template-columns:repeat(4,minmax(0,1fr))}#fxBay{padding:8px 9px;gap:6px}#fxBay .seg button{padding:0 7px}}
+@media(max-width:760px){#pfxSends{grid-template-columns:repeat(4,minmax(0,1fr))}#fxBay{padding:7px 9px;gap:5px}#fxBay>.row{position:sticky;top:0;z-index:1;background:var(--plate)}#fxBay h2,#pfxOn,#pfxClose{order:-1}#pfxClose{margin-left:auto}#fxBay .grow{display:none}#pfxTypes{flex:1 1 100%}#fxBay .seg button{flex:1 1 auto;padding:0 7px}}
 
 /* In-place Dock Bars inside #tapeSlot (0px overlap on rack sliders!) */
 #placeBar,#rippleBar,#sharedBar{position:absolute;inset:0;z-index:6;padding:4px max(12px,1.2vw);background:var(--screen);color:var(--screen-ink);font-size:var(--t3);font-weight:700;justify-content:space-between;flex-wrap:nowrap}

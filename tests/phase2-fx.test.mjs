@@ -109,3 +109,75 @@ test('Song mode Pad FX matches offline export deterministically and respects vol
   const b = renderLoop({ bpm: 120, send: 0.75, fx: { on: true, type: 2, time: 0.4, feed: 0.6, wet: 0.75 }, mode: 'song', song: songOpen });
   assert.equal(rmsDiff(a, b), 0, 'Song Pad FX render must be deterministic');
 });
+
+/* ---------- echoes: nothing left over, and they follow a part's move ---------- */
+const SILENT_PATCH = { p: { notes: Array(8).fill(0), on: 0, oscWave: 0, oscTune: 0, oscMod: 0, lfoRate: 2, lfoShape: 0, envA: 0.004, envD: 0.2, envS: 0, envR: 0.1, filtMode: 0, filtCut: 2000, filtRes: 0, filtMod: 0, fxMode: 0, fxTime: 0.3, fxFeed: 0, fxMix: 0, ampLevel: 0, outVol: 0, scale: 0 }, cables: [] };
+const rows = (row) => [[row, 0, 0, 0, 0, 0, 0, 0], ...Array.from({ length: 3 }, () => Array(8).fill(0))];
+const DELAY = { on: true, type: 0, time: 0.75, feed: 0.7, wet: 0.65 };
+function player({ d, fx = DELAY, send = 1, row = 1, mv, kind = 'loop', bpm = 120 }) {
+  const e = new SongEngine(sr);
+  e.msg({ t: 'patch', patch: SILENT_PATCH });
+  e.msg({ t: 'sample', id: 'x', d, sr });
+  const set = (v) => e.msg({ t: 'set', v });
+  set({ bpm, swing: 0, patchOn: false, pads: [{ sid: 'x', start: 0, end: 1, semi: 0, gain: 0.85, send, rev: false }], pats: rows(row), song: [{ id: 'p', name: 'P', pat: 0, bars: 2, mute: 0, ...(mv ? { mv } : {}) }], fx });
+  e.msg({ t: 'play', mode: kind });
+  const run = (secs) => { const out = new Float32Array(Math.round(sr * secs)); for (let i = 0; i < out.length; i += 128) e.render(out.subarray(i, i + 128), Math.min(128, out.length - i)); return out; };
+  return { e, set, run };
+}
+const peakOf = (d) => d.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+
+test('no old echo or chorus comes back after switching effect or bypassing', () => {
+  const { d } = makeImpulsePad();
+  for (const [name, fx, away] of [
+    ['delay, then chorus and back', DELAY, { ...DELAY, type: 1 }],
+    ['chorus, then delay and back', { ...DELAY, type: 1 }, DELAY],
+    ['longest delay, then bypassed and back', { ...DELAY, time: 1, feed: 1 }, { ...DELAY, time: 1, feed: 1, on: false }],
+    ['longest delay, then Wet at zero and back', { ...DELAY, time: 1, feed: 1 }, { ...DELAY, time: 1, feed: 1, wet: 0 }],
+  ]) {
+    const used = player({ d, fx });
+    assert.ok(peakOf(used.run(4)) > 0.1, 'it was playing');
+    used.set({ pats: rows(0), fx: away });
+    used.run(12);
+    used.set({ fx });
+    assert.ok(peakOf(used.run(1)) < 1e-6, `${name}: silent until something plays`);
+    // The next hit must sound exactly as it would in an engine that had never played anything
+    const fresh = player({ d, fx, row: 0 });
+    for (const q of [used, fresh]) { q.e.msg({ t: 'play', mode: 'loop' }); q.set({ pats: rows(1) }); }
+    const a = used.run(1.9), b = fresh.run(1.9);
+    assert.ok(peakOf(b) > 0.1);
+    if (fx.type === 0) assert.ok(rmsDiff(a, b) < 1e-3, `${name}: the next hit carries nothing old (${rmsDiff(a, b)})`);
+  }
+});
+
+test('echoes still ring on after the drums stop, and while other settings change', () => {
+  const { run, set, e } = player({ ...makeImpulsePad() });
+  run(4);
+  set({ pats: rows(0) });
+  run(0.3);
+  assert.ok(peakOf(run(0.5)) > 0.02);
+  set({ fx: { ...DELAY, feed: 0.8 }, bpm: 121 });
+  assert.ok(peakOf(run(0.5)) > 0.01, 'a knob move does not cut them off');
+  e.msg({ t: 'stop' });
+  assert.ok(peakOf(run(0.5)) > 0.005, 'Stop lets them fade');
+});
+
+test('echoes follow a part\'s filter move and volume move like the drum itself', () => {
+  let r = 7;
+  const d = Float32Array.from({ length: 9000 }, (_, i) => ((r = (r * 16807) % 2147483647) / 1073741824 - 1) * Math.exp(-i / 3000) * 0.05); // quiet, so the mix stays linear
+  const bright = (x) => { let hi = 0, all = 0; for (let i = 1; i < x.length; i++) { hi += (x[i] - x[i - 1]) ** 2; all += x[i] ** 2; } return hi / all; };
+  const level = (x) => Math.sqrt(x.reduce((s, y) => s + y * y, 0) / x.length);
+  const hear = (mv) => {
+    const go = (send) => { const q = player({ d, send, mv, kind: 'song', row: 0x1111, fx: { ...DELAY, feed: 0, wet: 1 } }); q.run(0.5); return q.run(3); };
+    const dry = go(0), wet = go(1); return { dry, echo: wet.map((x, i) => x - dry[i]) };
+  };
+  const flat = (k, h) => k + h.repeat(17), open = hear('');
+  for (const h of ['r', 'm', 'h', '4']) {
+    const { dry, echo } = hear(flat('f', h));
+    assert.ok(bright(dry) < bright(open.dry) / 4, 'the move muffles the drum');
+    assert.ok(bright(echo) < bright(dry) * 1.3 + 0.002, `height ${h}: echo ${bright(echo)} should be as muffled as the drum ${bright(dry)}`);
+    const gap = level(echo) / level(dry); // one repeat at full wet is as loud as the drum it repeats
+    assert.ok(gap > 0.7 && gap < 1.3, `height ${h}: echo level ${gap}`);
+  }
+  const v = hear(flat('v', 'i')), gap = level(v.echo) / level(v.dry);
+  assert.ok(gap > 0.7 && gap < 1.3, `volume move: ${gap}`);
+});
