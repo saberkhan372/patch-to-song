@@ -129,3 +129,18 @@ for (const [width, height] of [[375, 547], [360, 560], [320, 568], [320, 450], [
     await p.setViewportSize({ width: 390, height: 844 }); // turning or resizing must not leave the old limit behind
     await expect.poll(() => p.evaluate(() => { const b = document.getElementById('fxBay'); return b.scrollHeight - b.clientHeight; })).toBeLessThan(2);
   });
+
+test('Catching a sound while FX is open enables its send without dropping focus on another send', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1366, height: 950 });
+  await p.click('#play');
+  await p.waitForFunction(() => app.ui.snap?.bar >= 1);
+  await p.click('#fxBtn');
+  await expect(p.locator('#pfxS3')).toBeDisabled();
+  await p.locator('#pfxS0').focus();
+  await expect(p.locator('#pfxS0')).toBeFocused();
+  await p.click('#capture');
+  await expect(p.locator('#pad3')).toHaveClass(/living/);
+  await expect(p.locator('#pfxS3')).toBeEnabled();
+  await expect(p.locator('#pfxS3')).toHaveAttribute('aria-label', 'Sound 1');
+  await p.click('#play');
+});

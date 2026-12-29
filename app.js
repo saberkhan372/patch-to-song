@@ -426,6 +426,11 @@ function ratchetTeeth() {
   const song = [['Intro', 0, 8], ['Main', 1, 8], ['Break', 2, 4], ['Return', 1, 4], ['Double', 3, 8], ['Outro', 0, 4]].map(([n, p, b]) => mkPart(n, p, b));
   return { v: 1, title: 'Ratchet Teeth', bpm: 144, swing: 0, patch: clone(p0), pads, pats, acc: [0, 1, 2, 3].map(() => Array(8).fill(0)), song, done: S.done };
 }
+// The song itself, without what differs between two untouched copies: part ids and lesson progress
+function demoText(text) {
+  const s = ensureGroove(JSON.parse(text)); delete s.done; for (const b of s.song || []) delete b.id;
+  return JSON.stringify(s, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
+}
 function loadDemo() {
   stopDare(); // first, so your own version is what comes back
   if (ui.playing) stop(); stopProbe(); closeRewind(); ui.ch = ui.chSnap = null; ui.editingAnc = null;
@@ -434,8 +439,10 @@ function loadDemo() {
     past = [...prev.past, prev.last]; if (past.length > 100) past.shift(); future = [];
     last = prev.last;
   }
-  if (S.title !== 'Ratchet Teeth') keepPrevious('before demo');
-  S = ratchetTeeth(); ui.playPat = ui.editPat = 0; ui.editLock = false; ui.pad = 3; ui.live = false; ui.cable = null;
+  const before = snapshot(JSON.parse(last)); // taken first: building the demo replaces its sounds
+  S = ratchetTeeth();
+  if (libraryReady && demoText(last) !== demoText(JSON.stringify(S))) backups.push({ label: 'before demo', data: before });
+  ui.playPat = ui.editPat = 0; ui.editLock = false; ui.pad = 3; ui.live = false; ui.cable = null;
   renderSharedBar(); commit(); all(); view('song');
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
@@ -482,8 +489,8 @@ function flushSave() { if (saveT) writeWork(); } // call before entering a tempo
 // stays at "work", so opening a pre-library song never rewrites its audio.
 const defaultLibrary = () => ({ version: 1, active: 'work',
   entries: [{ id: 'work', name: 'My first song', revision: 0, updated: 0 }] });
-let projectId = 'work', projectRevision = 0, libraryReady = false;
-let lastStored = null, changingProject = false;
+let projectId = 'work', projectRevision = 0, projectName = 'My first song', libraryReady = false;
+let lastStored = null, changingProject = false, rescueOnly = false, importRun = 0;
 const backups = [];
 function keepPrevious(label, text = last) {
   if (libraryReady) backups.push({ label, data: snapshot(JSON.parse(text)) });
@@ -560,13 +567,13 @@ async function load() {
       entry: book.entries.find(e => e.id === book.active), request: store.get(book.active)
     }));
     const data = request.result;
-    if (data === undefined && !entry.revision && entry.id === 'work') { libraryReady = true; return; }
+    if (data === undefined && !entry.revision && entry.id === 'work') { projectName = entry.name || 'My first song'; libraryReady = true; return; }
     if (!data || data.s?.v !== 1 || !data.smp) throw new Error('Project unreadable');
     Object.assign(smp, data.smp);
     S = ensureGroove(data.s);
     for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++);
     for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid;
-    projectId = entry.id; projectRevision = entry.revision;
+    projectId = entry.id; projectRevision = entry.revision; projectName = entry.name || 'My first song';
     lastStored = last = JSON.stringify(S);
     libraryReady = true;
   } catch { libraryReady = false; }
@@ -2321,7 +2328,7 @@ function pads() {
   }));
   requestAnimationFrame(() => { for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); drawFamilyCords(); });
   document.querySelectorAll('#grid .rname').forEach((b, idx) => b.classList.toggle('sel', idx === ui.pad));
-  renderHandSteps(); renderSlicer();
+  renderHandSteps(); renderSlicer(); if (ui.fxOpen) syncFxSends();
 }
 function drumControls(p) {
   const spec = drumSpecOf(p);
@@ -4095,9 +4102,9 @@ function makeFxNum(id, label, val, stepN, fmt, onVal, onCommit, disabled = false
     onVal(c);
     if (done) onCommit(c);
   };
-  box.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); inp.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId); audio(); from = { x: e.clientX, n: +inp.value, moved: false }; };
+  box.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); inp.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId); audio(); box.dataset.dragging = '1'; from = { x: e.clientX, n: +inp.value, moved: false }; };
   box.onpointermove = e => { if (!from) return; const dx = e.clientX - from.x; if (!from.moved && Math.abs(dx) < 3) return; from.moved = true; const n = Math.max(0, Math.min(1000, from.n + dx * 4.5)); setV(n / 1000, false); if (e.pointerType === 'pen') showTip(e.clientX, e.clientY, `${label} ${out.textContent}`); };
-  box.onpointerup = box.onpointercancel = () => { if (!from) return; const m = from.moved; from = null; clearAim(); if (m) setV(+inp.value / 1000, true); };
+  box.onpointerup = box.onpointercancel = () => { if (!from) return; const m = from.moved; from = null; delete box.dataset.dragging; clearAim(); if (m) setV(+inp.value / 1000, true); };
   inp.oninput = () => setV(+inp.value / 1000, false);
   inp.onchange = () => setV(+inp.value / 1000, true);
   inp.onkeydown = e => {
@@ -4109,15 +4116,44 @@ function makeFxNum(id, label, val, stepN, fmt, onVal, onCommit, disabled = false
   };
   return box;
 }
+function makeFxSendControl(p, i) {
+  const lbl = p ? p.name : 'Pad ' + (i + 1);
+  return makeFxNum('pfxS' + i, lbl, p ? (p.send || 0) : 0, 10, pct,
+    v => dispatchFxAction({ type: 'setPadSend', pad: i, send: v, commitNow: false }),
+    v => dispatchFxAction({ type: 'setPadSend', pad: i, send: v, commitNow: true }),
+    !p);
+}
 function renderFxSends() {
   const row = $('pfxSends'); if (!row) return;
-  row.replaceChildren(...S.pads.map((p, i) => {
+  row.replaceChildren(...S.pads.map((p, i) => makeFxSendControl(p, i)));
+}
+function syncFxSends() { // update open send controls in place so active drags and focus survive pad changes
+  const row = $('pfxSends'); if (!row || row.children.length !== S.pads.length) return renderFxSends();
+  for (let i = 0; i < S.pads.length; i++) {
+    const p = S.pads[i], box = row.children[i], inp = box.querySelector('input');
+    if (!inp) { row.children[i].replaceWith(makeFxSendControl(p, i)); continue; }
+    const hasPad = !!p, hadPad = !inp.disabled;
+    if (hasPad !== hadPad) {
+      const focused = document.activeElement === inp;
+      const next = makeFxSendControl(p, i);
+      box.replaceWith(next);
+      if (focused && hasPad) next.querySelector('input')?.focus({ preventScroll: true });
+      continue;
+    }
     const lbl = p ? p.name : 'Pad ' + (i + 1);
-    return makeFxNum('pfxS' + i, lbl, p ? (p.send || 0) : 0, 10, pct,
-      v => dispatchFxAction({ type: 'setPadSend', pad: i, send: v, commitNow: false }),
-      v => dispatchFxAction({ type: 'setPadSend', pad: i, send: v, commitNow: true }),
-      !p);
-  }));
+    const sp = box.querySelector('span');
+    if (sp && sp.textContent !== lbl) sp.textContent = lbl;
+    if (inp.getAttribute('aria-label') !== lbl) inp.setAttribute('aria-label', lbl);
+    box.title = hasPad ? `Drag sideways or use arrow keys to adjust ${lbl}` : lbl;
+    if (hasPad && !box.dataset.dragging) {
+      const v = Math.max(0, Math.min(1, p.send || 0)), rv = String(Math.round(v * 1000));
+      if (inp.value !== rv) inp.value = rv;
+      const out = box.querySelector('output');
+      if (out) out.textContent = pct(v);
+      inp.setAttribute('aria-valuetext', pct(v));
+      box.classList.toggle('hot', v > 0);
+    }
+  }
 }
 function renderFxBay() {
   const bay = $('fxBay'); if (!bay) return;
@@ -4268,8 +4304,27 @@ $('replayG').onclick = () => {
 };
 /* ---------- My projects ---------- */
 const projectDialog = $('projects');
+function reloadActiveProject() {
+  // Start with a fresh audio engine, tape and undo history, and drop any demo/query URL parameters.
+  history.replaceState(null, '', location.pathname);
+  location.reload();
+}
+function setProjectStorageEnabled(ok) {
+  rescueOnly = !ok;
+  const renameBtn = $('projectForm')?.querySelector('button');
+  if (renameBtn) renameBtn.disabled = !ok;
+  $('newProject').disabled = !ok;
+  $('copyProject').disabled = !ok;
+  $('importProject').disabled = !ok;
+  if (!ok) {
+    $('projectList').replaceChildren();
+    $('otherProjects').hidden = true;
+  }
+}
 function showLibrary(book) {
+  setProjectStorageEnabled(true);
   const current = book.entries.find(e => e.id === projectId);
+  projectName = current.name;
   $('projectName').value = current.name;
   $('projectStatus').textContent = 'Saved here. Anyone using this browser profile can open these songs.';
   const others = book.entries.filter(e => e !== current).sort((a, b) => b.updated - a.updated);
@@ -4283,7 +4338,7 @@ function showLibrary(book) {
   $('otherProjects').hidden = !others.length;
 }
 async function projectAction(kind, id) {
-  if (changingProject) return;
+  if (changingProject || rescueOnly) return;
   const name = $('projectName').value.trim();
   if (!name) { $('projectStatus').textContent = 'Give your current song a name first.'; $('projectName').focus(); return; }
   changingProject = true;
@@ -4308,9 +4363,7 @@ async function projectAction(kind, id) {
       return book;
     });
     if (kind !== 'rename') {
-      // Start with a fresh audio engine, tape and undo history.
-      history.replaceState(null, '', location.pathname);
-      location.reload();
+      reloadActiveProject();
       return;
     }
     showLibrary(book);
@@ -4323,13 +4376,20 @@ async function projectAction(kind, id) {
 }
 $('myProjects').onclick = async () => {
   closeMenu();
-  if (!libraryReady) return note('Projects need browser storage. Your saved songs have not been changed.');
   if (ui.sharedSnap || ui.ch || ui.take || ui.rec || ui.dare || ui.placing || ui.editingAnc || ui.rewind || sl)
     return note('Finish the current recording, preview or edit before opening projects.');
   closeFxBay();
   if (ui.playing) stop();
   const dialog = projectDialog;
   dialog.showModal();
+  if (!libraryReady) {
+    setProjectStorageEnabled(false);
+    $('projectName').value = projectName || 'My first song';
+    $('projectStatus').textContent = 'Unable to save to browser storage. Your current song is still open — use Export file to save a rescue copy.';
+    dialog.removeAttribute('aria-busy');
+    $('exportProject').focus();
+    return;
+  }
   dialog.setAttribute('aria-busy', 'true');
   $('projectStatus').textContent = 'Saving…';
   try {
@@ -4338,11 +4398,18 @@ $('myProjects').onclick = async () => {
     dialog.removeAttribute('aria-busy');
     $('projectName').focus();
   } catch {
-    dialog.close();
-    note('Unable to save. Your current song is still open.');
+    setProjectStorageEnabled(false);
+    $('projectName').value = projectName || 'My first song';
+    $('projectStatus').textContent = 'Unable to save to browser storage. Your current song is still open — use Export file to save a rescue copy.';
+    dialog.removeAttribute('aria-busy');
+    $('exportProject').focus();
   }
 };
 projectDialog.addEventListener('cancel', e => { if (changingProject) e.preventDefault(); });
+projectDialog.addEventListener('close', () => {
+  importRun++;
+  projectDialog.removeAttribute('aria-busy');
+});
 $('closeProjects').onclick = () => { if (!changingProject) projectDialog.close(); };
 $('projectForm').onsubmit = e => { e.preventDefault(); projectAction('rename'); };
 $('newProject').onclick = () => projectAction('new');
@@ -4352,8 +4419,29 @@ $('exportProject').onclick = async () => {
   const status = $('projectStatus');
   status.textContent = 'Exporting…';
   try {
-    if (!await writeWork()) throw new Error('Could not save before export.');
-    const name = $('projectName').value.trim() || 'My song';
+    commit();
+    const typed = $('projectName').value.trim();
+    const name = typed || projectName || 'My song';
+    let savedToStore = false;
+    if (libraryReady && !rescueOnly) {
+      try {
+        if (await writeWork()) {
+          if (typed && typed !== projectName) {
+            const book = await libraryTransaction('readwrite', book => {
+              const entry = book.entries.find(e => e.id === projectId);
+              if (entry && entry.revision === projectRevision) entry.name = typed;
+              return book;
+            });
+            showLibrary(book);
+          }
+          savedToStore = true;
+        } else {
+          setProjectStorageEnabled(false);
+        }
+      } catch {
+        setProjectStorageEnabled(false);
+      }
+    }
     const bytes = ProjectFile.encodeProject(snapshot(JSON.parse(last)), { name, savedAt: Date.now() });
     const filename = ProjectFile.fileName(name);
     const blob = new Blob([bytes], { type: ProjectFile.MIME });
@@ -4367,35 +4455,45 @@ $('exportProject').onclick = async () => {
       }
     } catch (e) { if (e?.name === 'AbortError') { status.textContent = 'Export canceled.'; return; } }
     if (!shared) browserSave({ filename, data: blob });
-    status.textContent = `Exported ${filename} (${sizeLabel}).`;
+    status.textContent = savedToStore
+      ? `Exported ${filename} (${sizeLabel}).`
+      : `Exported rescue copy ${filename} (${sizeLabel}). Browser storage could not save.`;
   } catch (e) {
     status.textContent = e instanceof ProjectFile.ProjectError ? e.message : 'Could not export this project.';
   }
 };
 $('importProject').onclick = () => {
-  if (changingProject || typeof ProjectFile === 'undefined') return;
+  if (changingProject || rescueOnly || typeof ProjectFile === 'undefined') return;
   $('importProjectFile').value = '';
   $('importProjectFile').click();
 };
 $('importProjectFile').onchange = async e => {
   const file = e.target.files?.[0];
-  if (!file || changingProject || typeof ProjectFile === 'undefined') return;
+  if (!file || changingProject || rescueOnly || typeof ProjectFile === 'undefined') return;
   const status = $('projectStatus');
+  if (Number.isFinite(file.size) && file.size > ProjectFile.LIMITS.bytes) {
+    status.textContent = new ProjectFile.ProjectError('too-big').message;
+    return;
+  }
+  const myRun = ++importRun;
   projectDialog.setAttribute('aria-busy', 'true');
   status.textContent = 'Checking project file…';
   try {
     const buf = await file.arrayBuffer();
+    if (myRun !== importRun || !projectDialog.open) return;
     const { meta, data } = ProjectFile.decodeProject(buf);
     if (!await writeWork()) throw new Error('Could not save current song before import.');
+    if (myRun !== importRun || !projectDialog.open) return;
     changingProject = true;
     await libraryTransaction('readwrite', (book, store) => {
       const entry = addProject(book, store, meta.name, data);
       book.active = entry.id;
       return entry;
     });
-    location.reload();
+    reloadActiveProject();
   } catch (err) {
     changingProject = false;
+    if (myRun !== importRun || !projectDialog.open) return;
     projectDialog.removeAttribute('aria-busy');
     status.textContent = err instanceof ProjectFile.ProjectError ? err.message : 'Could not open that project file.';
   }
@@ -5508,9 +5606,15 @@ document.fonts?.ready.then(() => { wires(); drawLiveTape(ui.snap); drawFamilyCor
 all(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   ui.ready = true;
   const sh = decodeSongUrl(location.hash), pz = !sh && decodePuzzle(location.hash);
+  const params = new URLSearchParams(location.search);
   if (sh) loadSharedSong(sh);
   else if (pz) { all(); openFriendPuzzle(pz); }
-  else if (new URLSearchParams(location.search).get('demo') === 'ratchet-teeth') loadDemo();
+  else if (params.get('demo') === 'ratchet-teeth') {
+    params.delete('demo');
+    const qs = params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    loadDemo();
+  }
   else { all(); badLink(); if (!libraryReady) note("Unable to open storage. This session will not overwrite saved work."); }
 });
 function badLink() {
