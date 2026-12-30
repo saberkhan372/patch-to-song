@@ -10,9 +10,9 @@ let styleRefCount = 0;
 
 const CSS = `
 .p2s-pair{
-  --pp-bg:var(--s-field, #D8D1BF);
-  --pp-plate:var(--s-plate, #F4F0E5);
-  --pp-panel:var(--s-bench, #B9B09B);
+  --pp-bg:var(--s-field, #B6BDB8);
+  --pp-plate:var(--s-plate, #F6F1E4);
+  --pp-panel:var(--s-well, #C7CCC6);
   --pp-line:var(--i-rule, #635D4F);
   --pp-hair:var(--i-hair, #A69E8B);
   --pp-stock:var(--s-stock, #FBF9F3);

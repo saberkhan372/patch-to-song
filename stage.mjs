@@ -9,6 +9,7 @@ const PLAYER_ROUTES = {
   key: { module: 'osc', color: 'var(--time)' },
   synth: { module: 'filter', label: 'Synth', color: 'var(--mod)' },
   fx: { module: 'fx', label: 'Pad FX', color: 'var(--ok)' },
+  padFx: { module: 'fx', label: 'Pad FX', color: 'var(--ok)' },
   mix: { module: 'out', label: 'Mix', color: 'var(--mod)' },
 };
 const playerCode = id => id === 'mac' ? 'Mac' : id.toUpperCase();

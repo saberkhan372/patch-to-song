@@ -1935,16 +1935,23 @@ function traceModule(root) {
   if (activeTrace) say(`Tracing ${activeTrace.summary}`);
   pushStage(true);
 }
+let traceX = 0, traceY = 0;
 function startTraceHold(e) {
   if (e.button !== 0 || tracePointer != null || e.target.closest('button, select, input, .seq-tools, .fx-btn, .srcbadge')) return;
   const id = e.currentTarget.closest('.mod').id.slice(2);
-  tracePointer = e.pointerId;
+  tracePointer = e.pointerId; traceX = e.clientX; traceY = e.clientY;
   if (e.shiftKey) traceModule(id);
   else traceTimer = setTimeout(() => traceModule(id), 180);
 }
-function endTraceHold(e) {
-  if (tracePointer === e.pointerId) traceModule(null);
+function moveTraceHold(e) {
+  if (tracePointer === e.pointerId && !activeTrace && Math.hypot(e.clientX - traceX, e.clientY - traceY) >= 8) {
+    clearTimeout(traceTimer); tracePointer = null;
+  }
 }
+function endTraceHold(e) {
+  if (tracePointer === e.pointerId) { clearTimeout(traceTimer); traceModule(null); }
+}
+addEventListener('pointermove', moveTraceHold, true);
 addEventListener('pointerup', endTraceHold, true);
 addEventListener('pointercancel', endTraceHold, true);
 addEventListener('blur', () => traceModule(null));
@@ -3359,10 +3366,14 @@ $('slSnap').onclick = $('tapeSnap').onclick = () => setSnap(!ui.snapOn);
 
 function launchPat(i, remote = false) {
   if (!remote) remoteHost?.localCue();
+  if (ui.playing && ui.mode === 'song') {
+    if (!remote) { ui.editPat = i; pattern(); say(`Editing Pattern ${'ABCD'[i]} while the song plays.`); }
+    return;
+  }
   if (ui.playing && ui.mode === 'loop') {
     send({ t: 'queue', pat: i });
     ui.queued = i === ui.playPat ? null : i; patternChrome();
-    say(`Pattern ${'ABCD'[i]} starts next bar.`);
+    say(ui.queued == null ? `Staying on Pattern ${'ABCD'[i]}.` : `Pattern ${'ABCD'[i]} starts next bar.`);
   } else {
     ui.playPat = ui.editPat = i; pattern();
   }
@@ -3425,7 +3436,7 @@ function samples(e) {
 }
 
 // Only guard editing surfaces. The other hand can still play keys, pads and cues.
-const drawingSurface = '#mods canvas,.num,.mvpad,#edit canvas,#slWave,#slMap,#perfXY,#liveTape,#bigTape,#grid [data-s],#handSteps [data-hs]';
+const drawingSurface = '#mods canvas,.num,.mvpad,#edit canvas,#slWave,#slMap,#perfXY,#liveTape,#bigTape,#grid [data-s],#handSteps [data-hs],#wireModeBtn,#patJunction,.mod h3';
 let penContact = null;
 const ignoredTouches = new Set();
 function penGuard(e) {
@@ -6276,8 +6287,13 @@ performSurface = (() => {
     button.setAttribute('aria-pressed', 'false');
     if (typeof input === 'number' && button.hasPointerCapture?.(input)) button.releasePointerCapture(input);
     if (!perfXYDown) {
-      perfFilterOn = false;
-      send({ t: 'perf', on: false });
+      if (ui.perfHold) {
+        perfFilterOn = true;
+        send({ t: 'perf', on: true, ...wholeMix(perfX, perfY) });
+      } else {
+        perfFilterOn = false;
+        send({ t: 'perf', on: false });
+      }
     }
     readout();
   }
@@ -6517,8 +6533,9 @@ performSurface = (() => {
       });
     },
     fill(down) {
-      if (down) startFill('remote');
-      else if (fillBy === 'remote') endFill();
+      if (down) return startFill('remote');
+      if (fillBy === 'remote') endFill();
+      return false;
     },
     mix(down, x, y) {
       if (perfFilterOn) return false;
@@ -7014,9 +7031,12 @@ function stageSnapshot() {
     return { id: c, from: o, to: i, label: `${portName(o)} → ${portName(i)}`, role, temp: tempSet.has(c), muted: mutedCable === c };
   });
   const macAct = [];
-  if (ui.playing && $('deskFill')?.getAttribute('aria-pressed') === 'true') macAct.push({ kind: 'fill', label: 'Fill' });
+  const remFill = !!performSurface?.remote?.state?.().fill;
+  if (ui.playing && !remFill && $('deskFill')?.getAttribute('aria-pressed') === 'true') macAct.push({ kind: 'fill', label: 'Fill' });
   const mixVal = $('deskMixVal')?.textContent || '';
-  if (mixVal && mixVal !== 'Bypassed') macAct.push({ kind: 'mix', label: 'Live Mix · ' + mixVal });
+  if (activeCabLever === 'brake') macAct.push({ kind: 'mix', label: 'Air-Brake · ' + mixReadout(cabPresets.brake) });
+  else if (activeCabLever === 'wash') macAct.push({ kind: 'mix', label: 'Steam Wash · ' + mixReadout(cabPresets.wash) });
+  else if (mixVal && mixVal !== 'Bypassed') macAct.push({ kind: 'mix', label: 'Live Mix · ' + mixVal });
   if (held.size) macAct.push({ kind: 'key', label: noteName([...held].at(-1)) });
   const remAct = [];
   if (remoteLeadKey != null) remAct.push({ kind: 'key', label: noteName(remoteLeadKey) });

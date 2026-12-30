@@ -15,14 +15,14 @@ test.beforeAll(async () => {
   server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
     const file = path === '/' ? '/index.html' : path;
-    if (!['/index.html', '/theme.css', '/engine.js', '/app.js', '/track-diagram.mjs', '/marey-score.mjs'].includes(file)) return res.writeHead(404).end();
+    if (!['/index.html', '/theme.css', '/engine.js', '/app.js', '/project-file.js', '/track-diagram.mjs', '/marey-score.mjs'].includes(file)) return res.writeHead(404).end();
     res.setHeader('Content-Type', file.endsWith('js') ? 'text/javascript' : file.endsWith('css') ? 'text/css' : 'text/html');
     res.end(await readFile(new URL('..' + file, import.meta.url)));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = 'http://127.0.0.1:' + server.address().port + '/';
 });
-test.afterAll(() => server.close());
+test.afterAll(() => { server.closeAllConnections?.(); server.close(); });
 
 const ready = (p) => p.waitForFunction(() => window.app?.ui.ready);
 async function open(p, hash = '') {
