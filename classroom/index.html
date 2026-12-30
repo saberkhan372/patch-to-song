@@ -27,6 +27,11 @@
 <li class="row"><div><h3><span class="num" aria-hidden="true">2</span>Catch</h3><p>The app is always listening. When you hear something you like, press <b>Catch</b> to keep it.</p></div><div><img class="shot" src="lab/catch-close.png" alt="The Catch button at the end of the row of pads" width="465" height="78" loading="lazy"></div></li>
 <li class="row"><div><h3><span class="num" aria-hidden="true">3</span>Song</h3><p>Put your sounds in patterns, then line the patterns up into a one-minute song.</p></div><div><img class="shot" src="lab/08-song.png" alt="The Song screen. Intro, Build, Main and Ending sit in a row, and Sound 1 and Sound 2 each have a strip" width="862" height="520" loading="lazy"></div></li>
 </ol></section>
+<section class="panel" id="signal-box">
+<h2>Try the Signal Box</h2>
+<p>This is the same signal diagram the app draws. Each box is one part of the instrument, and every cable is a signalled stretch of track. Click any box to follow the signal through the whole patch, both ways.</p>
+<div data-signal-demo="patch" data-preset="rubber"></div>
+</section>
 <div class="who"><section class="panel"><h2>Students</h2><p>Twelve short steps, from your first sound to a finished song.</p><a class="btn btn-dark" href="student-lab.html">Open the Student Lab</a></section><section class="panel"><h2>Teachers</h2><p>A 45-minute plan, three demos, and fixes for common mix-ups.</p><a class="btn btn-dark" href="teacher-guide.html">Open the Teacher Guide</a></section><section class="panel"><h2>Playful Patching &amp; Jam</h2><p>Six short labs for Drum/Lead Lab, held &amp; wild cables, Sequencer Accent, Tone+Noise snares, Wander beats, and Stage View.</p><a class="btn btn-dark" href="playful-patching-lessons.html">Open the Six Labs</a></section></div>
 <section class="panel row ipad" id="ipad"><div><h2>Have an iPad and a Pencil?</h2><p>Paint a beat in one stroke. Press harder to make a hit louder. Squeeze a moment of sound until it buzzes.</p><div class="btns"><a class="btn btn-dark" href="ipad-lab.html">Try the five tutorials</a><a class="btn" href="ipad-lessons.html">See four lessons</a></div></div><div><video class="shot" src="ipad/2-press.mp4" poster="ipad/2-press.webp" width="968" height="732" playsinline preload="metadata" aria-label="A Pencil slides across the Hi-hat row and presses harder on boxes 1, 5, 9 and 13. Those boxes get a gold edge and sound louder."></video><button type="button" class="btn watch">▶ Watch a Pencil paint a beat</button></div></section>
 <footer><span>Patch to Song Classroom</span><a href="troubleshooting.html">Something not working? Try the fix sheet</a></footer>
@@ -36,5 +41,6 @@ document.querySelectorAll('.watch').forEach(b=>{const v=b.previousElementSibling
 document.querySelectorAll('video').forEach(v=>{v.addEventListener('play',()=>v.controls=true);v.addEventListener('ended',()=>v.controls=false)});const media=[...document.querySelectorAll('audio,video')];media.forEach(m=>m.addEventListener('play',()=>media.forEach(o=>o!==m&&o.pause())));
 
 </script>
+<script type="module" src="signal-diagrams.mjs"></script>
 </body>
 </html>
