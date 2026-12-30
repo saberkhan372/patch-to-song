@@ -1,3 +1,18 @@
+/* When the web font cannot load (offline, or a network that blocks it), a common font
+   scaled to the same width stands in. Without it, wide system fonts overflow the bars. */
+@font-face {
+  font-family: "Familjen Stand-in";
+  src: local("Arial"), local("Liberation Sans"), local("Arimo"), local("Roboto");
+  font-weight: 400;
+  size-adjust: 95%;
+}
+@font-face {
+  font-family: "Familjen Stand-in";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold"), local("Roboto Bold");
+  font-weight: 700;
+  size-adjust: 92%;
+}
+
 :root {
   color-scheme: light;
 
@@ -49,7 +64,7 @@
   --plate-rule: inset 0 0 0 2px var(--s-plate), inset 0 0 0 3px var(--i-hair);
   --plate-rule-tight: inset 0 0 0 2px var(--s-plate), inset 0 0 0 2.75px var(--i-hair);
 
-  --font-ui: "Familjen Grotesk", system-ui, sans-serif;
+  --font-ui: "Familjen Grotesk", "Familjen Stand-in", system-ui, sans-serif;
   --font-manual: "Source Serif 4", Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 

@@ -24,3 +24,5 @@ Keep the integrated prototype and both agent snapshots side by side on dev/remot
 2026-12-30 — Place the filter gate in the Perform yard one bar after a sound is heard. In a loop the same sound is playing again as the first one passes the gate, so the measured effect of the filter can be drawn on it. During a change of pattern the two differ for up to one bar.
 
 2026-12-30 — Keep held tracks and song jumps out of the saved song. They belong to a performance, and a song link should always sound the same.
+
+2026-12-30 — When the web font cannot load, use a common font scaled to its width (`Familjen Stand-in` in theme.css). Without it, a wide system font pushed the Perform buttons over each other, which is why three tests failed on GitHub and passed on the Mac.

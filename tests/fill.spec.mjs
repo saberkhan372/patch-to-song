@@ -115,3 +115,7 @@ test('On a narrow phone the Perform bar stays two rows, and the cover is still i
     await expect(p.locator('#coverBtn')).toBeVisible();
   }
 });
+
+test('When the web font is blocked, a stand-in of the same width loads in both weights', async ({ page: p }) => {
+  expect(await p.evaluate(async () => (await Promise.all([500, 700].map((w) => document.fonts.load(`${w} 16px "Familjen Stand-in"`)))).map((f) => f.map((x) => x.weight + ' ' + x.status)))).toEqual([['400 loaded'], ['700 loaded']]);
+});
