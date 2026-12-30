@@ -1,8 +1,17 @@
 // Watch-only classroom / projector Stage View for Patch to song.
 // Receives read-only live snapshots over BroadcastChannel('patch-to-song-stage').
 
+import { createPatchTrackDiagram, createPatternJunctionDiagram } from './track-diagram.mjs';
+
 export const STAGE_CHANNEL = 'patch-to-song-stage';
 const PATS = ['A', 'B', 'C', 'D'];
+const PLAYER_ROUTES = {
+  key: { module: 'osc', color: 'var(--time)' },
+  synth: { module: 'filter', label: 'Synth', color: 'var(--mod)' },
+  fx: { module: 'fx', label: 'Pad FX', color: 'var(--ok)' },
+  mix: { module: 'out', label: 'Mix', color: 'var(--mod)' },
+};
+const playerCode = id => id === 'mac' ? 'Mac' : id.toUpperCase();
 
 function el(tag, attrs = {}, ...kids) {
   const node = document.createElement(tag);
@@ -41,25 +50,19 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
 
   // Patterns + 16-step beat bar
   const patMeta = el('span', { className: 'st-meta', textContent: 'Stopped' });
-  const patTiles = PATS.map(letter => {
-    const tag = el('span', { className: 'st-pat-tag' });
-    const tile = el(
-      'div',
-      { className: 'st-pat', 'data-pat': letter },
-      el('span', { className: 'st-pat-l', textContent: letter }),
-      tag,
-    );
-    tile._tag = tag;
-    return tile;
-  });
+  const junctionBox = el('div', { className: 'st-diagram st-junction' });
   const stepCells = Array.from({ length: 16 }, (_, i) =>
-    el('div', { className: 'st-step' + (i % 4 === 0 ? ' beat' : ''), 'data-step': i }),
+    el('div', {
+      className: 'st-step' + (i % 4 === 0 ? ' beat' : ''),
+      'data-step': i,
+      textContent: i % 4 === 0 ? i / 4 + 1 : '',
+    }),
   );
   const grooveCard = el(
     'section',
     { className: 'st-card', 'aria-label': 'Pattern and beat' },
     el('div', { className: 'st-card-head' }, el('h2', { className: 'st-card-title', textContent: 'Pattern & Beat' }), patMeta),
-    el('div', { className: 'st-pats' }, ...patTiles),
+    junctionBox,
     el('div', { className: 'st-steps', 'aria-hidden': 'true' }, ...stepCells),
   );
 
@@ -67,12 +70,14 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
   const presetName = el('h3', { className: 'st-preset', textContent: 'Open Patch to song on the Mac' });
   const cableCount = el('span', { className: 'st-meta', textContent: '0 cables' });
   const synthTags = el('div', { className: 'st-synth-tags' });
+  const diagramBox = el('div', { className: 'st-diagram st-network' });
   const cablesBox = el('div', { className: 'st-cables' });
   const patchCard = el(
     'section',
     { className: 'st-card st-patch-card', 'aria-label': 'Active patch' },
     el('div', { className: 'st-card-head' }, el('h2', { className: 'st-card-title', textContent: 'Active Patch' }), cableCount),
     el('div', { className: 'st-patch-row' }, presetName, synthTags),
+    diagramBox,
     cablesBox,
   );
 
@@ -88,8 +93,11 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
 
   const grid = el('div', { className: 'st-grid' }, grooveCard, patchCard, playersCard);
   root.replaceChildren(top, grid);
+  const patchDiagram = createPatchTrackDiagram(diagramBox);
+  const junctionDiagram = createPatternJunctionDiagram(junctionBox, { interactive: false });
 
   let lastUpdate = 0;
+  let lastSnapshot = null;
 
   function renderPlayers(players = []) {
     const list = players.length
@@ -117,7 +125,7 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
             'div',
             { className: 'st-p-head' },
             el('span', { className: 'st-p-name', textContent: p.name }),
-            el('span', { className: 'st-p-role', textContent: p.online ? p.role : 'Offline' }),
+            el('span', { className: 'st-p-role', textContent: `${playerCode(p.id)} · ${p.online ? p.role : 'Offline'}` }),
           ),
           el('div', { className: 'st-p-badges' }, ...badges),
         );
@@ -128,33 +136,31 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
   function apply(snap) {
     if (!snap || typeof snap !== 'object') return;
     lastUpdate = Date.now();
+    lastSnapshot = snap;
+    render(snap);
+  }
+
+  function render(snap) {
     const playing = !!snap.playing;
-    const mode = snap.mode === 'song' ? 'Song' : 'Loop';
+    const mode = snap.mode === 'song' ? 'song' : 'loop';
     statusPill.className = 'st-pill ' + (playing ? 'live' : 'wait');
-    statusTxt.textContent = playing ? `Live · ${mode}` : `Connected · Stopped`;
+    statusTxt.textContent = playing ? `Live · ${mode === 'song' ? 'Song' : 'Loop'}` : 'Connected · Stopped';
     bpmPill.textContent = Number.isFinite(snap.bpm) ? `${Math.round(snap.bpm)} BPM` : '— BPM';
     scalePill.textContent = snap.scaleName || 'Minor';
 
-    const cur = Number.isInteger(snap.current) ? snap.current : 0;
-    const q = Number.isInteger(snap.queued) ? snap.queued : null;
+    const current = Number.isInteger(snap.current) && PATS[snap.current] ? snap.current : 0;
+    const queued = Number.isInteger(snap.queued) && PATS[snap.queued] && snap.queued !== current ? snap.queued : null;
+    const fill = !!snap.fill;
     patMeta.textContent = !playing
       ? 'Stopped'
-      : q !== null && q !== cur
-        ? `Playing ${PATS[cur]} → ${PATS[q]} next bar`
-        : `Playing ${PATS[cur]}${snap.fill ? ' · FILL' : ''}`;
+      : queued !== null
+        ? `Playing ${PATS[current]} → ${PATS[queued]} next bar`
+        : `Playing ${PATS[current]}${fill ? ' · FILL' : ''}`;
 
-    patTiles.forEach((tile, i) => {
-      const isCur = i === cur;
-      const isQ = q === i && !isCur;
-      tile.classList.toggle('is-current', isCur);
-      tile.classList.toggle('is-queued', isQ);
-      tile._tag.textContent = isCur ? (playing ? 'PLAYING' : 'SELECTED') : isQ ? 'NEXT BAR' : '';
-    });
-
-    const step16 = playing && Number.isInteger(snap.step) ? ((snap.step % 16) + 16) % 16 : -1;
+    const step = playing && Number.isInteger(snap.step) && snap.step >= 0 ? snap.step % 16 : -1;
     stepCells.forEach((cell, i) => {
-      cell.classList.toggle('is-now', i === step16);
-      cell.classList.toggle('is-fill', !!snap.fill && i >= 12);
+      cell.classList.toggle('is-now', i === step);
+      cell.classList.toggle('is-fill', fill && i >= 12);
     });
 
     presetName.textContent = snap.preset || 'Custom patch';
@@ -172,7 +178,28 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
       ),
     );
 
-    renderPlayers(snap.players);
+    const players = Array.isArray(snap.players) ? snap.players : [];
+    const modules = {};
+    let actor = null;
+    for (const player of players) {
+      const code = playerCode(player.id);
+      for (const activity of Array.isArray(player.active) ? player.active : []) {
+        if (activity.kind === 'fill') actor ??= code;
+        const route = PLAYER_ROUTES[activity.kind];
+        if (route && !modules[route.module]) {
+          modules[route.module] = { label: `${code} · ${route.label || activity.label}`, color: route.color };
+        }
+      }
+    }
+    junctionDiagram.update({ playing, mode, current, queued, step, fill, actor });
+    patchDiagram.update({
+      playing,
+      cables: cables.filter(c => typeof c.from === 'string' && typeof c.to === 'string'),
+      fxActive: !!snap.fxActive,
+      preset: presetName.textContent,
+      highlights: { modules },
+    });
+    renderPlayers(players);
   }
 
   renderPlayers();
@@ -191,11 +218,11 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
   }
 
   const staleTimer = setInterval(() => {
-    if (lastUpdate && Date.now() - lastUpdate > 4000) {
+    if (lastSnapshot && Date.now() - lastUpdate > 4000) {
+      render({ ...lastSnapshot, playing: false, queued: null, fill: false, players: [] });
+      lastSnapshot = null;
       statusPill.className = 'st-pill wait';
       statusTxt.textContent = 'Waiting for Mac session…';
-      stepCells.forEach(c => { c.classList.remove('is-now', 'is-fill'); });
-      playersWrap.querySelectorAll('.st-player.is-active').forEach(p => p.classList.remove('is-active'));
     }
   }, 1500);
 
@@ -205,6 +232,8 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
       clearInterval(staleTimer);
       clearInterval(helloTimer);
       bc?.close();
+      patchDiagram.destroy();
+      junctionDiagram.destroy();
     },
   };
 }

@@ -13,7 +13,7 @@ export const test = base.extend({
   appURL: [
     async ({}, use) => {
       const files = new Map();
-      for (const name of ['index.html', 'theme.css', 'engine.js', 'project-file.js', 'app.js', 'remote-host.mjs', 'remote-client.mjs', 'remote-panel.mjs', 'controller.html', 'stage.html', 'stage.mjs']) {
+      for (const name of ['index.html', 'theme.css', 'engine.js', 'project-file.js', 'app.js', 'remote-host.mjs', 'remote-client.mjs', 'remote-panel.mjs', 'controller.html', 'stage.html', 'stage.mjs', 'track-diagram.mjs']) {
         files.set('/' + name, await readFile(new URL('../' + name, import.meta.url)));
       }
       const server = createServer((req, res) => {
@@ -27,6 +27,7 @@ export const test = base.extend({
       try {
         await use('http://127.0.0.1:' + server.address().port + '/');
       } finally {
+        server.closeAllConnections?.();
         server.close();
       }
     },
