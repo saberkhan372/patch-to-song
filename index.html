@@ -64,6 +64,9 @@ body[data-view=pads] header h1::after{content:"Pattern Schedule"}
 body[data-view=song] header h1::after{content:"Song Timetable"}
 body[data-view=perform] header h1::after{content:"Perform Stage"}
 header button,header select{min-height:40px;padding:0 10px;white-space:nowrap;font-weight:600;background:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line);box-shadow:0 2px 0 #0D1013}
+/* Phase 5 subtraction: quiet secondary masthead tools so Play, Views, and Presets command the eye */
+header #dareBtn,header #wideBtn,header #undo,header #earBtn,header details.more summary{background:transparent;color:var(--s-bench-soft);border-color:rgba(181,191,199,.22);box-shadow:none}
+header #dareBtn:hover:not(:disabled),header #wideBtn:hover:not(:disabled),header #undo:hover:not(:disabled),header #earBtn:hover:not(:disabled),header details.more summary:hover{background:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line)}
 header button[aria-pressed=true]{background:var(--s-plate);color:var(--i-full);border-color:var(--s-plate);box-shadow:inset 0 2px 4px rgba(0,0,0,.28)}
 header select{height:40px;line-height:38px;padding:0 24px 0 10px;background-color:var(--s-bench-2);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23F5F1E6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
 header select option{background:#1C2226;color:#F5F1E6}
@@ -258,8 +261,9 @@ body.dare-solved #dareBar,#dareBar[data-aspect=clear]{border-top-color:var(--tim
 /* Recessed dark-slate interlocking switchyard: cables glow like real signalbox routes */
 #patchBay{flex:1 1 78px;min-height:46px;margin:2px 2px;border-radius:var(--r-screen);background-color:#1A2127;background-image:linear-gradient(to bottom,transparent calc(50% - 1px),rgba(244,200,59,.42) calc(50% - 1px),rgba(244,200,59,.42) calc(50% + 1px),transparent calc(50% + 1px)),repeating-linear-gradient(to bottom,rgba(165,185,200,.18) 0,rgba(165,185,200,.18) 1px,transparent 1px,transparent 12px);background-repeat:no-repeat,repeat;border:1.5px solid #0D1115;box-shadow:inset 0 3px 10px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;pointer-events:none;position:relative;transition:background-color .45s ease,border-color .45s ease}
 #patchBay span{font:700 var(--t4)/1 var(--font-mono);letter-spacing:.2em;text-transform:uppercase;color:#E2DDD0;opacity:.92;background:#11161A;padding:3px 10px;border:1px solid #52606C;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.5)}
-#wireModeBtn{position:relative;margin-left:8px;z-index:5;pointer-events:auto;min-height:32px;padding:0 9px;font-size:var(--t4);font-weight:700}
-#wireModeBtn[aria-pressed=true]{background:var(--mod);color:var(--ink)}
+#wireModeBtn{position:relative;margin-left:8px;z-index:5;pointer-events:auto;min-height:32px;padding:0 9px;font-size:var(--t4);font-weight:700;background:#14191E;color:#C5CFD8;border-color:#3A4652;box-shadow:none}
+#wireModeBtn:hover:not([aria-pressed=true]){background:#1F2730;color:#F5F1E6;border-color:#6B7A88}
+#wireModeBtn[aria-pressed=true]{background:var(--mod);color:var(--ink);border-color:var(--mod-edge)}
 #mods.track-mode #patchBay{background-image:linear-gradient(#5EB9F022 1px,transparent 1px),linear-gradient(90deg,#5EB9F022 1px,transparent 1px);background-size:12px 12px;background-repeat:repeat}
 #rowBot{position:relative;flex:0 1 218px;min-height:192px;display:grid;grid-template-columns:1.34fr 1.34fr 1.34fr .86fr .56fr;grid-template-rows:minmax(0,1fr);gap:8px}
 /* Heavy machined audio bus bar threading Osc -> Filter -> Space -> Amp -> Out */
@@ -403,8 +407,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #cablePop .xbtn,#wildPop .xbtn{padding:0 5px;background:none;border:0;color:var(--s-bench-soft);font-size:var(--t2);min-height:26px}
 #cablePop #probeScope{width:68px;height:22px}
 #wildPop small{color:var(--s-bench-soft);font-weight:500;max-width:210px;overflow:hidden;text-overflow:ellipsis}
-#wildBtn{position:absolute;right:10px;z-index:8;transform:translateY(-50%);min-height:26px;padding:0 9px;border-radius:999px;font-size:var(--t4);font-weight:700;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip);pointer-events:auto;white-space:nowrap}
-#wildBtn:hover{background:#FFF9EA;border-color:var(--time-edge)}
+#wildBtn{position:absolute;right:10px;z-index:8;transform:translateY(-50%);min-height:26px;padding:0 9px;border-radius:999px;font-size:var(--t4);font-weight:700;background:#14191E;color:#C5CFD8;border:1px solid #3A4652;box-shadow:none;pointer-events:auto;white-space:nowrap}
+#wildBtn:hover{background:#1F2730;color:var(--time);border-color:var(--time)}
 @media(max-width:560px){#cablePop #probeScope,#wildPop small{display:none}#cablePop,#wildPop{gap:4px;padding:3px 6px}#cablePop button,#wildPop button{padding:0 6px}}
 
 /* Sequencer vertical faders */
@@ -473,6 +477,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #patJunction[hidden]{display:none}
 #patJunction svg{display:block;width:100%;height:100%}
 #patTools{gap:5px;flex-wrap:wrap}
+#patTools button:not([aria-pressed=true]){background:var(--s-plate);border-color:var(--i-hair);box-shadow:none}
+#patTools button:not([aria-pressed=true]):hover:not(:disabled){background:var(--s-stock);border-color:var(--i-rule)}
 #patTools .sw-num{flex:0 0 auto;min-width:56px;min-height:36px;padding:2px 6px}
 #accBrush,#fxStepBrush,#wanderBtn{min-height:36px;padding:0 9px;font-size:var(--t3);font-weight:700}
 #accBrush[aria-pressed=true]{background:var(--ink);color:var(--time);border-color:var(--ink)}
@@ -622,7 +628,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #familyCords circle{pointer-events:none}
 .pad{position:relative;height:62px;min-height:48px;border-radius:var(--r-key);background:var(--screen);color:var(--screen-ink);border:1.5px solid var(--screen-line);text-align:left;padding:5px 7px;display:flex;flex-direction:column;justify-content:space-between;font-weight:700;font-size:var(--t3);line-height:1.05;touch-action:none;overflow:hidden;box-shadow:0 3px 0 var(--screen-lip),inset 0 1px 0 #ffffff1c;transition:transform .09s ease,box-shadow .09s ease,border-color .14s ease,filter .12s ease}
 .pad:active,.pad.pressed{transform:translateY(2px);box-shadow:0 1px 0 var(--screen-lip)}
-.pad.empty{background:#2C343B;color:#A8B2BA;border-color:#4A5661;font-weight:600;box-shadow:inset 0 2px 4px rgba(0,0,0,.35)}
+.pad.empty{background:#232A30;color:#8D99A4;border-color:#38434D;font-weight:600;box-shadow:inset 0 2px 4px rgba(0,0,0,.35)}
 .pad.print{background:#2D2926;border:1.5px dashed #9D9382;box-shadow:0 3px 0 #1A1715,inset 0 0 0 1px #ffffff0e}
 .pad.print::before,.pad.print::after{content:"";position:absolute;width:16px;height:6px;background:#EAE6DAbb;z-index:2;pointer-events:none}
 .pad.print::before{top:2px;left:-4px;transform:rotate(-32deg)}
