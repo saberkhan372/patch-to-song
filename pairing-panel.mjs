@@ -10,17 +10,32 @@ let styleRefCount = 0;
 
 const CSS = `
 .p2s-pair{
-  --pp-bg:#EAE6DA;--pp-plate:#F5F2EA;--pp-panel:#DFDACB;--pp-line:#C4BDA8;
-  --pp-ink:#201F1D;--pp-soft:#59554C;--pp-lip:#B3AC98;
-  --pp-screen:#1E1A22;--pp-screen-ink:#F7F2EB;--pp-screen-line:#352F3C;
-  --pp-time:#F4C83B;--pp-time-edge:#C79E1E;
-  --pp-mod:#5EB9F0;--pp-sound:#FF6E50;--pp-sound-edge:#C94930;--pp-sound-lip:#B53E26;
-  --pp-ok:#2FB36D;--pp-danger:#DC3848;--pp-danger-edge:#A52230;
+  --pp-bg:var(--s-field, #D8D1BF);
+  --pp-plate:var(--s-plate, #F4F0E5);
+  --pp-panel:var(--s-bench, #B9B09B);
+  --pp-line:var(--i-rule, #635D4F);
+  --pp-hair:var(--i-hair, #A69E8B);
+  --pp-stock:var(--s-stock, #FBF9F3);
+  --pp-ink:var(--i-full, #1A1916);
+  --pp-soft:var(--i-soft, #575247);
+  --pp-lip:var(--lip, #8E8673);
+  --pp-screen:var(--s-gauge, #18161E);
+  --pp-screen-ink:var(--screen-ink, #F7F2EB);
+  --pp-screen-line:var(--screen-line, #363040);
+  --pp-time:var(--time, #F4C83B);
+  --pp-time-edge:var(--time-edge, #B88F14);
+  --pp-mod:var(--mod, #5EB9F0);
+  --pp-sound:var(--sound, #FF6E50);
+  --pp-sound-edge:var(--sound-edge, #C94930);
+  --pp-sound-lip:var(--sound-lip, #A6351E);
+  --pp-ok:var(--ok, #2A7B52);
+  --pp-danger:var(--danger, #C82838);
+  --pp-danger-edge:var(--danger-edge, #931B27);
   --pp-r-panel:12px;--pp-r-key:9px;--pp-r-screen:8px;
   box-sizing:border-box;
   width:100%;max-width:100%;
   color:var(--pp-ink);
-  font:500 14px/1.4 "Familjen Grotesk",system-ui,-apple-system,sans-serif;
+  font:500 14px/1.4 var(--font-ui, "Familjen Grotesk", system-ui, sans-serif);
   -webkit-tap-highlight-color:transparent;
   container-type:inline-size;
   container-name:p2spair;
@@ -43,9 +58,9 @@ const CSS = `
   display:flex;flex-direction:column;gap:12px;
   padding:16px;
   background:var(--pp-plate);
-  border:1.5px solid var(--pp-line);
+  border:var(--w-frame, 1.5px) solid var(--pp-line);
   border-radius:var(--pp-r-panel);
-  box-shadow:0 3px 0 var(--pp-lip),0 10px 28px rgba(30,26,34,.10);
+  box-shadow:inset 0 0 0 var(--w-hair, .75px) var(--pp-hair),0 3px 0 var(--pp-lip),0 10px 28px rgba(30,26,34,.10);
   overflow-wrap:anywhere;
 }
 .p2s-pair[data-role="host"] .pp-card{
@@ -148,7 +163,7 @@ const CSS = `
   display:flex;flex-direction:column;align-items:center;gap:8px;
   padding:10px;
   background:#FFFFFF;
-  border:1.5px solid var(--pp-line);
+  border:var(--w-frame, 1.5px) solid var(--pp-line);
   border-radius:var(--pp-r-panel);
 }
 .p2s-pair .pp-qr{
@@ -212,7 +227,7 @@ const CSS = `
   min-height:44px;padding:8px 14px;margin:0;
   border-radius:var(--pp-r-key);
   border:1.5px solid var(--pp-line);
-  background:#FAF8F2;color:var(--pp-ink);
+  background:var(--pp-stock);color:var(--pp-ink);
   font:700 14px/1.15 inherit;text-align:center;
   cursor:pointer;touch-action:manipulation;
   box-shadow:0 2px 0 var(--pp-lip);

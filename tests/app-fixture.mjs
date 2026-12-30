@@ -13,14 +13,14 @@ export const test = base.extend({
   appURL: [
     async ({}, use) => {
       const files = new Map();
-      for (const name of ['index.html', 'engine.js', 'project-file.js', 'app.js', 'remote-host.mjs', 'remote-client.mjs', 'remote-panel.mjs', 'controller.html', 'stage.html', 'stage.mjs']) {
+      for (const name of ['index.html', 'theme.css', 'engine.js', 'project-file.js', 'app.js', 'remote-host.mjs', 'remote-client.mjs', 'remote-panel.mjs', 'controller.html', 'stage.html', 'stage.mjs']) {
         files.set('/' + name, await readFile(new URL('../' + name, import.meta.url)));
       }
       const server = createServer((req, res) => {
         const path = new URL(req.url, 'http://localhost').pathname;
         const key = path === '/' ? '/index.html' : path;
         if (!files.has(key)) return res.writeHead(404).end();
-        res.setHeader('Content-Type', key.endsWith('js') ? 'text/javascript' : 'text/html');
+        res.setHeader('Content-Type', key.endsWith('js') ? 'text/javascript' : key.endsWith('css') ? 'text/css' : 'text/html');
         res.end(files.get(key));
       });
       await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
