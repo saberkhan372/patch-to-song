@@ -17,6 +17,7 @@ A zero-build static browser instrument for learning modular synthesis, sampling 
 
 - **Write a beat.** In Pattern or Steps, sweep sideways along one row. Press harder for a gold accent. Lift to apply the row. Undo takes back the whole stroke. A light tap toggles one step. If pressure is unavailable, use Accent.
 - **Play the tape.** Start a loop and let a few beats go by. Drag across the tape to find a sound. Start low on the strip for a wide loop, then press harder to squeeze it down to a buzz. Ease off to bring the beat back. Lift and press Catch to save the loop.
+- **Watch the sound travel.** Wires carry their own signal, hits run along the Pattern rows, a magnifier follows the Song, and Perform shows every pad joining the main line, passing the filter and reaching OUT. Pull a wire aside to play a note, use a track's signal to hold it back, or use the arrow on a Song part to go there on the next bar line.
 - **Aim before playing.** Hover a supported pen over Filter or Perform to preview frequency and peak, or over a socket to outline possible connections. Hold Shift while moving a trackpad pointer for the same preview. Ear mode hides these hints.
 - **Use both hands.** Play notes with A S D F G H J K or trigger pads with 1–8 while drawing with the pen. Try holding one note and tracing a slow arc across Filter.
 
