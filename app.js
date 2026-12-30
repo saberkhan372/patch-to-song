@@ -3535,8 +3535,9 @@ function hoverAim(e) {
   const owner = e.pointerType + ':' + e.pointerId;
   const jack = e.target.closest('.jack');
   const c = e.target;
-  const target = ui.ear ? null : jack && !ui.armed ? jack :
-    c.matches('#m-filter canvas,#perfXY') && !document.body.classList.contains('hidevals') ? c : null;
+  const map = c.closest('#dmMap');
+  const target = ui.ear ? null : jack && !ui.armed ? jack : map ? map :
+    c.matches('#m-filter canvas,#perfXY,#deskXY') && !document.body.classList.contains('hidevals') ? c : null;
   // Some pen moves skip pointerout. Clear only on a change of control or pointer.
   if (aimOwner && (aimOwner !== owner || aimTarget !== target)) clearAim();
   if (!target) return;
@@ -3547,11 +3548,15 @@ function hoverAim(e) {
     return;
   }
   if (c.id === 'perfXY' && $('shapeTarget').value !== 'mix') return;
-  const r = c.getBoundingClientRect(), mix = c.id === 'perfXY';
-  const x = Math.max(0, Math.min(1, (e.clientX - r.left - 8) / (r.width - 16)));
-  const y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - 8) / (r.height - 16)));
-  const cut = mix ? 60 * 200 ** x : 40 * 350 ** x;
-  showTip(e.clientX, e.clientY, Math.round(cut) + ' Hz · Peak ' + pct(mix ? .08 + .82 * y : y), false, true);
+  const r = target.getBoundingClientRect(), mix = c.id === 'perfXY' || c.id === 'deskXY', inset = mix ? 12 : 8; // the same insets as a drag, so the preview is what a touch gives
+  if (map) { // the Drum Maker names the sound under the tip before it is struck
+    const stop = c.closest('.dmStop');
+    showTip(e.clientX, e.clientY, stop ? drumVoice(stop.dataset.v).name : drumBlend((e.clientX - r.x) / r.width * 100, (e.clientY - r.y) / r.height * 100).name, false, true);
+    return;
+  }
+  const x = Math.max(0, Math.min(1, (e.clientX - r.left - inset) / (r.width - inset * 2)));
+  const y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top - inset) / (r.height - inset * 2)));
+  showTip(e.clientX, e.clientY, mix ? mixReadout(wholeMix(x, y)) : Math.round(40 * 350 ** x) + ' Hz · Peak ' + pct(y), false, true);
 }
 function samples(e) {
   const points = e.getCoalescedEvents?.();
@@ -3559,7 +3564,7 @@ function samples(e) {
 }
 
 // Only guard editing surfaces. The other hand can still play keys, pads and cues.
-const drawingSurface = '#mods canvas,.num,.mvpad,#edit canvas,#slWave,#slMap,#perfXY,#liveTape,#bigTape,#grid [data-s],#handSteps [data-hs],#wireModeBtn,#patJunction,.mod h3';
+const drawingSurface = '#mods canvas,.num,.mvpad,#edit canvas,#slWave,#slMap,#perfXY,#deskXY,#dmMap,#liveTape,#bigTape,#grid [data-s],#handSteps [data-hs],#wireModeBtn,#patJunction,.mod h3';
 let penContact = null;
 const ignoredTouches = new Set();
 function penGuard(e) {

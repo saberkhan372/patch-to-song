@@ -108,3 +108,23 @@ for (const [w, h] of [[375, 667], [667, 375], [1024, 768], [1440, 900]]) {
     expect(r).toMatchObject({ wide: 0, page: 0, stops: [], labels: [], small: 0, out: [] });
   });
 }
+
+test('a Pencil names the drum before striking it, and a resting palm strikes nothing', async ({ page }) => {
+  await open(page);
+  const map = page.locator('#dmMap'), box = await map.boundingBox(), spot = (x, y) => ({ clientX: box.x + box.width * x, clientY: box.y + box.height * y });
+  const before = await page.locator('#dmName').textContent(), saved = await S(page, () => JSON.stringify(app.S));
+  await page.locator('.dmStop[data-v=cowbell]').dispatchEvent('pointermove', { pointerType: 'pen', pointerId: 7, buttons: 0, ...spot(.5, .5) });
+  await expect(page.locator('#penTip')).toHaveText('Cowbell');
+  await expect(page.locator('#dmName')).toHaveText(before);
+  expect(await S(page, () => JSON.stringify(app.S))).toBe(saved);
+
+  await map.evaluate(m => { m.setPointerCapture = () => {}; }); // made-up pointers cannot be captured
+  await map.dispatchEvent('pointerdown', { pointerType: 'pen', pointerId: 7, buttons: 1, pressure: .4, ...spot(.21, .2) });
+  await expect(page.locator('#dmName')).toHaveText('Kick');
+  await map.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 8, buttons: 1, ...spot(.8, .85) });
+  await expect(page.locator('#dmName')).toHaveText('Kick');
+  for (const [pointerType, pointerId] of [['touch', 8], ['pen', 7]]) await map.dispatchEvent('pointerup', { pointerType, pointerId, ...spot(.21, .2) });
+  await map.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 9, buttons: 1, ...spot(.8, .85) });
+  await expect(page.locator('#dmName')).not.toHaveText('Kick'); // a finger alone still plays
+  await map.dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 9, ...spot(.8, .85) });
+});
