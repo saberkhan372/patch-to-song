@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patch to song — musical diagrams demo</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg,#111);color:var(--ink,#F7F2EB);font:500 16px/1.35 var(--font-ui,system-ui,sans-serif)}
+.dm-shell{height:100%;display:flex;flex-direction:column;gap:14px;padding:16px 20px}
+.dm-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.dm-top h1{margin:0 auto 0 0;font-size:16px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--soft,#9AA)}
+.dm-btn{background:var(--s-stock,#222);color:var(--ink,#eee);border:1.5px solid var(--line,#444);border-radius:10px;padding:8px 14px;font:700 15px/1 var(--font-ui,system-ui);cursor:pointer}
+.dm-btn[aria-pressed="true"]{border-color:var(--time,#F4C83B);color:var(--time,#F4C83B)}
+.dm-check{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:700;color:var(--soft,#9AA)}
+.dm-grid{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+.dm-card{background:var(--s-plate,#181B20);border:1.5px solid var(--line,#333);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.dm-card h2{margin:0;font-size:14px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--soft,#9AA)}
+.dm-well{flex:1 1 0;min-height:0;background:var(--s-gauge,#0C0F14);border:1px solid var(--line,#333);border-radius:6px}
+.dm-patch{grid-column:1 / span 2}
+.dm-strip-well{flex:0 0 auto;height:42px;background:var(--s-gauge,#0C0F14);border:1px solid var(--line,#333);border-radius:6px}
+.dm-note{font-size:15px;color:var(--soft,#9AA);margin:0}
+.dm-readout{font-family:var(--font-mono,ui-monospace,monospace);font-size:15px;font-weight:700;color:var(--time,#F4C83B)}
+</style>
+</head>
+<body>
+<main class="dm-shell">
+  <header class="dm-top">
+    <h1>Musical diagrams · simulated</h1>
+    <span id="scenes"></span>
+    <label class="dm-check"><input type="checkbox" id="musicOn" checked> Music data</label>
+    <label class="dm-check"><input type="checkbox" id="reduced"> Reduced motion</label>
+    <span class="dm-readout" id="readout">—</span>
+  </header>
+  <div class="dm-grid">
+    <section class="dm-card dm-patch">
+      <h2>Active patch</h2>
+      <div class="dm-well" id="patch"></div>
+    </section>
+    <section class="dm-card">
+      <h2>Pattern junction</h2>
+      <div class="dm-well" id="junction"></div>
+    </section>
+    <section class="dm-card">
+      <h2>Compact strip</h2>
+      <div class="dm-strip-well" id="strip"></div>
+      <p class="dm-note" id="sceneNote"></p>
+    </section>
+  </div>
+</main>
+<script type="module">
+import {
+  createPatchTrackDiagram,
+  createPatternJunctionDiagram,
+  createCompactJunctionStrip,
+} from './track-diagram.mjs';
+
+const PADS = [
+  { name: 'Kick', bright: 0.12, length: 0.6 },
+  { name: 'Snare', bright: 0.55, length: 0.35 },
+  { name: 'Hat', bright: 0.95, length: 0.05 },
+  { name: 'Bell', bright: 0.9, length: 0.95 },
+  { name: 'Clap', bright: 0.7, length: 0.25 },
+  null, null, null,
+];
+const ALL = Array.from({ length: 16 }, (_, i) => i);
+const SCENES = {
+  sparse: { label: 'Sparse kick', bpm: 92, hits: { 0: [0, 10] }, notes: [0, 7], lfoHz: 0.5, lfoDepth: 0.35,
+    note: 'Two kicks a bar: long, low wagons. Two synth notes: a train leaves the Sequencer and runs to Out.' },
+  hats: { label: 'Busy hats', bpm: 124, hits: { 0: [0, 8], 1: [4, 12], 2: ALL, 3: [6, 14] }, notes: [0, 3, 8, 11, 14], lfoHz: 1.4, lfoDepth: 0.3,
+    note: 'Sixteen hats a bar: short, tall wagons. The bell is long and tall; the kick long and low.' },
+  lfo: { label: 'Slow LFO', bpm: 100, hits: { 0: [0, 8] }, notes: [0, 2, 4, 6, 8, 10, 12, 14], lfoHz: 0.12, lfoDepth: 0.95,
+    note: 'A slow LFO sweeps the filter: its point swings along the blue line, and trains after the filter grow and fade with it.' },
+  queue: { label: 'Queued change', bpm: 112, hits: { 0: [0, 4, 8, 12], 2: [2, 6, 10, 14] }, notes: [0, 4, 8, 12], lfoHz: 0.6, lfoDepth: 0.5, queue: true,
+    note: 'Every other bar the next pattern is queued; its points travel across beat 4 and lock on the bar line.' },
+  stopped: { label: 'Stopped', stopped: true, bpm: 112, hits: {}, notes: [], lfoHz: 0, lfoDepth: 0,
+    note: 'Stopped: everything settles where it is and the animation loop sleeps.' },
+};
+const CABLES = [
+  'seq.pitch>osc.pitch', 'seq.gate>env.gate', 'env.out>amp.mod', 'lfo.out>filter.mod',
+  'osc.out>filter.in', 'filter.out>fx.in', 'fx.out>amp.in', 'amp.out>out.in',
+].map(id => { const [from, to] = id.split('>'); return { from, to }; });
+
+const $ = id => document.getElementById(id);
+let reduced = false;
+let diagrams = null;
+
+function mount() {
+  diagrams?.patch.destroy(); diagrams?.junction.destroy(); diagrams?.strip.destroy();
+  const opts = reduced ? { reducedMotion: true } : {};
+  diagrams = {
+    patch: createPatchTrackDiagram($('patch'), opts),
+    junction: createPatternJunctionDiagram($('junction'), { interactive: false, ...opts }),
+    strip: createCompactJunctionStrip($('strip'), { interactive: false, ...opts }),
+  };
+}
+
+/* ---- a tiny simulated instrument, sampled 15 times a second ---- */
+const sim = { scene: 'sparse', t: 0, stepFloat: -1, current: 0, queued: null, gate: 0, env: 0, recent: [], last: performance.now(), drum: 0 };
+
+function setScene(name) {
+  if (!SCENES[name]) return;
+  sim.scene = name;
+  if (SCENES[name].stopped) sim.queued = null;
+  for (const b of document.querySelectorAll('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === name));
+  $('sceneNote').textContent = SCENES[name].note;
+}
+
+function tick() {
+  const now = performance.now();
+  const dt = Math.min(0.2, (now - sim.last) / 1000);
+  sim.last = now;
+  const sc = SCENES[sim.scene];
+  const playing = !sc.stopped;
+  let step = -1, bar = 0;
+
+  if (playing) {
+    sim.t += dt;
+    const prev = sim.stepFloat;
+    const next = sim.t * sc.bpm / 60 * 4;
+    for (let s = Math.floor(prev) + 1; s <= Math.floor(next); s++) {
+      if (s < 0) continue;
+      const st = s % 16;
+      if (st === 0 && s > 0) {          // bar line: a queued pattern takes over
+        if (sim.queued !== null) { sim.current = sim.queued; sim.queued = null; }
+      }
+      if (sc.queue && st === 4 && sim.queued === null && Math.floor(s / 16) % 2 === 0) sim.queued = (sim.current + 1) % 4;
+      if (sc.notes.includes(st)) sim.gate = 1;
+      for (const [pad, steps] of Object.entries(sc.hits)) {
+        if (steps.includes(st)) { sim.recent.push({ pad: Number(pad), at: now }); sim.drum = Math.min(1, sim.drum + 0.5); }
+      }
+    }
+    sim.stepFloat = next;
+    step = Math.floor(next) % 16;
+    bar = Math.floor(next / 16);
+  } else {
+    sim.stepFloat = -1;
+    sim.t = 0;
+  }
+
+  // Envelope follows the gate and falls away; the gate itself is a short spike.
+  sim.env = Math.max(sim.env * Math.pow(0.05, dt), sim.gate);
+  sim.gate *= Math.pow(0.0005, dt);
+  sim.drum *= Math.pow(0.02, dt);
+  const lfo = playing ? Math.sin(2 * Math.PI * sc.lfoHz * sim.t) : 0;
+  const cutoff = Math.min(1, Math.max(0, 0.5 + 0.5 * lfo * sc.lfoDepth));
+  const osc = playing ? 0.85 : sim.env * 0.85;
+  const filt = osc * Math.pow(cutoff, 1.4);
+  const space = filt * 0.9;
+  const amp = space * Math.min(1, sim.env * 1.2);
+  sim.recent = sim.recent.filter(h => now - h.at <= 100);
+
+  const music = {
+    bpm: sc.bpm,
+    step,
+    bar,
+    level: Math.min(1, amp * 0.7 + sim.drum * 0.4),
+    signals: {
+      'seq.pitch': sim.gate, 'seq.gate': sim.gate, 'env.out': sim.env,
+      'osc.out': osc, 'filter.out': filt, 'fx.out': space, 'amp.out': amp,
+      ...(playing ? { 'lfo.out': Math.abs(lfo) } : {}),
+    },
+    swing: playing ? { 'lfo.out': lfo } : {},
+    hits: [...new Set(sim.recent.map(h => h.pad))],
+    pads: PADS,
+  };
+  const withMusic = $('musicOn').checked ? music : undefined;
+
+  diagrams.patch.update({ playing, cables: CABLES, fxActive: true, music: withMusic });
+  diagrams.junction.update({ playing, current: sim.current, queued: sim.queued, step, fill: false, music: withMusic });
+  diagrams.strip.update({ playing, mode: 'loop', current: sim.current, queued: sim.queued, editing: sim.current, step, fill: false, music: withMusic });
+  $('readout').textContent = playing ? `${sc.bpm} BPM · bar ${bar + 1} · step ${String(step + 1).padStart(2, '0')}` : 'Stopped';
+}
+
+$('scenes').append(...Object.entries(SCENES).map(([key, sc]) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'dm-btn';
+  b.dataset.scene = key;
+  b.textContent = sc.label;
+  b.onclick = () => setScene(key);
+  return b;
+}));
+$('reduced').onchange = e => { reduced = e.target.checked; mount(); };
+
+mount();
+const params = new URLSearchParams(location.search);
+setScene(params.get('scene') || 'sparse');
+const timer = setInterval(tick, 1000 / 15);
+tick();
+
+window.__demo = {
+  setScene,
+  get diagrams() { return diagrams; },
+  get sim() { return sim; },
+  stop() { clearInterval(timer); },
+};
+</script>
+</body>
+</html>

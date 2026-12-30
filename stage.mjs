@@ -101,6 +101,8 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
 
   let lastUpdate = 0;
   let lastSnapshot = null;
+  let lastCablesKey = null;
+  let lastPlayersKey = null;
 
   function renderPlayers(players = []) {
     const list = players.length
@@ -173,14 +175,20 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
 
     const cables = Array.isArray(snap.cables) ? snap.cables : [];
     cableCount.textContent = `${cables.length} cable${cables.length === 1 ? '' : 's'}`;
-    cablesBox.replaceChildren(
-      ...cables.map(c =>
-        el('span', {
-          className: `st-cable r-${c.role || 'mod'}${c.temp ? ' is-temp' : ''}${c.muted ? ' is-muted' : ''}`,
-          textContent: c.label,
-        }),
-      ),
-    );
+    // Snapshots arrive about 15 times a second while music plays: only rebuild
+    // the cable list when it actually changed.
+    const cablesKey = JSON.stringify(cables.map(c => [c.label, c.role, !!c.temp, !!c.muted]));
+    if (cablesKey !== lastCablesKey) {
+      lastCablesKey = cablesKey;
+      cablesBox.replaceChildren(
+        ...cables.map(c =>
+          el('span', {
+            className: `st-cable r-${c.role || 'mod'}${c.temp ? ' is-temp' : ''}${c.muted ? ' is-muted' : ''}`,
+            textContent: c.label,
+          }),
+        ),
+      );
+    }
 
     const players = Array.isArray(snap.players) ? snap.players : [];
     const modules = {};
@@ -195,15 +203,22 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
         }
       }
     }
-    junctionDiagram.update({ playing, mode, current, queued, step, fill, actor });
+    // `music` is optional live motion data; without it both diagrams draw exactly as before.
+    const music = snap.music && typeof snap.music === 'object' ? snap.music : null;
+    junctionDiagram.update({ playing, mode, current, queued, step, fill, actor, music });
     patchDiagram.update({
       playing,
       cables: cables.filter(c => typeof c.from === 'string' && typeof c.to === 'string'),
       fxActive: !!snap.fxActive,
       preset: presetName.textContent,
       highlights: { modules, cables: snap.trace?.cables || null, traceRoot: snap.trace?.root || null },
+      music,
     });
-    renderPlayers(players);
+    const playersKey = JSON.stringify(players);
+    if (playersKey !== lastPlayersKey) {
+      lastPlayersKey = playersKey;
+      renderPlayers(players);
+    }
   }
 
   renderPlayers();
@@ -223,7 +238,7 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
 
   const staleTimer = setInterval(() => {
     if (lastSnapshot && Date.now() - lastUpdate > 4000) {
-      render({ ...lastSnapshot, playing: false, queued: null, fill: false, trace: null, players: [] });
+      render({ ...lastSnapshot, playing: false, queued: null, fill: false, trace: null, players: [], music: null });
       lastSnapshot = null;
       statusPill.className = 'st-pill wait';
       statusTxt.textContent = 'Waiting for Mac session…';

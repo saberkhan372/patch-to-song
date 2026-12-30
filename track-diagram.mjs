@@ -1493,6 +1493,25 @@ export const TRACK_DIAGRAM_CSS = `
 .p2s-td .td-cj-block.td-interactive:focus{outline:none}
 .p2s-td .td-cj-block.td-interactive:focus-visible .td-cj-hit{stroke:var(--td-mod);stroke-width:1.4;stroke-dasharray:3 3}
 
+/* ---- music in motion: trains carry sound, points ride control lines ---- */
+.p2s-td.has-music .td-cable-pulse{animation:none;opacity:0}
+.p2s-td.has-music .td-queued-route.is-set{animation:none}
+.p2s-td.has-music .td-cj-route-group.is-set .td-cj-route{animation:none}
+.p2s-td .td-cable-train{fill:none;stroke-linecap:butt;opacity:0;pointer-events:none}
+.p2s-td .td-cable[data-role="time"] .td-cable-train{stroke:var(--td-time)}
+.p2s-td .td-cable[data-role="sound"] .td-cable-train{stroke:var(--td-sound)}
+.p2s-td .td-cable[data-role="mod"] .td-cable-train{stroke:var(--td-mod)}
+.p2s-td .td-cable-bead{fill:var(--td-mod);stroke:var(--td-field);stroke-width:1.6;opacity:0;pointer-events:none}
+.p2s-td .td-wagon{pointer-events:none}
+.p2s-td .td-wagon-body{fill:var(--td-sound);stroke:var(--td-field);stroke-width:1}
+.p2s-td .td-wagon-wheel{fill:var(--td-field);stroke:var(--td-sound);stroke-width:1}
+.p2s-td .td-points{pointer-events:none}
+.p2s-td .td-points-halo{stroke:var(--td-field);stroke-width:8;stroke-linecap:round}
+.p2s-td .td-points-blade{stroke:var(--td-time);stroke-width:4;stroke-linecap:round}
+.p2s-td .td-points-lock{fill:var(--td-time);stroke:var(--td-field);stroke-width:1.2}
+.p2s-td .td-cj-points{fill:var(--td-time);stroke:var(--s-gauge,#0C0F14);stroke-width:1}
+.p2s-td-cj .td-wagon-body{stroke-width:.5}
+
 @media (prefers-reduced-motion: reduce){
   .p2s-td .td-cable-pulse{animation:none!important;opacity:0!important}
   .p2s-td .td-cable.is-lit .td-cable-line{stroke-width:2.4}
@@ -1518,6 +1537,465 @@ function releaseStyles(doc) {
   styleRefs = Math.max(0, styleRefs - 1);
   if (styleRefs === 0) doc?.getElementById(STYLE_ID)?.remove();
 }
+
+/* ========================================================================== *
+ * 6b. Music in motion — sound trains, control points and rolling stock
+ * ========================================================================== */
+
+/*
+ * The diagrams show which parts are connected; with the optional `music`
+ * field they also show what the music is doing. Everything here is pure and
+ * clock-injected (`now` in milliseconds) so it runs under plain Node tests.
+ *
+ *   sound / time lines  a train leaves on each note and runs one hop per
+ *                       cable, Sequencer → … → Out. Louder is longer and
+ *                       heavier; a closing filter makes the next leg's train
+ *                       short and faint. No signal on a port, no train.
+ *   control lines       a single point rides the line at the signal's value:
+ *                       an LFO swings it to and fro at its own rate, an
+ *                       envelope pushes it forward and lets it fall back.
+ *   pattern yard        each struck pad sends its own wagon down the playing
+ *                       block — length from the pad's length, height from its
+ *                       brightness — and the queued block's points travel
+ *                       across beat 4 and lock on the bar line.
+ *
+ * Without `music` none of this exists and the diagrams are unchanged.
+ */
+
+export const MUSIC_PAD_COUNT = 8;
+
+const finiteOrNull = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const unit01 = v => {
+  const n = finiteOrNull(v);
+  return n === null ? null : Math.min(1, Math.max(0, n));
+};
+const plainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Sanitise the live `music` field. Returns `null` when there is no usable
+ * object at all (so the diagram behaves exactly as before), otherwise a fully
+ * populated, clamped record in which every field is safe to read.
+ */
+export function normalizeMusic(raw) {
+  if (!plainObject(raw)) return null;
+  const bpmRaw = finiteOrNull(raw.bpm);
+  const bpm = bpmRaw !== null && bpmRaw >= 20 && bpmRaw <= 400 ? bpmRaw : null;
+  const step = Number.isInteger(raw.step) && raw.step >= 0 && raw.step <= 15 ? raw.step : -1;
+  const bar = Number.isInteger(raw.bar) && raw.bar >= 0 ? raw.bar : null;
+  const level = unit01(raw.level);
+  const isOut = k => TRACK_PORTS[k]?.dir === 'out';
+  const signals = {};
+  if (plainObject(raw.signals)) {
+    for (const [k, v] of Object.entries(raw.signals)) {
+      const n = unit01(v);
+      if (isOut(k) && n !== null) signals[k] = n;
+    }
+  }
+  const swing = {};
+  if (plainObject(raw.swing)) {
+    for (const [k, v] of Object.entries(raw.swing)) {
+      const n = finiteOrNull(v);
+      if (isOut(k) && n !== null) swing[k] = Math.min(1, Math.max(-1, n));
+    }
+  }
+  const hits = [];
+  if (Array.isArray(raw.hits)) {
+    for (const h of raw.hits) {
+      if (Number.isInteger(h) && h >= 0 && h < MUSIC_PAD_COUNT && !hits.includes(h)) hits.push(h);
+    }
+  }
+  const padsRaw = Array.isArray(raw.pads) ? raw.pads : [];
+  const pads = Array.from({ length: MUSIC_PAD_COUNT }, (_, i) => {
+    const p = padsRaw[i];
+    if (!plainObject(p)) return null;
+    return {
+      name: typeof p.name === 'string' ? p.name.slice(0, 40) : '',
+      bright: unit01(p.bright) ?? 0.5,
+      length: unit01(p.length) ?? 0.5,
+    };
+  });
+  return { bpm, step, bar, level, signals, swing, hits, pads };
+}
+
+/** Milliseconds in one sixteenth-note step. */
+const stepMsAt = bpm => 60000 / (Number.isFinite(bpm) && bpm > 0 ? bpm : 120) / 4;
+/** Exponential approach factor for a frame of `dt` ms with time constant `tau`. */
+const approach = (dt, tau) => 1 - Math.exp(-Math.max(0, dt) / tau);
+const settleTo = (cur, target, k) => {
+  const next = cur + (target - cur) * k;
+  return Math.abs(target - next) < 0.002 ? target : next;
+};
+
+/**
+ * Interpolates musical time between ~15 Hz updates: remembers when the current
+ * step was first seen so a frame can ask for "step 13 and 40 percent".
+ */
+function createStepClock() {
+  let step = -1, at = 0, dur = stepMsAt(null);
+  return {
+    ingest(next, bpm, now) {
+      dur = stepMsAt(bpm);
+      if (!(next >= 0)) { step = -1; return false; }
+      if (next === step) return false;
+      step = next;
+      at = now;
+      return true;
+    },
+    position(now) {
+      return step < 0 ? -1 : step + Math.min(0.999, Math.max(0, (now - at) / dur));
+    },
+    get step() { return step; },
+    get stepMs() { return dur; },
+  };
+}
+
+/** Largest value seen in a short window — a steady reading for reduced motion. */
+function heldPeak(samples, v, now, windowMs = 1200) {
+  samples.push({ t: now, v });
+  while (samples.length && now - samples[0].t > windowMs) samples.shift();
+  return samples.reduce((m, s) => Math.max(m, s.v), 0);
+}
+
+export const TRAIN_POOL = 4;
+const GATE_ON = 0.35;
+const GATE_RISE = 0.25;
+const TRAIN_MIN = 0.06;
+
+/** Hops from the Sequencer along live cables; used to stagger each train. */
+function hopsFromSequencer(cables) {
+  const live = cables.filter(c => c && !c.muted && !c.temp);
+  const depth = new Map([['seq', 0]]);
+  let frontier = ['seq'];
+  while (frontier.length) {
+    const next = [];
+    for (const mod of frontier) {
+      for (const c of live) {
+        if (c.fromMod !== mod || depth.has(c.toMod)) continue;
+        depth.set(c.toMod, depth.get(mod) + 1);
+        next.push(c.toMod);
+      }
+    }
+    frontier = next;
+  }
+  return depth;
+}
+const fallbackHops = mod => (MODULE_BY_ID.get(mod)?.bus === 'audio' ? (COLUMN[mod] ?? 0) + 1 : 0);
+
+/**
+ * Pure motion model for the patch diagram.
+ *
+ *   ingest({ cables, playing, music }, now)  cables are computePatchLayout().cables
+ *   frame(now) -> { present, playing, active, cables: Map(id -> line) }
+ *
+ * Each line is { kind: 'train'|'control'|'none', role, weight 0..1,
+ * trains: [{ head 0..1, amp 0..1 }], bead: { pos 0..1, opacity, value } | null }.
+ * `active` is false once everything has settled — the caller stops its loop.
+ */
+export function createPatchMotion({ reducedMotion = false } = {}) {
+  let reduced = !!reducedMotion;
+  const clock = createStepClock();
+  const lines = new Map();
+  let present = false, playing = false, lastGate = 0, spentStep = false, lastFrame = null;
+
+  const lineFor = id => {
+    let l = lines.get(id);
+    if (!l) {
+      l = {
+        id, kind: 'none', role: 'sound', from: null, depth: 0, signal: 0, trains: [],
+        weight: 0, weightTarget: 0, pos: 0.5, posTarget: 0.5, opacity: 0, opacityTarget: 0,
+        value: 0, bipolar: false, samples: [],
+      };
+      lines.set(id, l);
+    }
+    return l;
+  };
+
+  function ingest({ cables = [], playing: isPlaying = false, music = null } = {}, now = 0) {
+    const m = normalizeMusic(music);
+    present = !!m;
+    playing = present && !!isPlaying;
+    if (!m) {
+      lines.clear();
+      lastGate = 0;
+      clock.ingest(-1, null, now);
+      return;
+    }
+    const list = Array.isArray(cables) ? cables : [];
+    const hops = hopsFromSequencer(list);
+    const seen = new Set();
+    for (const c of list) {
+      if (!c || typeof c.id !== 'string') continue;
+      seen.add(c.id);
+      const l = lineFor(c.id);
+      const classes = Array.isArray(c.classes) ? c.classes : [];
+      // A cut, proposed, bypassed or pushed-back line carries no signal.
+      const carries = !c.muted && !c.temp && !c.bypassed && !classes.includes('is-receded');
+      l.kind = !carries ? 'none' : c.role === 'mod' ? 'control' : 'train';
+      l.role = c.role;
+      l.from = c.from;
+      l.depth = hops.get(c.fromMod) ?? fallbackHops(c.fromMod);
+      if (l.kind === 'none' || !playing) {
+        l.samples.length = 0;
+        l.weightTarget = 0;
+        l.opacityTarget = 0;
+        l.signal = 0;
+        // Once stopped nothing new departs; trains already running finish.
+        l.trains = l.kind === 'none' ? [] : l.trains.filter(t => t.start <= now);
+        continue;
+      }
+      if (l.kind === 'train') {
+        l.signal = m.signals[c.from] ?? 0;
+        l.weightTarget = reduced ? heldPeak(l.samples, l.signal, now) : l.signal;
+      } else {
+        const sw = m.swing[c.from];
+        const sg = m.signals[c.from];
+        const has = sw !== undefined || sg !== undefined;
+        l.bipolar = sw !== undefined;
+        const value = !has ? 0 : l.bipolar ? sw : sg;
+        l.value = value;
+        l.opacityTarget = has ? 1 : 0;
+        if (reduced) {
+          l.posTarget = 0.5;
+          l.weightTarget = has ? heldPeak(l.samples, Math.abs(value), now) : 0;
+        } else {
+          if (has) l.posTarget = l.bipolar ? (value + 1) / 2 : value;
+          l.weightTarget = Math.abs(value);
+        }
+      }
+    }
+    for (const id of [...lines.keys()]) if (!seen.has(id)) lines.delete(id);
+
+    if (!playing) {
+      clock.ingest(-1, m.bpm, now);
+      lastGate = 0;
+      return;
+    }
+
+    /* A note leaves the Sequencer: on a new step with the gate open, or on a
+     * fresh rise of the gate between steps. Without a gate reading every step
+     * counts, but each line still needs its own signal to carry a train. */
+    const stepped = clock.ingest(m.step, m.bpm, now);
+    if (stepped) spentStep = false;
+    const gate = m.signals['seq.gate'];
+    const note = m.step >= 0 && (gate === undefined
+      ? stepped
+      : gate >= GATE_ON && (stepped || gate - lastGate >= GATE_RISE));
+    lastGate = gate ?? 0;
+    if (note && !spentStep && !reduced) {
+      spentStep = true;
+      const hop = Math.min(600, Math.max(160, clock.stepMs * 2));
+      for (const l of lines.values()) {
+        if (l.kind !== 'train' || l.signal < TRAIN_MIN) continue;
+        l.trains.push({ start: now + l.depth * hop, dur: hop, amp: l.signal });
+        if (l.trains.length > TRAIN_POOL) l.trains.splice(0, l.trains.length - TRAIN_POOL);
+      }
+    }
+  }
+
+  function frame(now = 0) {
+    const dt = lastFrame === null ? 16 : Math.min(120, Math.max(0, now - lastFrame));
+    lastFrame = now;
+    const k = reduced ? 1 : approach(dt, 70);
+    const kFade = reduced ? 1 : approach(dt, 90);
+    let active = false;
+    const out = new Map();
+    for (const l of lines.values()) {
+      l.trains = l.trains.filter(t => now - t.start < t.dur);
+      if (l.trains.length) active = true;
+      const trains = l.trains
+        .filter(t => now >= t.start)
+        .map(t => ({ head: (now - t.start) / t.dur, amp: t.amp }));
+      l.weight = settleTo(l.weight, l.weightTarget, k);
+      l.pos = settleTo(l.pos, l.posTarget, k);
+      l.opacity = settleTo(l.opacity, l.opacityTarget, kFade);
+      if (l.weight !== l.weightTarget || l.pos !== l.posTarget || l.opacity !== l.opacityTarget) active = true;
+      out.set(l.id, {
+        kind: l.kind,
+        role: l.role,
+        trains,
+        weight: l.weight,
+        bead: l.kind === 'control' ? { pos: l.pos, opacity: l.opacity, value: l.value } : null,
+      });
+    }
+    return { present, playing, active: present && active, cables: out };
+  }
+
+  return {
+    ingest,
+    frame,
+    setReducedMotion(v) { reduced = !!v; for (const l of lines.values()) { l.trains = []; l.samples.length = 0; } },
+    get reducedMotion() { return reduced; },
+  };
+}
+
+export const WAGON_CAP = 24;
+const WAGON_DEDUPE_MS = 110;
+const WAGON_FADE_MS = 220;
+
+/**
+ * Pure motion model shared by the pattern yard and the compact strip.
+ *
+ *   ingest({ playing, current, queued, music }, now)
+ *   frame(now) -> { present, playing, active, wagons, points, progress, position }
+ *
+ * wagons:   [{ pad, row, x 0..1 | null (reduced: parked at `slot`), slot,
+ *              bright, length, opacity }]
+ * points:   { from, to, phase 0..1 } — the switch blade travels from the
+ *           playing block to the queued one across beat 4 (steps 13–16).
+ * progress: smooth 0..1 through the bar, or null to keep the step reading.
+ */
+export function createJunctionMotion({ reducedMotion = false } = {}) {
+  let reduced = !!reducedMotion;
+  const clock = createStepClock();
+  let wagons = [];
+  const lastHit = new Map();
+  let present = false, playing = false, current = 0, queued = null;
+
+  function ingest({ playing: isPlaying = false, current: cur, queued: q, music = null } = {}, now = 0) {
+    const m = normalizeMusic(music);
+    present = !!m;
+    if (!m) {
+      wagons = [];
+      lastHit.clear();
+      playing = false;
+      clock.ingest(-1, null, now);
+      return;
+    }
+    playing = !!isPlaying;
+    current = Number.isInteger(cur) ? clamp(cur, 0, 3) : 0;
+    queued = Number.isInteger(q) && clamp(q, 0, 3) !== current ? clamp(q, 0, 3) : null;
+    clock.ingest(playing ? m.step : -1, m.bpm, now);
+    if (!playing) {
+      // Stopping: wagons stop where they are and fade out.
+      for (const w of wagons) if (w.fadeFrom === null) w.fadeFrom = now;
+      return;
+    }
+    const beatMs = Math.min(1200, Math.max(300, clock.stepMs * 4));
+    for (const pad of m.hits) {
+      const last = lastHit.get(pad);
+      if (last !== undefined && now - last < WAGON_DEDUPE_MS) continue;   // same strike, next update
+      lastHit.set(pad, now);
+      const info = m.pads[pad] || { bright: 0.5, length: 0.5 };
+      wagons.push({ pad, row: current, born: now, dur: beatMs, bright: info.bright, length: info.length, fadeFrom: null });
+    }
+    if (wagons.length > WAGON_CAP) wagons.splice(0, wagons.length - WAGON_CAP);
+  }
+
+  function frame(now = 0) {
+    wagons = wagons.filter(w => (w.fadeFrom !== null
+      ? !reduced && now - w.fadeFrom < WAGON_FADE_MS
+      : now - w.born < w.dur));
+    const outWagons = wagons.map(w => {
+      const travelled = Math.min(1, Math.max(0, ((w.fadeFrom ?? now) - w.born) / w.dur));
+      const fade = w.fadeFrom !== null ? Math.max(0, 1 - (now - w.fadeFrom) / WAGON_FADE_MS) : 1;
+      return {
+        pad: w.pad,
+        row: w.row,
+        x: reduced ? null : travelled,
+        slot: w.pad / (MUSIC_PAD_COUNT - 1),
+        bright: w.bright,
+        length: w.length,
+        opacity: reduced ? 1 : fade * (1 - 0.3 * travelled),
+      };
+    });
+    const position = present && playing ? clock.position(now) : -1;
+    let phase = 1;
+    if (queued !== null) {
+      phase = position < 0 ? 0
+        : reduced ? (position >= 12 ? 1 : 0)
+        : Math.min(1, Math.max(0, (position - 12) / 4));
+    }
+    return {
+      present,
+      playing,
+      active: present && ((playing && position >= 0 && !reduced) || wagons.length > 0),
+      wagons: outWagons,
+      points: present ? { from: current, to: queued ?? current, phase } : null,
+      progress: position >= 0 && !reduced ? Math.min(1, position / 16) : null,
+      position,
+    };
+  }
+
+  return {
+    ingest,
+    frame,
+    setReducedMotion(v) { reduced = !!v; },
+    get reducedMotion() { return reduced; },
+  };
+}
+
+/* -- DOM plumbing shared by the three components ---------------------------- */
+
+const nowIn = doc => {
+  const perf = doc?.defaultView?.performance || globalThis.performance;
+  return typeof perf?.now === 'function' ? perf.now() : Date.now();
+};
+
+/** One requestAnimationFrame loop per diagram; sleeps when idle or hidden. */
+function createFrameLoop(doc, tick) {
+  const win = doc?.defaultView || null;
+  const raf = typeof win?.requestAnimationFrame === 'function' ? win.requestAnimationFrame.bind(win) : null;
+  const caf = typeof win?.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame.bind(win) : null;
+  let id = 0;
+  let dead = false;
+  const hidden = () => doc?.visibilityState === 'hidden';
+  const run = () => {
+    id = 0;
+    if (dead || hidden()) return;
+    if (tick(nowIn(doc))) id = raf(run);
+  };
+  const stop = () => { if (id && caf) caf(id); id = 0; };
+  const kick = () => { if (!dead && !id && raf && !hidden()) id = raf(run); };
+  const onVisibility = () => (hidden() ? stop() : kick());
+  doc?.addEventListener?.('visibilitychange', onVisibility);
+  return {
+    kick,
+    stop,
+    get running() { return id !== 0; },
+    destroy() {
+      dead = true;
+      stop();
+      doc?.removeEventListener?.('visibilitychange', onVisibility);
+    },
+  };
+}
+
+/** prefers-reduced-motion, overridable with `options.reducedMotion`. */
+function watchReducedMotion(doc, options, onChange) {
+  if (typeof options.reducedMotion === 'boolean') return { value: options.reducedMotion, release() {} };
+  const mq = doc?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
+  const state = { value: !!mq?.matches, release() {} };
+  if (mq?.addEventListener) {
+    const listener = e => { state.value = !!e.matches; onChange(state.value); };
+    mq.addEventListener('change', listener);
+    state.release = () => mq.removeEventListener('change', listener);
+  }
+  return state;
+}
+
+/** Cached path length, recomputed only when the path data changes. */
+function pathLength(entry, pathEl) {
+  const d = pathEl.getAttribute('d') || '';
+  if (entry.lenD !== d) {
+    entry.lenD = d;
+    try { entry.len = d ? pathEl.getTotalLength() : 0; } catch (_) { entry.len = 0; }
+  }
+  return entry.len || 0;
+}
+
+const yAtX = (pathFn, x) => {
+  // Entry turnouts are horizontal-then-45deg; read the route's height at x.
+  const parts = pathFn.split(/\s+/);
+  const pts = [];
+  for (let i = 0; i < parts.length; i += 3) pts.push({ x: Number(parts[i + 1]), y: Number(parts[i + 2]) });
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (x >= Math.min(a.x, b.x) && x <= Math.max(a.x, b.x) && b.x !== a.x) {
+      return a.y + ((x - a.x) / (b.x - a.x)) * (b.y - a.y);
+    }
+  }
+  return pts[pts.length - 1]?.y ?? 0;
+};
 
 /* ========================================================================== *
  * 7. SVG helpers
@@ -1689,6 +2167,91 @@ export function createPatchTrackDiagram(container, options = {}) {
     return entry;
   }
 
+  /* --- music in motion (only built once `music` arrives) ------------------- */
+  const motion = createPatchMotion();
+  const reducedPref = watchReducedMotion(doc, options, v => {
+    motion.setReducedMotion(v);
+    if (musicOn) { renderMotion(nowIn(doc)); loop.kick(); }
+  });
+  motion.setReducedMotion(reducedPref.value);
+  let musicOn = false;
+  const loop = createFrameLoop(doc, now => renderMotion(now));
+
+  function motionNodes(entry) {
+    if (!entry.trains) {
+      const d = entry.line.getAttribute('d') || '';
+      entry.trains = Array.from({ length: TRAIN_POOL }, () => svgEl('path', { class: 'td-cable-train', d }));
+      entry.bead = svgEl('circle', { class: 'td-cable-bead', cx: 0, cy: 0, r: 4.4 });
+      entry.g.append(...entry.trains, entry.bead);
+    }
+    return entry;
+  }
+
+  function dropMotionNodes(entry) {
+    if (!entry.trains) return;
+    for (const t of entry.trains) t.remove();
+    entry.bead.remove();
+    entry.trains = null;
+    entry.bead = null;
+    entry.line.style.strokeWidth = '';
+  }
+
+  function renderMotion(now) {
+    if (!musicOn) return false;
+    const model = motion.frame(now);
+    for (const [id, entry] of cableNodes) {
+      const m = model.cables.get(id);
+      motionNodes(entry);
+      const total = pathLength(entry, entry.line);
+      const trains = m && m.kind === 'train' ? m.trains : [];
+      for (let i = 0; i < entry.trains.length; i++) {
+        const node = entry.trains[i];
+        const t = trains[i];
+        if (!t || total <= 0) {
+          if (node.style.opacity !== '0') node.style.opacity = '0';
+          continue;
+        }
+        // Louder is longer and heavier; a timing tick stays short.
+        const len = Math.min(total * 0.5, m.role === 'time' ? 5 + 7 * t.amp : 7 + 36 * t.amp);
+        node.style.strokeDasharray = `${fx(len)} ${fx(total + len + 2)}`;
+        node.style.strokeDashoffset = fx(len - t.head * (total + len));
+        node.style.strokeWidth = fx(2.2 + 3 * t.amp);
+        node.style.opacity = fx(0.4 + 0.6 * t.amp);
+      }
+      const bead = m && m.kind === 'control' ? m.bead : null;
+      if (bead && bead.opacity > 0.01 && total > 0) {
+        let p = { x: 0, y: 0 };
+        try { p = entry.line.getPointAtLength(bead.pos * total); } catch (_) { /* detached */ }
+        setAttr(entry.bead, 'cx', fx(p.x));
+        setAttr(entry.bead, 'cy', fx(p.y));
+        entry.bead.style.opacity = fx(bead.opacity);
+      } else if (entry.bead.style.opacity !== '0') {
+        entry.bead.style.opacity = '0';
+      }
+      // A line's weight follows its signal: a drone stays heavy, a quiet line thins.
+      const weight = m && m.kind !== 'none' ? m.weight : 0;
+      entry.line.style.strokeWidth = weight > 0.01 ? fx(1.9 + (m.kind === 'control' ? 2.2 : 2.6) * weight) : '';
+    }
+    return model.active;
+  }
+
+  function updateMusic(layout, rawMusic) {
+    const music = normalizeMusic(rawMusic);
+    const now = nowIn(doc);
+    if (!music) {
+      if (!musicOn) return;
+      musicOn = false;
+      svg.classList.remove('has-music');
+      motion.ingest({}, now);
+      loop.stop();
+      for (const entry of cableNodes.values()) dropMotionNodes(entry);
+      return;
+    }
+    if (!musicOn) { musicOn = true; svg.classList.add('has-music'); }
+    motion.ingest({ cables: layout.cables, playing: layout.playing, music }, now);
+    if (renderMotion(now)) loop.kick();
+  }
+
   let lastLayout = null;
 
   function update(state = {}) {
@@ -1724,6 +2287,7 @@ export function createPatchTrackDiagram(container, options = {}) {
       setAttr(node.halo, 'd', cable.path);
       setAttr(node.line, 'd', cable.path);
       setAttr(node.pulse, 'd', cable.path);
+      if (node.trains) for (const t of node.trains) setAttr(t, 'd', cable.path);
       // Perpendicular cut mark at the midpoint of a broken line.
       const m = cable.mid;
       if (m.horizontal) {
@@ -1743,6 +2307,7 @@ export function createPatchTrackDiagram(container, options = {}) {
     setAttr(svg, 'aria-label',
       `Patch signal diagram: ${layout.stats.cableCount} cable${layout.stats.cableCount === 1 ? '' : 's'}, `
       + `${layout.playing ? 'line clear and running' : 'signals out'}.`);
+    updateMusic(layout, state && typeof state === 'object' ? state.music : null);
     return layout;
   }
 
@@ -1753,7 +2318,12 @@ export function createPatchTrackDiagram(container, options = {}) {
     svg,
     update,
     get layout() { return lastLayout; },
+    /** True while the diagram's animation loop has a frame scheduled. */
+    get animating() { return loop.running; },
     destroy() {
+      loop.destroy();
+      reducedPref.release();
+      musicOn = false;
       svg.remove();
       cableNodes.clear();
       modNodes.clear();
@@ -1906,6 +2476,113 @@ export function createPatternJunctionDiagram(container, options = {}) {
   }
   root.append(beatGroup);
 
+  /* --- rolling stock and travelling points (built once `music` arrives) ---- */
+  const motion = createJunctionMotion();
+  const reducedPref = watchReducedMotion(doc, options, v => {
+    motion.setReducedMotion(v);
+    if (musicOn) { renderMotion(nowIn(doc)); loop.kick(); }
+  });
+  motion.setReducedMotion(reducedPref.value);
+  let musicOn = false;
+  let motionLayer = null, wagonLayer = null, points = null;
+  let wagonPool = [];
+  const loop = createFrameLoop(doc, now => renderMotion(now));
+  // The switch blade pivots at the throat; its tip reads each route's height here.
+  const TIP_X = YARD.throatX + 50;
+  const routeTipY = base.blocks.map(b => yAtX(b.entryPath, TIP_X));
+
+  function buildMotionLayer() {
+    motionLayer = svgEl('g', { class: 'td-motion', 'aria-hidden': 'true' });
+    wagonLayer = svgEl('g', { class: 'td-wagons' });
+    const g = svgEl('g', { class: 'td-points' });
+    const y = routeTipY[0];
+    points = {
+      g,
+      halo: svgEl('line', { class: 'td-points-halo', x1: YARD.throatX, y1: YARD.trunkY, x2: TIP_X, y2: y }),
+      blade: svgEl('line', { class: 'td-points-blade', x1: YARD.throatX, y1: YARD.trunkY, x2: TIP_X, y2: y }),
+      lock: svgEl('rect', { class: 'td-points-lock', x: TIP_X - 4, y: y - 4, width: 8, height: 8, rx: 1 }),
+    };
+    g.append(points.halo, points.blade, points.lock);
+    motionLayer.append(g, wagonLayer);
+    root.insertBefore(motionLayer, actorGroup);
+  }
+
+  function wagonNode(i) {
+    if (!wagonPool[i]) {
+      const g = svgEl('g', { class: 'td-wagon' });
+      const body = svgEl('rect', { class: 'td-wagon-body', x: 0, y: 0, width: 1, height: 1, rx: 1.5 });
+      const w1 = svgEl('circle', { class: 'td-wagon-wheel', cx: 0, cy: 0, r: 2.2 });
+      const w2 = svgEl('circle', { class: 'td-wagon-wheel', cx: 0, cy: 0, r: 2.2 });
+      g.append(body, w1, w2);
+      wagonLayer.append(g);
+      wagonPool[i] = { g, body, w1, w2 };
+    }
+    return wagonPool[i];
+  }
+
+  function renderMotion(now) {
+    if (!musicOn) return false;
+    const model = motion.frame(now);
+    const span = YARD.railX2 - YARD.occX1;
+    model.wagons.forEach((w, i) => {
+      const n = wagonNode(i);
+      // Each pad is its own wagon: long sounds are long wagons, bright ones tall.
+      const width = 10 + 26 * w.length;
+      const height = 5 + 9 * w.bright;
+      const along = w.x === null ? w.slot : w.x;
+      const left = YARD.occX1 + along * (span - width);
+      const railY = YARD.rowY[w.row] ?? YARD.rowY[0];
+      setAttr(n.body, 'x', fx(left));
+      setAttr(n.body, 'y', fx(railY - 3 - height));
+      setAttr(n.body, 'width', fx(width));
+      setAttr(n.body, 'height', fx(height));
+      setAttr(n.w1, 'cx', fx(left + 4));
+      setAttr(n.w2, 'cx', fx(left + width - 4));
+      setAttr(n.w1, 'cy', fx(railY - 2.5));
+      setAttr(n.w2, 'cy', fx(railY - 2.5));
+      setAttr(n.g, 'data-pad', String(w.pad));
+      n.g.style.display = '';
+      n.g.style.opacity = fx(w.opacity);
+    });
+    for (let i = model.wagons.length; i < wagonPool.length; i++) wagonPool[i].g.style.display = 'none';
+
+    if (model.points) {
+      const { from, to, phase } = model.points;
+      const y = routeTipY[from] + (routeTipY[to] - routeTipY[from]) * phase;
+      setAttr(points.halo, 'y2', fx(y));
+      setAttr(points.blade, 'y2', fx(y));
+      setAttr(points.lock, 'y', fx(y - 4));
+      // The lock bar only shows once the blade is home.
+      points.lock.style.display = phase >= 1 ? '' : 'none';
+      setAttr(points.g, 'data-phase', fx(phase));
+    }
+
+    if (model.progress !== null && lastLayout?.playing) {
+      const node = blockNodes[lastLayout.current];
+      if (node) setAttr(node.occ, 'x2', fx(YARD.occX1 + (YARD.occX2 - YARD.occX1) * model.progress));
+    }
+    return model.active;
+  }
+
+  function updateMusic(layout, rawMusic) {
+    const music = normalizeMusic(rawMusic);
+    const now = nowIn(doc);
+    if (!music) {
+      if (!musicOn) return;
+      musicOn = false;
+      svg.classList.remove('has-music');
+      motion.ingest({}, now);
+      loop.stop();
+      motionLayer?.remove();
+      motionLayer = wagonLayer = points = null;
+      wagonPool = [];
+      return;
+    }
+    if (!musicOn) { musicOn = true; svg.classList.add('has-music'); buildMotionLayer(); }
+    motion.ingest({ playing: layout.playing, current: layout.current, queued: layout.queued, music }, now);
+    if (renderMotion(now)) loop.kick();
+  }
+
   let lastLayout = null;
 
   function update(state = {}) {
@@ -1966,6 +2643,7 @@ export function createPatternJunctionDiagram(container, options = {}) {
       `Pattern junction: block ${cur} ${layout.playing ? 'playing' : 'selected'}`
       + (layout.queuedRoute ? `, block ${layout.queuedRoute.letter} pre-lined for the next bar` : '')
       + (layout.fill ? ', fill siding set' : '') + '.');
+    updateMusic(layout, state && typeof state === 'object' ? state.music : null);
     return layout;
   }
 
@@ -1976,7 +2654,13 @@ export function createPatternJunctionDiagram(container, options = {}) {
     svg,
     update,
     get layout() { return lastLayout; },
+    /** True while the diagram's animation loop has a frame scheduled. */
+    get animating() { return loop.running; },
     destroy() {
+      loop.destroy();
+      reducedPref.release();
+      musicOn = false;
+      wagonPool = [];
       svg.remove();
       releaseStyles(doc);
     },
@@ -2121,6 +2805,91 @@ export function createCompactJunctionStrip(container, options = {}) {
   const status2 = svgEl('text', { class: 'td-cj-status-2', x: base.status.x, y: base.status.y2, text: '' });
   root.append(status1, status2);
 
+  /* --- rolling stock and travelling points (built once `music` arrives) ---- */
+  const motion = createJunctionMotion();
+  const reducedPref = watchReducedMotion(doc, options, v => {
+    motion.setReducedMotion(v);
+    if (musicOn) { renderMotion(nowIn(doc)); loop.kick(); }
+  });
+  motion.setReducedMotion(reducedPref.value);
+  let musicOn = false;
+  let motionLayer = null, pointsMark = null;
+  let wagonPool = [];
+  const routeLen = {};
+  const loop = createFrameLoop(doc, now => renderMotion(now));
+
+  function buildMotionLayer() {
+    motionLayer = svgEl('g', { class: 'td-motion', 'aria-hidden': 'true' });
+    pointsMark = svgEl('rect', { class: 'td-cj-points', x: 0, y: 0, width: 6, height: 6, rx: 1 });
+    pointsMark.style.display = 'none';
+    motionLayer.append(pointsMark);
+    root.insertBefore(motionLayer, status1);
+  }
+
+  function wagonNode(i) {
+    if (!wagonPool[i]) {
+      const body = svgEl('rect', { class: 'td-wagon td-wagon-body', x: 0, y: 0, width: 1, height: 1, rx: 0.8 });
+      motionLayer.append(body);
+      wagonPool[i] = body;
+    }
+    return wagonPool[i];
+  }
+
+  function renderMotion(now) {
+    if (!musicOn) return false;
+    const model = motion.frame(now);
+    model.wagons.forEach((w, i) => {
+      const body = wagonNode(i);
+      // Small wagons riding above the playing block, out to the next one.
+      const width = 3 + 9 * w.length;
+      const height = 2 + 5 * w.bright;
+      const along = w.x === null ? w.slot : w.x;
+      const left = cjCx(w.row) - CJ.plateW / 2 + along * (CJ.step - width);
+      const bottom = CJ.railY - CJ.plateH / 2 - 0.8;
+      setAttr(body, 'x', fx(left));
+      setAttr(body, 'y', fx(bottom - height));
+      setAttr(body, 'width', fx(width));
+      setAttr(body, 'height', fx(height));
+      setAttr(body, 'data-pad', String(w.pad));
+      body.style.display = '';
+      body.style.opacity = fx(w.opacity);
+    });
+    for (let i = model.wagons.length; i < wagonPool.length; i++) wagonPool[i].style.display = 'none';
+
+    const pts = model.points;
+    if (pts && pts.from !== pts.to && routePath.getAttribute('d')) {
+      const total = pathLength(routeLen, routePath);
+      let p = { x: 0, y: 0 };
+      try { p = routePath.getPointAtLength(pts.phase * total); } catch (_) { /* detached */ }
+      setAttr(pointsMark, 'x', fx(p.x - 3));
+      setAttr(pointsMark, 'y', fx(p.y - 3));
+      setAttr(pointsMark, 'data-phase', fx(pts.phase));
+      pointsMark.style.display = '';
+    } else {
+      pointsMark.style.display = 'none';
+    }
+    return model.active;
+  }
+
+  function updateMusic(layout, rawMusic) {
+    const music = normalizeMusic(rawMusic);
+    const now = nowIn(doc);
+    if (!music) {
+      if (!musicOn) return;
+      musicOn = false;
+      svg.classList.remove('has-music');
+      motion.ingest({}, now);
+      loop.stop();
+      motionLayer?.remove();
+      motionLayer = pointsMark = null;
+      wagonPool = [];
+      return;
+    }
+    if (!musicOn) { musicOn = true; svg.classList.add('has-music'); buildMotionLayer(); }
+    motion.ingest({ playing: layout.playing, current: layout.current, queued: layout.queued, music }, now);
+    if (renderMotion(now)) loop.kick();
+  }
+
   let lastLayout = null;
 
   function update(state = {}) {
@@ -2164,6 +2933,7 @@ export function createCompactJunctionStrip(container, options = {}) {
     setAttr(svg, 'data-fill', layout.fill ? 'true' : 'false');
     setAttr(svg, 'data-state', layout.status.text);
     setAttr(svg, 'aria-label', layout.aria);
+    updateMusic(layout, state && typeof state === 'object' ? state.music : null);
     return layout;
   }
 
@@ -2174,7 +2944,13 @@ export function createCompactJunctionStrip(container, options = {}) {
     svg,
     update,
     get layout() { return lastLayout; },
+    /** True while the diagram's animation loop has a frame scheduled. */
+    get animating() { return loop.running; },
     destroy() {
+      loop.destroy();
+      reducedPref.release();
+      musicOn = false;
+      wagonPool = [];
       svg.remove();
       blockNodes.length = 0;
       releaseStyles(doc);

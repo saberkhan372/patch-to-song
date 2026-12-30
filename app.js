@@ -1746,7 +1746,7 @@ function initLoomEvents() {
 initLoomEvents();
 function openTape() {
   if (ui.rewind || ui.placing) { closeRewind(); return; }
-  stopProbe(); closeSlicer(); closeFxBay(); if (ui.cable) cableNote();
+  stopProbe(); closeSlicer(); closeFxBay(); closeDrumMaker(); if (ui.cable) cableNote();
   ui.rewindSrc = ui.live ? ui.capSrc : 'all'; // never blank when Patch is off and drums play!
   ui.rewind = true; $('rewind').hidden = false; $('back').setAttribute('aria-expanded', 'true');
   readTape(); guide();
@@ -2738,12 +2738,13 @@ async function hit(i) {
     landed(clip, i);
     return;
   }
-  ui.pad = i; pads(); edit(); if (!S.pads[i]) return; await audio(); send({ t: 'pad', i });
+  ui.pad = i; pads(); edit(); if (drumMakerOpen()) S.pads[i]?.hit ? loadDrumPad(i) : renderDrumMaker(); if (!S.pads[i]) return; await audio(); send({ t: 'pad', i });
 }
 const GPOS = { seq: [4, 2], env: [14, 2], lfo: [24, 2], osc: [4, 10], filter: [10, 10], fx: [16, 10], amp: [22, 10], out: [26, 10] };
 function padGlyph(p) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 28 12'); s.setAttribute('class', 'pglyph'); s.setAttribute('aria-hidden', 'true');
   if (!p) return s;
+  if (p.hit) { s.innerHTML = '<ellipse cx="14" cy="4" rx="8" ry="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 4v4c0 1.5 3.6 2.6 8 2.6s8-1.1 8-2.6V4" fill="none" stroke="currentColor" stroke-width="1.4"/>'; return s; }
   if (!p.patch) {
     s.innerHTML = '<rect x="4" y="4" width="3" height="6" rx="1" fill="currentColor" opacity=".7"/><rect x="10" y="2" width="3" height="8" rx="1" fill="currentColor"/><rect x="16" y="5" width="3" height="5" rx="1" fill="currentColor" opacity=".7"/><rect x="22" y="3" width="3" height="7" rx="1" fill="currentColor"/>';
     return s;
@@ -2906,7 +2907,7 @@ function padFamilyColor(p) {
   if (!p) return { fill: tint(COL.sound, 63), hi: COL.sound, glow: tint(COL.sound, 25), edge: 0.25, warmth: 0.5 };
   if (p.frozen) return { fill: '#B6B0C088', hi: '#DED8E6', glow: '#B6B0C033', edge: 0.2, warmth: 0.5 };
   const dna = padAcousticDNA(p);
-  if (!p.patch) return { fill: '#D9AE6299', hi: COL.time, glow: tint(COL.time, 20), edge: dna.edge, warmth: dna.warmth };
+  if (!p.patch && !p.hit) return { fill: '#D9AE6299', hi: COL.time, glow: tint(COL.time, 20), edge: dna.edge, warmth: dna.warmth };
   const root = padRootAid(p);
   const pal = voicePalette(dna.warmth, dna.edge, dna.space);
   const hasParent = padParentAids(p).length > 0;
@@ -2969,6 +2970,7 @@ const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" st
 function padStatusBadge(p) {
   if (!p) return null;
   if (p.frozen) { const b = el('span', { className: 'pbadge lock', title: 'Frozen — parent Ripples will skip this pad' }); b.innerHTML = LOCK_SVG; return b; }
+  if (p.hit) return el('span', { className: 'pbadge tape', textContent: 'DRUM', title: 'Made in Drum Maker. Open it to change it' });
   if (!p.patch) return el('span', { className: 'pbadge tape', textContent: 'TAPE', title: 'Audio print (tape / full mix) — cannot Ripple' });
   return el('span', { className: 'pbadge sock', title: 'Living sound — remembers its patch and can Ripple' });
 }
@@ -2979,7 +2981,7 @@ function pads() {
   $('pads').replaceChildren(...S.pads.map((p, i) => {
     const confirm = ui.placing && ui.placing.confirmIdx === i;
     const roleCls = p && p.role ? ' child-' + p.role : '';
-    const kindCls = !p ? ' empty' : !p.patch ? ' print' : ' living';
+    const kindCls = !p ? ' empty' : !p.patch && !p.hit ? ' print' : ' living';
     const frzCls = p && p.frozen ? ' frozen' : '';
     const cv = p ? el('canvas', { className: 'pwave' }) : null;
     if (cv) { cv.setAttribute('aria-hidden', 'true'); padCanvases.push([i, cv]); }
@@ -3086,7 +3088,7 @@ function drumControls(p) {
 let wave;
 function edit() {
   const p = S.pads[ui.pad], box = $('edit'); wave = null;
-  if (!p) { box.replaceChildren(el('p', { className: 'dim', textContent: `Pad ${ui.pad + 1} is empty. Your next catch lands here.` })); return; }
+  if (!p) { box.replaceChildren(el('p', { className: 'dim', textContent: `Pad ${ui.pad + 1} is empty. Your next catch lands here.` }), el('div', { className: 'row' }, btn('Make a drum', () => { if (!drumMakerOpen()) openDrumMaker(); }))); return; }
   const up = () => { sync('all'); drawWave(); }, name = el('input', { type: 'text', value: p.name, maxLength: 16, id: 'pname' }); name.setAttribute('aria-label', 'Pad name');
   name.onchange = () => { p.name = name.value.trim() || 'Sound'; if (ui.editingAnc && ui.editingAnc.aid === aidOf(p)) { ui.editingAnc.name = p.name; renderRippleBar(); } commit(); pads(); pattern(); song(); };
   wave = el('canvas', { height: 56 }); let h = null; wave.setAttribute('role', 'img'); wave.setAttribute('aria-label', 'Waveform. Drag the edges to trim.');
@@ -3098,9 +3100,9 @@ function edit() {
   const dur = v => (v * smp[p.sid].d.length / smp[p.sid].sr).toFixed(2) + ' s', trim = () => ['start', 'end'].forEach(k => { const r = $('e-' + k); r.value = p[k]; r.previousSibling.lastChild.textContent = dur(p[k]); });
   const rev = btn('Reverse', () => { p.rev = !p.rev; sync('all'); commit(); edit(); send({ t: 'pad', i: ui.pad }); }); rev.setAttribute('aria-pressed', p.rev);
   const chop = btn('Chop', () => openSlicer(ui.pad)); chop.id = 'chopBtn'; chop.title = 'Open the chop editor: cut on the hits, hear each slice, then send them to pads';
-  const srcLabel = !p.patch ? 'Full mix' : p.changed ? 'Open start patch' : 'Open its patch';
-  const src = btn(srcLabel, () => openPadPatch(p));
-  src.disabled = !p.patch; if (!p.patch) src.title = 'Caught everything playing — no single patch rebuilds a full mix';
+  const srcLabel = p.hit ? 'Open in Drum Maker' : !p.patch ? 'Full mix' : p.changed ? 'Open start patch' : 'Open its patch';
+  const src = btn(srcLabel, () => p.hit ? (drumMakerOpen() ? loadDrumPad(ui.pad) : openDrumMaker()) : openPadPatch(p));
+  src.disabled = !p.patch && !p.hit; if (src.disabled) src.title = 'Caught everything playing — no single patch rebuilds a full mix';
   const toOsc = btn('→ Osc', () => bindPadTo('osc', ui.pad)); toOsc.title = 'Use this pad as Oscillator 6th wave (pitched & FM-able)';
   const toLfo = btn('→ LFO', () => bindPadTo('lfo', ui.pad)); toLfo.title = 'Use this pad’s shape as LFO 5th contour';
   const frz = btn(p.frozen ? 'Unfreeze' : 'Freeze', () => { p.frozen = !p.frozen; commit(); pads(); edit(); renderRippleBar(); say(p.frozen ? `"${p.name}" is frozen — parent Ripples will skip it.` : `"${p.name}" unfrozen — parent Ripples will reconnect and update it.`); });
@@ -3145,7 +3147,7 @@ const slX = at => (at - sl.from) / (sl.to - sl.from), slAt = x => sl.from + x * 
 const slTime = n => n / sl.sr < 1 ? Math.round(n / sl.sr * 1000) + ' ms' : (n / sl.sr).toFixed(2) + ' s';
 function openSlicer(i) {
   const p = S.pads[i], q = p && smp[p.sid]; if (!q) return;
-  closeRewind(); closeFxBay(); note();
+  closeRewind(); closeFxBay(); closeDrumMaker(); note();
   const n = q.d.length, contour = Cuts.contour(q.d, q.sr);
   sl = { i, sid: p.sid, d: q.d, sr: q.sr, contour, hits: Cuts.hits(q.d, q.sr, contour), m: [{ at: p.start * n }, { at: p.end * n }], mode: 'smart', from: 0, to: n, cur: -1, sel: -1, hist: [] };
   $('slicer').hidden = false; $('slicer').classList.remove('cover');
@@ -3642,16 +3644,33 @@ function editPattern(i) {
   pattern();
 }
 let patJunction, junctionState;
+// What the music is doing right now, for the railway diagrams. Null when nothing is sounding.
+function musicFeed(n = ui.snap) {
+  if (!n || ui.ear || (!n.playing && n.quiet)) return null;
+  const signals = {}, swing = {}, r2 = v => Math.round(v * 100) / 100;
+  OUTS.forEach((id, i) => {
+    const d = n.scopes?.[i]; if (!d) return;
+    let m = 0; for (let k = isCtl(i) ? d.length - 9 : 0; k < d.length; k += isCtl(i) ? 1 : 8) m = Math.max(m, Math.abs(d[k]));
+    signals[id] = r2(Math.min(1, m)); if (isCtl(i)) swing[id] = r2(Math.max(-1, Math.min(1, n.v[i] || 0)));
+  });
+  return {
+    bpm: S.bpm, step: n.playing ? n.step % 16 : -1, bar: n.bar, level: r2(Math.min(1, (n.mixMeter || 0) * 1.7)), signals, swing, hits: [...new Set(n.hits)],
+    pads: S.pads.map(p => p && { name: p.name, bright: r2(padAcousticDNA(p).edge), length: r2(Math.min(1, ((p.end ?? 1) - (p.start ?? 0)) * (smp[p.sid]?.d.length || 0) / (smp[p.sid]?.sr || 44100) / 2)) }),
+  };
+}
+let lastJunctionMusic = 0;
 function syncPatJunction() {
   if (!patJunction) return;
   const { playing, mode, playPat: current, queued, editPat: editing, snap } = ui;
   const step = playing && snap?.playing ? snap.step % 16 : -1;
   const fill = playing && $('deskFill').getAttribute('aria-pressed') === 'true';
   const old = junctionState;
-  if (old && old.playing === playing && old.mode === mode && old.current === current && old.queued === (queued ?? null) &&
+  const now = performance.now(), live = playing && !$('patJunction').hidden && now - lastJunctionMusic > 65;
+  if (!live && old && old.playing === playing && old.mode === mode && old.current === current && old.queued === (queued ?? null) &&
       old.editing === editing && old.step === step && old.fill === fill) return;
   junctionState = { playing, mode, current, queued: queued ?? null, editing, step, fill };
-  patJunction.update(junctionState);
+  if (live) lastJunctionMusic = now;
+  patJunction.update({ ...junctionState, music: playing ? musicFeed() : null });
 }
 function patternChrome() {
   syncGrooveUI();
@@ -4927,7 +4946,7 @@ new ResizeObserver(() => { if (ui.fxOpen) fitFxBay(); }).observe($('deckWrap'));
 function openFxBay() {
   if (studioDocked()) { $('pfxTitle').focus({ preventScroll: true }); return; }
   if (ui.fxOpen) { closeFxBay(true); return; }
-  closeRewind(); closeSlicer(); stopProbe();
+  closeRewind(); closeSlicer(); closeDrumMaker(); stopProbe();
   ui.fxOpen = true;
   $('fxBay').hidden = false;
   renderFxBay();
@@ -5419,6 +5438,7 @@ addEventListener('keydown', e => {
     const openMenus = document.querySelectorAll('details.more[open]');
     if (openMenus.length) { openMenus.forEach(d => { d.open = false; }); return; }
     if (sl) { closeSlicer(true); return; }
+    if (drumMakerOpen()) { closeDrumMaker(true); return; }
     if (wildCable) { clearWildCable(false, true); return; }
     if (wander) { cancelWander(false, true); return; }
     if (ui.fxOpen && !studioDocked()) { closeFxBay(true); return; }
@@ -5557,7 +5577,7 @@ function encodeSongPayload() {
   const canShareDep = new Set();
   const depEntries = Object.values(S.deps || {});
   const isResolvable = id => shareableSids.has(id) || !!stockDrumInfo(id);
-  S.pads.forEach((p, i) => { if (p && !p.changed && stockDrumInfo(p.sid)) { canShare[i] = true; shareableSids.add(p.sid); } });
+  S.pads.forEach((p, i) => { if (p && (p.hit || !p.changed && stockDrumInfo(p.sid))) { canShare[i] = true; shareableSids.add(p.sid); } });
   for (;;) { // each pass can unlock one more generation across detached deps and pads
     let added = false;
     for (const d of depEntries) {
@@ -5576,6 +5596,7 @@ function encodeSongPayload() {
     if (!canShare[idx]) { skipped.push(p.name); return null; }
     padSids.add(p.sid);
     const base = { n: p.name, a: +p.start.toFixed(6), b: +p.end.toFixed(6), s: p.semi, g: +p.gain.toFixed(2), r: p.rev ? 1 : 0, aid: aidOf(p), f: p.frozen ? 1 : 0, ...(p.send > 0 ? { fx: +p.send.toFixed(2) } : {}), ...(p.kt != null ? { kt: p.kt ? 1 : 0 } : {}) };
+    if (p.hit) return { ...base, k: 'h', h: p.hit.p, hs: p.hit.seed, sid: p.sid };
     if (/^start[012]$/.test(p.sid) && !p.changed) return { ...base, k: 'd', di: +p.sid[5], sid: p.sid };
     const mkKit = /^kit([123])-([012])$/.exec(p.sid);
     if (mkKit && !p.changed) return { ...base, k: 'd', di: +mkKit[2], dk: +mkKit[1], sid: p.sid };
@@ -5631,9 +5652,10 @@ function decodeSongUrl(hash) {
     }
     obj.pads.slice(0, 8).forEach((item, idx) => {
       if (!item || typeof item !== 'object') return;
-      if (item.k === 'd' && [0, 1, 2].includes(item.di)) {
+      const hit = item.k === 'h' && DrumVoices.clean(item.h);
+      if (hit || item.k === 'd' && [0, 1, 2].includes(item.di)) {
         const dk = [0, 1, 2, 3].includes(+item.dk) ? +item.dk : 0;
-        const sp = starterPad(null, item.di, dk);
+        const sp = hit ? drumPad(hit, Math.max(0, Math.min(2147483647, Math.floor(+item.hs) || 0)), 'Drum') : starterPad(null, item.di, dk);
         sp.name = String(item.n || sp.name).slice(0, 16);
         setSpan(sp, item);
         sp.semi = Math.max(-24, Math.min(24, Math.round(+item.s || 0))); sp.gain = Math.max(0, Math.min(1.5, item.g == null ? .9 : +item.g));
@@ -7163,6 +7185,7 @@ function stageSnapshot() {
     fxType: PAD_FX_META[(S.fx || defaultPadFx()).type]?.name || 'FX',
     tags: [STAGE_WAVES[p.oscWave || 0] || 'Saw', STAGE_FILT[p.filtMode || 0] || 'Lowpass', fxPatched() ? STAGE_FX[p.fxMode || 0] : 'Dry'],
     cables,
+    music: musicFeed(),
     trace: activeTrace ? { root: activeTrace.root, modules: activeTrace.modules, cables: activeTrace.cables, summary: activeTrace.summary } : null,
     players,
   };
@@ -7283,7 +7306,203 @@ function refreshThemeTokens() {
   if (sl) drawSlicer();
   for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], ui.snap?.padPos?.[i] ?? null);
 }
-window.app = { get S() { return S; }, get past30() { return past30; }, tapeLog, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay, refreshThemeTokens, traceModule };
+/* ---------- Drum Maker: a map of drums you can play, blend and catch. The voices are in drum-voices.js.
+   A made drum is only eight numbers and a seed (pad.hit), so files and song links can rebuild it exactly. ---------- */
+const DRUM_KEYS = [
+  ['Tune', 'Low to high'], ['Drop', 'How far the pitch falls at the start'], ['Ring', 'Short to long'], ['Air', 'Tone to noise'],
+  ['Bright', 'Dark to bright'], ['Metal', 'Skin to struck metal'], ['Flam', 'One strike to a quick run of them'], ['Dirt', 'Clean to crunchy'],
+];
+// Where each drum sits, 0-100 across and down. Low sounds are on the left, long ones toward the ends of a line.
+const DRUM_MAP = {
+  deep: [7, 17], kick: [21.4, 17], lotom: [35.7, 17], hitom: [50, 17], snare: [64.3, 17], clap: [78.6, 17], rim: [93, 17],
+  bell: [16, 47], anvil: [35, 47], cowbell: [54, 47], clack: [73, 47],
+  steam: [12, 77], crash: [28, 77], openhat: [44, 77], hat: [60, 77], shaker: [76, 77],
+};
+const DRUM_LINES = [
+  ['skins', 'M7 17H93'],
+  ['metal', 'M16 47H73L93 17'],
+  ['noise', 'M12 77H76L78.6 69V17'],
+];
+const DRUM_KIT_ORDER = ['kick', 'snare', 'hat', 'clap', 'openhat', 'lotom', 'cowbell', 'rim', 'shaker', 'hitom', 'crash', 'clack', 'anvil', 'bell', 'steam', 'deep'];
+const drumVoice = id => DrumVoices.VOICES.find(v => v.id === id);
+
+let dm = null; // the drum on the bench: { p, seed, near, name, pad, hist }
+const dmStrikes = new Map(); // one finger, one drum
+const dmSame = (a, b) => a.p.join() === b.p.join() && a.seed === b.seed;
+
+// The nearest stations share the sound. Weights reach zero at the edge of the group, so nothing jumps as you drag.
+function drumBlend(x, y) {
+  const by = Object.entries(DRUM_MAP).map(([id, [a, b]]) => ({ id, d: Math.hypot(x - a, (y - b) * .45) })).sort((a, b) => a.d - b.d);
+  if (by[0].d < 1.6) return { near: by[0].id, name: drumVoice(by[0].id).name, p: [...drumVoice(by[0].id).p] };
+  const edge = by[3].d, p = Array(8).fill(0); let sum = 0;
+  for (const s of by.slice(0, 3)) { const w = ((edge - s.d) / (edge * s.d)) ** 2; sum += w; drumVoice(s.id).p.forEach((v, i) => { p[i] += v * w; }); }
+  const names = by.slice(0, 2).map(s => drumVoice(s.id).name.split(' ').at(-1));
+  names[1] = names[1].toLowerCase();
+  return { near: by[0].id, name: names.join(' ').slice(0, 16), p: DrumVoices.clean(p.map(v => v / sum)) };
+}
+const drumAudio = (p, seed) => ({ d: DrumVoices.render(p, { sr: 44100, seed }), sr: 44100 });
+async function strikeDrum(slot = 0) {
+  const { d, sr } = drumAudio(dm.p, dm.seed);
+  dm.d = d; dm.sr = sr; drawDrumWave();
+  await audio();
+  send({ t: 'strike', slot, d, sr, gain: .9 });
+}
+function drumPad(p, seed, name) {
+  const id = newId(); smp[id] = drumAudio(p, seed);
+  const made = pad(name, id, null);
+  made.hit = { v: DrumVoices.VERSION, p: DrumVoices.clean(p), seed };
+  return made;
+}
+const freeName = base => { const used = S.pads.map(p => p?.name); let n = base, k = 2; while (used.includes(n)) n = base.slice(0, 13) + ' ' + k++; return n; };
+
+/* ---------- changing the drum ---------- */
+function keepDrum() { // remember where we were before a new idea replaces it
+  const now = { p: [...dm.p], seed: dm.seed, near: dm.near, name: dm.name, x: dm.x, y: dm.y };
+  if (!dm.hist.length || !dmSame(dm.hist.at(-1), now)) dm.hist.push(now);
+  if (dm.hist.length > 40) dm.hist.shift();
+}
+function setDrum(next) { Object.assign(dm, next); renderDrumMaker(); }
+function pickDrum(id, slot) { const v = drumVoice(id), [x, y] = DRUM_MAP[id]; setDrum({ p: [...v.p], seed: 1, near: id, name: v.name, x, y }); strikeDrum(slot); say(v.name); }
+function surpriseDrum() {
+  keepDrum();
+  const seed = 1 + Math.floor(Math.random() * 1e6);
+  setDrum({ p: DrumVoices.vary(dm.p, seed, .28), seed }); strikeDrum(); say('A variation of ' + dm.name);
+}
+function backDrum() { const was = dm.hist.pop(); if (!was) return; setDrum(was); strikeDrum(); }
+
+/* ---------- catching ---------- */
+function drumLanded(i, text) {
+  ui.pad = i; sync('all'); commit(); pads(); edit(); pattern(); song(); renderDrumMaker(); say(text);
+  const b = $('pad' + i); if (b && !calm) { b.classList.add('caught'); setTimeout(() => b.classList.remove('caught'), 460); }
+}
+function catchDrum() {
+  if (ui.placing) return;
+  let i = target();
+  if (i < 0) { note('All eight pads are full. Clear one, or select a made drum and update it.'); return; }
+  S.pads[i] = drumPad(dm.p, dm.seed, freeName(dm.name));
+  drumLanded(i, `Caught ${S.pads[i].name} on pad ${i + 1}.`);
+}
+function updateDrum() { // put the reworked drum back on the pad it came from, keeping its place in the song
+  const i = dm.pad, was = S.pads[i]; if (!was?.hit) return;
+  const made = drumPad(dm.p, dm.seed, was.name);
+  for (const k of ['gain', 'send', 'semi', 'rev', 'start', 'end', 'frozen']) if (was[k] != null) made[k] = was[k];
+  made.aid = aidOf(was); // sounds bred from this drum still know their parent
+  S.pads[i] = made;
+  drumLanded(i, `Updated ${made.name} on pad ${i + 1}.`);
+}
+function fillDrumKit() { // the rest of a kit, leaning the same way as the drum on the bench
+  const base = drumVoice(dm.near).p, lean = dm.p.map((v, i) => (v - base[i]) * .6);
+  const have = new Set(S.pads.map(p => p?.name.replace(/ \d+$/, ''))); have.add('Kick').add('Snare').add('Closed hat');
+  const order = DRUM_KIT_ORDER.map(drumVoice).filter(v => !have.has(v.name)); let n = 0, first = -1;
+  S.pads.forEach((p, i) => {
+    if (p || !order.length) return;
+    const v = order.shift(); S.pads[i] = drumPad(DrumVoices.clean(v.p.map((x, k) => x + lean[k])), dm.seed, v.name);
+    if (first < 0) first = i; n++;
+  });
+  if (!n) { note('There are no empty pads to fill.'); return; }
+  drumLanded(first, `Added ${n} drums. Undo removes them.`);
+  note(`Added ${n} ${n === 1 ? 'drum' : 'drums'}. Give them steps in Pattern, or play them with keys 1 to 8.`);
+}
+
+/* ---------- drawing ---------- */
+function drawDrumWave() {
+  const c = $('dmWave'); if (!c?.clientWidth) return;
+  const [g, w, h] = fit(c), d = dm.d;
+  g.fillStyle = COL.grid; g.fillRect(0, h / 2, w, 1);
+  if (!d || ui.ear) return;
+  const span = 44100 * 1.6; g.fillStyle = COL.sound; // one fixed time scale, so a long drum looks long
+  for (let x = 0; x < w; x += 3) {
+    const a = Math.floor(x / w * span), b = Math.floor((x + 3) / w * span); if (a >= d.length) break;
+    let m = 0; for (let i = a; i < b; i += 2) m = Math.max(m, Math.abs(d[i] || 0));
+    const y = Math.max(.5, m * h * .5); g.fillRect(x, h / 2 - y, 2, y * 2);
+  }
+}
+function renderDrumMaker() {
+  if (!dm || $('drumBay').hidden) return;
+  $('dmName').textContent = dm.name;
+  $('dmPuck').style.left = dm.x + '%'; $('dmPuck').style.top = dm.y + '%';
+  document.querySelectorAll('#dmMap .dmStop').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === dm.near && Math.hypot(dm.x - DRUM_MAP[b.dataset.v][0], dm.y - DRUM_MAP[b.dataset.v][1]) < .1));
+  dm.p.forEach((v, i) => {
+    const r = $('dmK' + i), box = r.closest('.num'); if (box.dataset.dragging) return;
+    r.value = Math.round(v * 1000); r.setAttribute('aria-valuetext', pct(v)); box.querySelector('output').textContent = pct(v); box.classList.toggle('hot', v > 0);
+  });
+  const t = target(), mine = S.pads[dm.pad]?.hit;
+  $('dmCatch').textContent = t < 0 ? 'Pads are full' : `Drum → Pad ${t + 1}`; $('dmCatch').disabled = t < 0;
+  $('dmUpdate').hidden = !mine; if (mine) { $('dmUpdate').textContent = `Update Pad ${dm.pad + 1}`; $('dmUpdate').disabled = dmSame(mine, dm); }
+  $('dmKit').disabled = !S.pads.includes(null);
+  $('dmBack').disabled = !dm.hist.length;
+}
+
+/* ---------- opening and closing ---------- */
+function loadDrumPad(i) { // work on a drum that is already on a pad
+  const h = S.pads[i]?.hit; if (!h) return;
+  const near = DrumVoices.VOICES.map(v => [v.id, Math.hypot(...v.p.map((x, k) => x - h.p[k]))]).sort((a, b) => a[1] - b[1])[0][0];
+  setDrum({ p: [...h.p], seed: h.seed, near, name: S.pads[i].name.replace(/ \d+$/, ''), pad: i, x: DRUM_MAP[near][0], y: DRUM_MAP[near][1] });
+  dm.d = smp[S.pads[i].sid]?.d; drawDrumWave();
+}
+function fitDrumBay() { $('drumBay').style.maxHeight = matchMedia('(max-height:480px)').matches ? '' : Math.max(120, $('deckWrap').getBoundingClientRect().top - 8) + 'px'; }
+function openDrumMaker() {
+  if (!$('drumBay').hidden) { closeDrumMaker(true); return; }
+  closeRewind(); closeSlicer(); closeFxBay(); stopProbe(); note();
+  if (!dm) { const v = drumVoice('kick'); dm = { p: [...v.p], seed: 1, near: 'kick', name: v.name, x: DRUM_MAP.kick[0], y: DRUM_MAP.kick[1], pad: -1, hist: [] }; dm.d = drumAudio(dm.p, 1).d; }
+  $('drumBay').hidden = false; $('drumBtn').setAttribute('aria-expanded', 'true');
+  dm.pad = -1; if (S.pads[ui.pad]?.hit) loadDrumPad(ui.pad); else renderDrumMaker();
+  fitDrumBay(); drawDrumWave(); $('dmTitle').focus({ preventScroll: true });
+}
+function closeDrumMaker(refocus) {
+  if ($('drumBay').hidden) return;
+  dmStrikes.clear(); $('drumBay').hidden = true; $('drumBtn').setAttribute('aria-expanded', 'false');
+  if (refocus === true) $('drumBtn').focus({ preventScroll: true });
+}
+const drumMakerOpen = () => !$('drumBay').hidden;
+
+/* ---------- wiring ---------- */
+(() => {
+  const map = $('dmMap'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
+  for (const [cls, d] of DRUM_LINES) { const l = document.createElementNS('http://www.w3.org/2000/svg', 'path'); l.setAttribute('d', d); l.setAttribute('class', cls); svg.append(l); }
+  map.append(svg, el('i', { id: 'dmPuck' }));
+  map.lastChild.setAttribute('aria-hidden', 'true');
+  for (const v of DrumVoices.VOICES) {
+    const b = el('button', { type: 'button', className: 'dmStop' }, el('i'), el('span', { textContent: v.name }));
+    b.dataset.v = v.id; b.style.left = DRUM_MAP[v.id][0] + '%'; b.style.top = DRUM_MAP[v.id][1] + '%';
+    b.onclick = e => { if (e.detail === 0) { keepDrum(); pickDrum(v.id); } }; // fingers and mice are handled by the map
+    map.append(b);
+  }
+  const at = e => { const r = map.getBoundingClientRect(); return [Math.max(0, Math.min(100, (e.clientX - r.x) / r.width * 100)), Math.max(0, Math.min(100, (e.clientY - r.y) / r.height * 100))]; };
+  const slot = () => { for (let i = 0; i < 6; i++) if (![...dmStrikes.values()].some(s => s.slot === i)) return i; return 0; };
+  map.onpointerdown = e => {
+    if (e.button > 0) return;
+    e.preventDefault(); map.setPointerCapture(e.pointerId); keepDrum();
+    const s = { slot: slot(), x: e.clientX, y: e.clientY, last: performance.now() }; dmStrikes.set(e.pointerId, s);
+    const stop = e.target.closest?.('.dmStop');
+    if (stop) pickDrum(stop.dataset.v, s.slot); else { const [x, y] = at(e); setDrum({ ...drumBlend(x, y), seed: 1, x, y }); strikeDrum(s.slot); }
+  };
+  map.onpointermove = e => { // a moving finger keeps striking, so the change can be heard
+    const s = dmStrikes.get(e.pointerId); if (!s) return;
+    if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < 9 || performance.now() - s.last < 110) return;
+    Object.assign(s, { x: e.clientX, y: e.clientY, last: performance.now() });
+    const [x, y] = at(e); setDrum({ ...drumBlend(x, y), seed: 1, x, y }); strikeDrum(s.slot);
+  };
+  map.onpointerup = map.onpointercancel = map.onlostpointercapture = e => dmStrikes.delete(e.pointerId);
+  DRUM_KEYS.forEach(([label, why], i) => {
+    let last = 0, held = false;
+    const box = makeFxNum('dmK' + i, label, .5, 10, pct, v => {
+      if (!held) { keepDrum(); held = true; }
+      dm.p[i] = Math.round(v * 1000) / 1000;
+      if (performance.now() - last > 140) { last = performance.now(); strikeDrum(); }
+    }, () => { held = false; strikeDrum(); renderDrumMaker(); });
+    box.title = why; $('dmKnobs').append(box);
+  });
+  $('dmHit').onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); strikeDrum(); };
+  $('dmHit').onclick = e => { if (e.detail === 0) strikeDrum(); };
+  $('dmNew').onclick = surpriseDrum; $('dmBack').onclick = backDrum;
+  $('dmCatch').onclick = catchDrum; $('dmUpdate').onclick = updateDrum; $('dmKit').onclick = fillDrumKit;
+  $('dmClose').onclick = () => closeDrumMaker(true); $('drumBtn').onclick = openDrumMaker;
+  new ResizeObserver(() => { if (drumMakerOpen()) { fitDrumBay(); drawDrumWave(); } }).observe($('deckWrap'));
+})();
+
+window.app = { get S() { return S; }, get past30() { return past30; }, tapeLog, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, musicFeed, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay, refreshThemeTokens, traceModule };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes'));
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(refreshThemeTokens);
