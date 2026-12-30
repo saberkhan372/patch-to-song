@@ -57,8 +57,9 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:500 16
 .st-preset{font-family:var(--font-manual);font-style:italic;font-size:clamp(18px,2vw,28px);line-height:1.1;font-weight:600;letter-spacing:-.02em;margin:0}
 .st-synth-tags{display:flex;gap:8px;flex-wrap:wrap}
 .st-tag{padding:2px 8px;border-radius:6px;background:var(--well);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--soft)}
-.st-cables{display:flex;flex-wrap:wrap;gap:3px 14px;align-content:flex-start;flex:0 0 auto;max-height:28%;overflow:auto}
-.st-cable{--aspect:var(--mod);display:inline-flex;align-items:center;gap:6px;font-size:clamp(13px,1.1vw,17px);font-weight:700;color:var(--ink)}
+.st-cables{display:flex;flex-wrap:wrap;gap:2px 12px;align-content:flex-start;flex:0 0 auto;max-height:24%;overflow:auto;padding-top:6px;border-top:1px solid var(--line);opacity:.84}
+.st-cables:empty{border-top:0;padding-top:0}
+.st-cable{--aspect:var(--mod);display:inline-flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:clamp(11px,.95vw,13px);font-weight:700;color:var(--ink)}
 .st-cable::before{content:"";flex:0 0 11px;border-top:3px solid var(--aspect)}
 .st-cable.r-time{--aspect:var(--time)}
 .st-cable.r-sound{--aspect:var(--sound)}

@@ -5126,7 +5126,10 @@ $('wideBtn').onclick = () => {
   else syncStudioDock();
   ui.dirty = 1; wires();
   requestAnimationFrame(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); });
-  say(ui.wideRack ? 'Wide patch rack on.' : 'Split rack and pattern view on.');
+  const hasDesk = window.matchMedia?.('(min-width: 1560px)').matches;
+  say(ui.wideRack
+    ? (hasDesk ? 'Wide patch rack on — Studio Desk hidden.' : 'Wide patch rack on.')
+    : (hasDesk ? 'Studio Desk and pattern view restored.' : 'Split rack and pattern view on.'));
 };
 $('play').onclick = () => ui.playing ? stop() : play(ui.view === 'song' || (ui.view === 'perform' && ui.perfMode === 'song') ? 'song' : 'loop');
 $('fxBtn').onclick = openFxBay;
@@ -6744,34 +6747,31 @@ function drawPerformStage(snap) {
     if (perfSlices.length > MAX_SLICES) perfSlices.shift();
   }
 
-  // 1. Deep Gallery Acoustic Ground & Horizon Atmosphere
+  // 1. Signal House Drafting Ground & Quarter-Inch Graticule
   const horizonY = h * 0.42;
-  const bgGrad = g.createLinearGradient(0, 0, 0, h);
-  bgGrad.addColorStop(0, rgbStr(lerpRgb(pal.bgRgb, [6, 5, 10], 0.35)));
-  bgGrad.addColorStop(0.45, pal.bg);
-  bgGrad.addColorStop(1, rgbStr(lerpRgb(pal.bgRgb, [4, 3, 7], 0.55)));
-  g.fillStyle = bgGrad; g.fillRect(0, 0, w, h);
+  g.fillStyle = COL.screen || '#14191E';
+  g.fillRect(0, 0, w, h);
 
-  // Subtle horizon core luminance (quiet in silence, alive with sound & filter focal point)
-  const fxFocusX = perfFilterOn ? w * (0.2 + perfX * 0.6) : w * 0.5;
-  const fxFocusY = perfFilterOn ? h * (0.48 - perfY * 0.24) : h * 0.33;
-  const bloomA = playing ? (0.09 + lv * 0.22 + (perfFilterOn ? 0.08 : 0)) : 0.035;
-  const bloomCol = perfFilterOn ? [245, 166, 35] : pal.mainRgb;
-  const rad = g.createRadialGradient(fxFocusX, fxFocusY, 10, fxFocusX, fxFocusY, Math.max(w, h) * 0.62);
-  rad.addColorStop(0, rgbStr(bloomCol, bloomA));
-  rad.addColorStop(0.55, rgbStr(pal.scrRgb, bloomA * 0.35));
-  rad.addColorStop(1, 'transparent');
-  g.fillStyle = rad; g.fillRect(0, 0, w, h);
-
-  // Architectural registration grid (poised, restrained perspective meridians)
-  g.strokeStyle = rgbStr(pal.hiRgb, playing ? 0.055 : 0.035); g.lineWidth = 1;
+  // Subtle blueprint graticule + horizontal datum rail (one visual machine with Patch, Song & Stage)
+  g.strokeStyle = 'rgba(147,155,159,0.09)'; g.lineWidth = 1;
   g.beginPath();
-  g.moveTo(18, horizonY); g.lineTo(w - 18, horizonY);
-  for (let m = -3; m <= 3; m++) {
-    const tx = w * 0.5 + m * (w * 0.085), bx = w * 0.5 + m * (w * 0.21);
-    g.moveTo(tx, horizonY); g.lineTo(bx, h * 0.84);
-  }
+  for (let gx = 24; gx < w; gx += 24) { g.moveTo(gx + 0.5, 0); g.lineTo(gx + 0.5, h); }
+  for (let gy = 24; gy < h; gy += 24) { g.moveTo(0, gy + 0.5); g.lineTo(w, gy + 0.5); }
   g.stroke();
+  g.strokeStyle = perfFilterOn ? 'rgba(244,200,59,0.34)' : 'rgba(181,191,199,0.18)';
+  g.beginPath(); g.moveTo(16, Math.round(horizonY) + 0.5); g.lineTo(w - 16, Math.round(horizonY) + 0.5); g.stroke();
+
+  // Restrained live signal wash strictly proportional to sound or active Cab filter
+  if (playing || perfFilterOn) {
+    const fxFocusX = perfFilterOn ? w * (0.2 + perfX * 0.6) : w * 0.5;
+    const fxFocusY = perfFilterOn ? h * (0.48 - perfY * 0.24) : horizonY;
+    const bloomA = (playing ? 0.06 + lv * 0.14 : 0) + (perfFilterOn ? 0.09 : 0);
+    const bloomCol = activeCabLever === 'brake' ? [255, 110, 80] : perfFilterOn ? [244, 200, 59] : pal.mainRgb;
+    const rad = g.createRadialGradient(fxFocusX, fxFocusY, 8, fxFocusX, fxFocusY, Math.max(w, h) * 0.48);
+    rad.addColorStop(0, rgbStr(bloomCol, bloomA));
+    rad.addColorStop(1, 'transparent');
+    g.fillStyle = rad; g.fillRect(0, 0, w, h);
+  }
 
   // 2. Architectural Song Panorama Score Strip (top band)
   const inSong = snap && snap.playing && snap.mode === 'song' && S.song[snap.block];
