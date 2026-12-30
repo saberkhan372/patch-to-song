@@ -1,28 +1,30 @@
-/* Patch to Song: Classroom Website Stylesheet
- * Matches the OP-1 / Playdate hardware palette of Patch to song
- */
+/* Patch to Song classroom operating manual */
+@import url("../theme.css");
+@import url("https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Source+Serif+4:ital,wght@1,600&display=swap") screen;
+
 :root {
-  --chassis: #EAE6DA;
-  --faceplate: #F5F2EA;
-  --oled: #1E1A22;
-  --ink: #1E1A22;
-  --muted: #57534E;
-  --border: #C8C1B0;
-  --yellow: #F5C542;
-  --yellow-dark: #9C7200;
-  --yellow-bg: #FFF3C4;
-  --coral: #F26B5B;
-  --coral-dark: #A83224;
-  --coral-bg: #FFE1DD;
-  --blue: #4DA6FF;
-  --blue-dark: #16589E;
-  --blue-bg: #DCEEFF;
-  --green: #2FB36D;
+  --chassis: var(--s-field);
+  --faceplate: var(--s-plate);
+  --bench: var(--s-bench);
+  --stock: var(--s-stock);
+  --oled: var(--s-gauge);
+  --muted: var(--i-soft);
+  --border: var(--i-rule);
+  --yellow: var(--time);
+  --yellow-dark: #765809;
+  --yellow-bg: color-mix(in srgb, var(--yellow) 27%, var(--stock));
+  --coral: var(--sound);
+  --coral-dark: var(--sound-lip);
+  --coral-bg: color-mix(in srgb, var(--coral) 21%, var(--stock));
+  --blue: var(--mod);
+  --blue-dark: #19597C;
+  --blue-bg: color-mix(in srgb, var(--blue) 24%, var(--stock));
+  --green: var(--ok);
   --green-dark: #145A32;
-  --green-bg: #E8F8EF;
+  --green-bg: color-mix(in srgb, var(--green) 13%, var(--stock));
   --white: #FFFFFF;
-  --radius: 14px;
-  --shadow: 0 2px 0 rgba(30, 26, 34, 0.14);
+  --radius: 5px;
+  --shadow: 0 2px 0 var(--lip);
 }
 
 * { box-sizing: border-box; }
@@ -32,7 +34,7 @@ html, body {
   padding: 0;
   background: var(--chassis);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-ui);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
@@ -40,13 +42,15 @@ html, body {
 a { color: var(--blue-dark); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-/* Top Hardware Navigation Bar */
+/* Navigation datum — locomotive iron masthead */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--faceplate);
-  border-bottom: 2px solid var(--border);
+  background: var(--bench);
+  color: var(--s-bench-ink, #F5F1E6);
+  border-bottom: var(--w-datum) solid #0D1013;
+  box-shadow: inset 0 -1px 0 rgba(244, 200, 59, 0.36);
   padding: 10px 20px;
 }
 .topbar-inner {
@@ -64,7 +68,7 @@ a:hover { text-decoration: underline; }
   gap: 10px;
   font-weight: 800;
   font-size: 1.08rem;
-  color: var(--ink);
+  color: var(--s-bench-ink, #F5F1E6);
   letter-spacing: -0.01em;
 }
 .brand-dot {
@@ -83,29 +87,30 @@ a:hover { text-decoration: underline; }
 }
 .nav a {
   padding: 6px 12px;
-  border-radius: 9px;
+  border-radius: 5px;
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--s-bench-soft, #B5BFC7);
   border: 1.5px solid transparent;
-  transition: background 0.12s, border-color 0.12s;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 .nav a:hover {
-  background: var(--chassis);
+  background: var(--s-bench-2, #2A3238);
+  color: var(--s-bench-ink, #F5F1E6);
   text-decoration: none;
 }
 .nav a.active {
-  background: var(--ink);
-  color: var(--white);
+  background: var(--s-plate);
+  color: var(--i-full);
 }
 .nav a.launch-btn {
   background: var(--coral);
-  color: var(--white);
-  border-color: var(--ink);
-  box-shadow: var(--shadow);
+  color: var(--i-full);
+  border-color: #0D1013;
+  box-shadow: 0 2px 0 #0D1013;
 }
 .nav a.launch-btn:hover {
-  background: var(--coral-dark);
+  box-shadow: inset 0 0 0 1px var(--coral-dark), var(--shadow);
 }
 
 /* The menu wraps below this width, so let it scroll away instead of covering the page */
@@ -120,21 +125,26 @@ a:hover { text-decoration: underline; }
   padding: 24px 20px 64px;
 }
 
-/* Cards & Hardware Faceplates */
+/* Manual plates */
 .panel {
   background: var(--faceplate);
-  border: 2px solid var(--border);
+  border: var(--w-frame) solid var(--border);
   border-radius: var(--radius);
   padding: 22px;
   margin-bottom: 20px;
   box-shadow: var(--shadow);
 }
+.panel, .media-card, .challenge-card {
+  outline: var(--w-hair) solid var(--i-hair);
+  outline-offset: -4px;
+}
 .panel.oled-panel {
   background: var(--oled);
   color: var(--white);
-  border-color: var(--ink);
+  border-color: var(--screen-line);
+  outline-color: var(--screen-grid);
 }
-.panel.oled-panel p, .panel.oled-panel li { color: #E2E8F0; }
+.panel.oled-panel p, .panel.oled-panel li { color: var(--screen-ink); }
 
 /* Signal Badges (B&W-safe + color) */
 .badge {
@@ -148,17 +158,24 @@ a:hover { text-decoration: underline; }
   vertical-align: middle;
   white-space: nowrap;
 }
-.badge-t { background: var(--yellow-bg); color: var(--ink); border-color: var(--yellow-dark); }
-.badge-a { background: var(--coral-bg); color: var(--ink); border-color: var(--coral-dark); }
-.badge-c { background: var(--blue-bg); color: var(--ink); border-color: var(--blue-dark); }
+.badge-t { background: var(--yellow); color: var(--ink); border-color: var(--yellow-dark); }
+.badge-a { background: var(--coral); color: var(--ink); border-color: var(--coral-dark); }
+.badge-c { background: var(--blue); color: var(--ink); border-color: var(--blue-dark); }
 .badge-g { background: var(--green-bg); color: var(--green-dark); border-color: var(--green-dark); }
 
 /* Grids */
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px; }
-.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 18px; }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
 
 /* Typography */
+h1, h2, h3 { font-family: var(--font-manual); font-style: italic; font-weight: 600; }
+button, input, select, textarea { font-family: var(--font-ui); }
+.num, .lnum, .timer-readout, #count, .clock output {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
 h1 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin: 0 0 8px; line-height: 1.18; letter-spacing: -0.02em; }
 h2 { font-size: 1.32rem; margin: 0 0 12px; letter-spacing: -0.01em; }
 h3 { font-size: 1.05rem; margin: 0 0 8px; }
@@ -182,16 +199,16 @@ h3 { font-size: 1.05rem; margin: 0 0 8px; }
 }
 .btn:hover { text-decoration: none; transform: translateY(-1px); }
 .btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--coral); color: var(--white); }
+.btn-primary { background: var(--coral); color: var(--i-full); }
 .btn-dark { background: var(--ink); color: var(--white); }
 .btn-yellow { background: var(--yellow); color: var(--ink); }
 .btn-green { background: var(--green); color: var(--white); }
 
 /* Visual Figure Frames */
 .media-card {
-  background: var(--white);
-  border: 2px solid var(--border);
-  border-radius: 12px;
+  background: var(--stock);
+  border: var(--w-frame) solid var(--border);
+  border-radius: var(--radius);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -205,7 +222,7 @@ h3 { font-size: 1.05rem; margin: 0 0 8px; }
 }
 .media-meta {
   padding: 12px 14px;
-  border-top: 1.5px solid var(--border);
+  border-top: var(--w-hair) solid var(--border);
   background: var(--faceplate);
   font-size: 0.88rem;
 }
@@ -252,15 +269,15 @@ tr:last-child td { border-bottom: none; }
 
 /* Interactive Predict-and-Repair Cards */
 .challenge-card {
-  background: var(--white);
-  border: 2px solid var(--border);
-  border-radius: 12px;
+  background: var(--stock);
+  border: var(--w-frame) solid var(--border);
+  border-radius: var(--radius);
   padding: 18px;
   margin-bottom: 16px;
 }
 .choice-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 10px;
   margin: 12px 0;
 }
@@ -315,7 +332,6 @@ tr:last-child td { border-bottom: none; }
   margin-bottom: 18px;
 }
 .timer-readout {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 1.65rem;
   font-weight: 800;
   color: var(--yellow);
@@ -353,7 +369,7 @@ tr:last-child td { border-bottom: none; }
   top: 18px;
   right: 22px;
   background: var(--coral);
-  color: var(--white);
+  color: var(--i-full);
   border: 2px solid var(--white);
   border-radius: 10px;
   padding: 7px 14px;
@@ -364,7 +380,7 @@ tr:last-child td { border-bottom: none; }
 footer {
   margin-top: 36px;
   padding-top: 18px;
-  border-top: 2px solid var(--border);
+  border-top: var(--w-datum) solid var(--border);
   color: var(--muted);
   font-size: 0.86rem;
   display: flex;
@@ -375,7 +391,24 @@ footer {
 
 @media print {
   .topbar, .no-print, .lightbox { display: none !important; }
-  body { background: #fff; font-size: 10pt; }
+  :root {
+    --chassis: #fff;
+    --faceplate: #fff;
+    --stock: #fff;
+    --ink: #111;
+    --border: #444;
+    --shadow: none;
+  }
+  body { font-size: 10pt; }
+  h1, h2, h3 { break-after: avoid; }
+  .panel.oled-panel, .timer-bar, th, .btn, .badge {
+    background: #fff;
+    color: var(--ink);
+    box-shadow: none;
+  }
+  .panel.oled-panel :is(p, li), .timer-readout { color: var(--ink); }
+  .panel, .media-card, .challenge-card { outline: none; }
+  .media-card, .callout, .challenge-card { break-inside: avoid; }
   .container { padding: 0; max-width: 100%; }
   .panel { box-shadow: none; break-inside: avoid; padding: 12px; margin-bottom: 10px; border-width: 1px; }
   .grid-2 { grid-template-columns: 1fr 1fr; gap: 10px; }

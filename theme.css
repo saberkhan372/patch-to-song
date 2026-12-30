@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light;
+
+  /* Bold Iron, Paper & Signalbox substrate: deep iron bench, cool Rail-Grey chassis, warm archival plates, dark mimic wells. */
+  --s-bench: #1C2226;
+  --s-bench-2: #2A3238;
+  --s-bench-line: #495560;
+  --s-bench-ink: #F5F1E6;
+  --s-bench-soft: #B5BFC7;
+  --s-well: #C7CCC6;
+  --s-field: #B6BDB8;
+  --s-plate: #F6F1E4;
+  --s-gauge: #14191E;
+  --s-stock: #FCF9F2;
+
+  /* Ink and structural rule hierarchy. */
+  --i-full: #15181B;
+  --i-rule: #3A4248;
+  --i-soft: #4B535A;
+  --i-hair: #939B9F;
+  --w-datum: 3px;
+  --w-frame: 2px;
+  --w-hair: 1px;
+
+  --screen-ink: #F7F2EB;
+  --screen-line: #363F48;
+  --screen-lip: #0B0E11;
+  --screen-grid: #3A4550;
+  --screen-off: #6B7784;
+
+  /* Student Lab signal aspects. */
+  --time: #F4C83B;
+  --time-edge: #B88F14;
+  --mod: #5EB9F0;
+  --mod-edge: #2A7DB3;
+  --sound: #FF6E50;
+  --sound-edge: #C94930;
+  --sound-lip: #A6351E;
+  --danger: #C82838;
+  --danger-edge: #931B27;
+  --ok: #2A7B52;
+
+  --font-ui: "Familjen Grotesk", system-ui, sans-serif;
+  --font-manual: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: var(--s-field);
+  --plate: var(--s-plate);
+  --panel: #CBD0CB;
+  --well: var(--s-well);
+  --line: var(--i-rule);
+  --lip: #6C7478;
+  --ink: var(--i-full);
+  --soft: var(--i-soft);
+  --dark: var(--s-gauge);
+  --screen: var(--s-gauge);
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+  --s-bench: #101318;
+  --s-well: #141920;
+  --s-field: #161B22;
+  --s-plate: #1E2530;
+  --s-gauge: #0C0F14;
+  --s-stock: #28313F;
+
+  --i-full: #F3EFE6;
+  --i-rule: #46505F;
+  --i-soft: #9CA6B4;
+  --i-hair: #2F3744;
+  --lip: #080A0E;
+
+  --time: #F4C83B;
+  --mod: #5EB9F0;
+  --sound: #FF6E50;
+  --danger: #E04050;
+  --ok: #46C484;
+}

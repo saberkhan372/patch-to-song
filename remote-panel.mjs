@@ -19,20 +19,36 @@ let styleRefCount = 0;
 
 const CSS = `
 .p2s-remote{
-  --rm-bg:#EAE6DA;--rm-plate:#F5F2EA;--rm-panel:#DFDACB;--rm-well:#D1CBB8;--rm-line:#C4BDA8;
-  --rm-ink:#201F1D;--rm-soft:#59554C;--rm-lip:#B3AC98;
-  --rm-screen:#1E1A22;--rm-screen-ink:#F7F2EB;--rm-screen-line:#352F3C;
-  --rm-time:#F4C83B;--rm-time-edge:#C79E1E;
-  --rm-mod:#5EB9F0;--rm-mod-edge:#2E89C2;
-  --rm-sound:#FF6E50;--rm-sound-edge:#C94930;--rm-sound-lip:#B53E26;
-  --rm-ok:#2FB36D;--rm-danger:#DC3848;
+  --rm-bg:var(--s-field, #D8D1BF);
+  --rm-plate:var(--s-plate, #F4F0E5);
+  --rm-panel:var(--s-bench, #B9B09B);
+  --rm-line:var(--i-rule, #635D4F);
+  --rm-hair:var(--i-hair, #A69E8B);
+  --rm-stock:var(--s-stock, #FBF9F3);
+  --rm-ink:var(--i-full, #1A1916);
+  --rm-soft:var(--i-soft, #575247);
+  --rm-lip:var(--lip, #8E8673);
+  --rm-screen:var(--s-gauge, #18161E);
+  --rm-screen-ink:var(--screen-ink, #F7F2EB);
+  --rm-screen-line:var(--screen-line, #363040);
+  --rm-time:var(--time, #F4C83B);
+  --rm-time-edge:var(--time-edge, #B88F14);
+  --rm-mod:var(--mod, #5EB9F0);
+  --rm-sound:var(--sound, #FF6E50);
+  --rm-sound-edge:var(--sound-edge, #C94930);
+  --rm-sound-lip:var(--sound-lip, #A6351E);
+  --rm-ok:var(--ok, #2A7B52);
+  --rm-danger:var(--danger, #C82838);
+  --rm-well:var(--s-well, #C4BCA6);
+  --rm-mod-edge:var(--mod-edge, #2A7DB3);
+  --rm-screen-grid:var(--screen-grid, #3A3446);
   --rm-r-panel:12px;--rm-r-key:9px;--rm-r-screen:8px;
   box-sizing:border-box;
   width:100%;height:100%;min-height:0;
   display:flex;flex-direction:column;gap:8px;
   padding:8px;
   background:var(--rm-bg);color:var(--rm-ink);
-  font:500 14px/1.3 "Familjen Grotesk",system-ui,-apple-system,sans-serif;
+  font:500 14px/1.3 var(--font-ui, "Familjen Grotesk", system-ui, sans-serif);
   -webkit-tap-highlight-color:transparent;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
   overflow:hidden;
@@ -47,8 +63,9 @@ const CSS = `
   display:flex;align-items:center;gap:6px;flex-wrap:nowrap;
   padding:6px 10px;
   background:var(--rm-panel);
-  border:1.5px solid var(--rm-line);
+  border:var(--w-frame, 1.5px) solid var(--rm-line);
   border-radius:var(--rm-r-panel);
+  outline:var(--w-hair, .75px) solid var(--rm-hair);outline-offset:-4px;
   box-shadow:0 2px 0 var(--rm-lip);
 }
 .p2s-remote .rm-status{
@@ -62,12 +79,12 @@ const CSS = `
 }
 .p2s-remote[data-state="ready"] .rm-led{
   background:var(--rm-ok);
-  box-shadow:0 0 0 2px rgba(47,179,109,.28),0 0 8px rgba(47,179,109,.55);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--rm-ok) 28%,transparent),0 0 8px color-mix(in srgb,var(--rm-ok) 55%,transparent);
 }
 .p2s-remote[data-state="stopped"] .rm-led,
 .p2s-remote[data-state="song"] .rm-led{
   background:var(--rm-time);
-  box-shadow:0 0 0 2px rgba(244,200,59,.32);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--rm-time) 32%,transparent);
 }
 .p2s-remote .rm-st-text{
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -153,9 +170,10 @@ const CSS = `
   display:flex;flex-direction:column;gap:8px;min-height:0;
   padding:10px;
   background:var(--rm-plate);
-  border:1.5px solid var(--rm-line);
+  border:var(--w-frame, 1.5px) solid var(--rm-line);
   border-radius:var(--rm-r-panel);
-  box-shadow:0 2px 0 var(--rm-lip),inset 0 1px 0 #ffffffcc;
+  outline:var(--w-hair, .75px) solid var(--rm-hair);outline-offset:-4px;
+  box-shadow:0 2px 0 var(--rm-lip);
 }
 .p2s-remote .rm-head{
   flex:0 0 auto;
@@ -165,7 +183,7 @@ const CSS = `
   display:flex;align-items:center;gap:6px;min-width:0;
 }
 .p2s-remote .rm-title{
-  margin:0;font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;
+  margin:0;font-size:13px;font-weight:700;letter-spacing:.045em;text-transform:uppercase;white-space:nowrap;
 }
 .p2s-remote .rm-scale-pill{
   padding:2px 7px;border-radius:999px;
@@ -203,7 +221,7 @@ const CSS = `
   min-height:46px;padding:4px 6px;margin:0;
   border-radius:var(--rm-r-key);
   border:1.5px solid var(--rm-line);
-  background:#FAF8F2;color:var(--rm-ink);
+  background:var(--rm-stock);color:var(--rm-ink);
   box-shadow:0 3px 0 var(--rm-lip),inset 0 1px 0 #fff;
   cursor:pointer;touch-action:manipulation;
   font-family:inherit;
@@ -270,7 +288,7 @@ const CSS = `
 .p2s-remote .rm-fill[aria-pressed="true"]{
   background:var(--rm-time);color:var(--rm-ink);border-color:var(--rm-time-edge);
   transform:translateY(3px);
-  box-shadow:0 1px 0 var(--rm-time-edge),0 0 0 3px rgba(244,200,59,.45);
+  box-shadow:0 1px 0 var(--rm-time-edge),0 0 0 3px color-mix(in srgb,var(--rm-time) 45%,transparent);
 }
 .p2s-remote .rm-fill.is-busy{
   background:var(--rm-well);color:var(--rm-soft);border-color:var(--rm-line);
@@ -282,13 +300,13 @@ const CSS = `
   flex:none;min-height:32px;padding:0 11px;
   border-radius:var(--rm-r-key);
   border:1.5px solid var(--rm-line);
-  background:#FAF8F2;color:var(--rm-ink);
+  background:var(--rm-stock);color:var(--rm-ink);
   font:700 12px/1 inherit;white-space:nowrap;cursor:pointer;
   box-shadow:0 2px 0 var(--rm-lip);
 }
 .p2s-remote .rm-latch[aria-pressed="true"]{
   background:var(--rm-time);color:var(--rm-ink);border-color:var(--rm-time-edge);
-  box-shadow:0 1px 0 var(--rm-time-edge),0 0 0 2px rgba(244,200,59,.35);
+  box-shadow:0 1px 0 var(--rm-time-edge),0 0 0 2px color-mix(in srgb,var(--rm-time) 35%,transparent);
 }
 .p2s-remote .rm-latch:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
 .p2s-remote .rm-xy-mode{
@@ -319,7 +337,7 @@ const CSS = `
   min-height:56px;padding:6px;margin:0;
   border-radius:var(--rm-r-key);
   border:1.5px solid var(--rm-line);
-  background:#FAF8F2;color:var(--rm-ink);
+  background:var(--rm-stock);color:var(--rm-ink);
   box-shadow:0 4px 0 var(--rm-lip),inset 0 1px 0 #fff;
   cursor:pointer;touch-action:none;
   font-family:inherit;
@@ -336,13 +354,13 @@ const CSS = `
 .p2s-remote .rm-key.is-active{
   background:var(--rm-time);color:var(--rm-ink);border-color:var(--rm-time-edge);
   transform:translateY(3px);
-  box-shadow:0 1px 0 var(--rm-time-edge),0 0 0 3px rgba(244,200,59,.45);
+  box-shadow:0 1px 0 var(--rm-time-edge),0 0 0 3px color-mix(in srgb,var(--rm-time) 45%,transparent);
 }
 .p2s-remote .rm-key.is-active .rm-key-deg{color:var(--rm-ink)}
 .p2s-remote .rm-key.is-latched{
   background:var(--rm-ink);color:var(--rm-time);border-color:var(--rm-ink);
   transform:translateY(2px);
-  box-shadow:0 2px 0 #0B0A0C,0 0 0 3px rgba(244,200,59,.45);
+  box-shadow:0 2px 0 #0B0A0C,0 0 0 3px color-mix(in srgb,var(--rm-time) 45%,transparent);
 }
 .p2s-remote .rm-key.is-latched .rm-key-deg{color:var(--rm-plate)}
 
@@ -361,7 +379,7 @@ const CSS = `
   min-height:56px;padding:8px;margin:0;text-align:left;
   border-radius:var(--rm-r-key);
   border:1.5px solid var(--rm-line);
-  background:#FAF8F2;color:var(--rm-ink);
+  background:var(--rm-stock);color:var(--rm-ink);
   box-shadow:0 4px 0 var(--rm-lip),inset 0 1px 0 #fff;
   cursor:pointer;touch-action:none;
   font-family:inherit;
@@ -381,11 +399,11 @@ const CSS = `
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
 }
 .p2s-remote .rm-pad.is-hit{
-  background:var(--rm-ok);color:#0E2318;border-color:#1E7E4C;
+  background:var(--rm-ok);color:#fff;border-color:var(--rm-ok);
   transform:translateY(3px);
-  box-shadow:0 1px 0 #1E7E4C,0 0 0 3px rgba(47,179,109,.42);
+  box-shadow:0 1px 0 var(--rm-ok),0 0 0 3px color-mix(in srgb,var(--rm-ok) 42%,transparent);
 }
-.p2s-remote .rm-pad.is-hit .rm-pad-num{color:#0E2318}
+.p2s-remote .rm-pad.is-hit .rm-pad-num{color:#fff}
 
 /* Shared OLED XY Shape pads (Whole Mix = blue, Synth = terracotta, Pad FX = emerald) */
 .p2s-remote .rm-xy-wrap,
@@ -394,8 +412,8 @@ const CSS = `
   position:relative;flex:1 1 0;min-height:128px;
   border-radius:var(--rm-r-screen);
   background:
-    radial-gradient(circle at var(--rm-px,50%) var(--rm-py,50%),rgba(94,185,240,.32),transparent 46%),
-    radial-gradient(#4E4658 1px,transparent 1px) center/18px 18px,
+    radial-gradient(circle at var(--rm-px,50%) var(--rm-py,50%),color-mix(in srgb,var(--rm-mod) 32%,transparent),transparent 46%),
+    radial-gradient(var(--rm-screen-grid) 1px,transparent 1px) center/18px 18px,
     var(--rm-screen);
   border:1.5px solid var(--rm-screen-line);
   box-shadow:inset 0 2px 14px #00000099;
@@ -405,21 +423,21 @@ const CSS = `
 }
 .p2s-remote .rm-synth-xy{
   background:
-    radial-gradient(circle at var(--rm-px,50%) var(--rm-py,50%),rgba(255,110,80,.36),transparent 48%),
-    radial-gradient(#4E4658 1px,transparent 1px) center/18px 18px,
+    radial-gradient(circle at var(--rm-px,50%) var(--rm-py,50%),color-mix(in srgb,var(--rm-sound) 36%,transparent),transparent 48%),
+    radial-gradient(var(--rm-screen-grid) 1px,transparent 1px) center/18px 18px,
     var(--rm-screen);
 }
 .p2s-remote .rm-padfx-xy{
   background:
-    radial-gradient(circle at var(--rm-px,50%) var(--rm-py,50%),rgba(47,179,109,.36),transparent 48%),
-    radial-gradient(#4E4658 1px,transparent 1px) center/18px 18px,
+    radial-gradient(circle at var(--rm-px,50%) var(--rm-py,50%),color-mix(in srgb,var(--rm-ok) 36%,transparent),transparent 48%),
+    radial-gradient(var(--rm-screen-grid) 1px,transparent 1px) center/18px 18px,
     var(--rm-screen);
 }
 .p2s-remote .rm-xy-wrap:not(.is-active),
 .p2s-remote .rm-synth-xy:not(.is-active),
 .p2s-remote .rm-padfx-xy:not(.is-active){
   background:
-    radial-gradient(#453E4E 1px,transparent 1px) center/18px 18px,
+    radial-gradient(var(--rm-screen-grid) 1px,transparent 1px) center/18px 18px,
     var(--rm-screen);
 }
 .p2s-remote .rm-xy-wrap:focus-visible{
@@ -433,15 +451,15 @@ const CSS = `
 }
 .p2s-remote .rm-xy-wrap.is-active{
   border-color:var(--rm-mod);
-  box-shadow:inset 0 2px 16px #00000088,0 0 0 2px rgba(94,185,240,.42);
+  box-shadow:inset 0 2px 16px #00000088,0 0 0 2px color-mix(in srgb,var(--rm-mod) 42%,transparent);
 }
 .p2s-remote .rm-synth-xy.is-active{
   border-color:var(--rm-sound);
-  box-shadow:inset 0 2px 16px #00000088,0 0 0 2px rgba(255,110,80,.46);
+  box-shadow:inset 0 2px 16px #00000088,0 0 0 2px color-mix(in srgb,var(--rm-sound) 46%,transparent);
 }
 .p2s-remote .rm-padfx-xy.is-active{
   border-color:var(--rm-ok);
-  box-shadow:inset 0 2px 16px #00000088,0 0 0 2px rgba(47,179,109,.46);
+  box-shadow:inset 0 2px 16px #00000088,0 0 0 2px color-mix(in srgb,var(--rm-ok) 46%,transparent);
 }
 .p2s-remote .rm-xy-grid{
   position:absolute;inset:0;pointer-events:none;
@@ -491,17 +509,17 @@ const CSS = `
   width:28px;height:28px;margin:-14px 0 0 -14px;
   border-radius:50%;pointer-events:none;
   background:var(--rm-mod);border:3px solid var(--rm-screen-ink);
-  box-shadow:0 0 0 4px rgba(94,185,240,.35),0 2px 10px #00000099;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--rm-mod) 35%,transparent),0 2px 10px #00000099;
   opacity:0;transform:scale(.6);
   transition:opacity .08s ease,transform .08s ease;
 }
 .p2s-remote .rm-synth-xy .rm-puck{
   background:var(--rm-sound);
-  box-shadow:0 0 0 4px rgba(255,110,80,.38),0 2px 10px #00000099;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--rm-sound) 38%,transparent),0 2px 10px #00000099;
 }
 .p2s-remote .rm-padfx-xy .rm-puck{
   background:var(--rm-ok);
-  box-shadow:0 0 0 4px rgba(47,179,109,.38),0 2px 10px #00000099;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--rm-ok) 38%,transparent),0 2px 10px #00000099;
 }
 .p2s-remote .rm-xy-wrap.is-rel:not(.is-active) .rm-puck,
 .p2s-remote .rm-synth-xy.is-rel:not(.is-active) .rm-puck,
@@ -512,12 +530,12 @@ const CSS = `
 
 .p2s-remote .rm-cross-x,.p2s-remote .rm-cross-y{
   position:absolute;pointer-events:none;opacity:0;
-  background:rgba(94,185,240,.55);
+  background:color-mix(in srgb,var(--rm-mod) 55%,transparent);
 }
 .p2s-remote .rm-synth-xy .rm-cross-x,
-.p2s-remote .rm-synth-xy .rm-cross-y{background:rgba(255,110,80,.55)}
+.p2s-remote .rm-synth-xy .rm-cross-y{background:color-mix(in srgb,var(--rm-sound) 55%,transparent)}
 .p2s-remote .rm-padfx-xy .rm-cross-x,
-.p2s-remote .rm-padfx-xy .rm-cross-y{background:rgba(47,179,109,.55)}
+.p2s-remote .rm-padfx-xy .rm-cross-y{background:color-mix(in srgb,var(--rm-ok) 55%,transparent)}
 .p2s-remote .rm-cross-x{left:var(--rm-px,50%);top:0;bottom:0;width:1.5px;margin-left:-.75px}
 .p2s-remote .rm-cross-y{top:var(--rm-py,50%);left:0;right:0;height:1.5px;margin-top:-.75px}
 .p2s-remote .rm-xy-wrap.is-active .rm-cross-x,
