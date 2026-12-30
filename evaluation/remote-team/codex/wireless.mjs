@@ -9,13 +9,13 @@ import {pathToFileURL} from 'node:url';
 
 const require = createRequire(import.meta.url);
 const QRCode = require('qrcode-terminal/vendor/QRCode');
-const hostFiles = new Set(['index.html','app.js','engine.js','project-file.js','remote-host.mjs','pair.mjs','pairing-panel.mjs',
+const hostFiles = new Set(['index.html','theme.css','app.js','engine.js','project-file.js','remote-host.mjs','pair.mjs','pairing-panel.mjs',
   'instrument.svg','apple-touch-icon.png','manifest.webmanifest','stage.html','stage.mjs']);
 const phoneFiles = new Set(['phone.html','phone.mjs','pairing-panel.mjs','remote-client.mjs','remote-panel.mjs','port.mjs']);
 hostFiles.add('port.mjs');
 const codexDir = new URL('./', import.meta.url);
 const repoRoot = new URL('../../../', import.meta.url);
-const mime = {html:'text/html',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'};
+const mime = {html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'};
 const send = (ws, data) => { if (ws.readyState === 1) ws.send(JSON.stringify(data)); };
 
 async function endpoint(address, port, files, accept, home, dirs) {
