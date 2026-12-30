@@ -1052,7 +1052,7 @@ async function startRipplePreview() {
   const rootPads = [];
   S.pads.forEach((p, idx) => { if (p && aidOf(p) === anc.aid && !p.frozen && p.recipe) rootPads.push(idx); });
   if (!rootPads.length) return;
-  const root = S.pads[rootPads[0]], rootRes = regrowOne(root.recipe, S.patch);
+  const root = S.pads[rootPads[0]], rootRes = regrowOne(rippleRecipe(root, S.patch));
   if (!rootRes) { say('Updated patch is silent.'); return; }
   const tmpSmp = { ...smp }, tmpRootId = '__rprev_root';
   tmpSmp[tmpRootId] = rootRes;
@@ -1076,10 +1076,9 @@ async function startRipplePreview() {
       if (!group.length) { pendingAids.delete(daid); continue; }
       const p0 = S.pads[group[0]];
       if (padParentAids(p0).some(a => pendingAids.has(a))) continue;
-      const tp = clone(p0.patch);
-      if (tp?.p?.oscSrc) { const oa = tp.p.oscSrc.aid || aidOf(S.pads.find(q => q && q.sid === tp.p.oscSrc.sid)); if (oa && aidToSid.has(oa)) tp.p.oscSrc.sid = aidToSid.get(oa); }
-      if (tp?.p?.lfoSrc) { const la = tp.p.lfoSrc.aid || aidOf(S.pads.find(q => q && q.sid === tp.p.lfoSrc.sid)); if (la && aidToSid.has(la)) tp.p.lfoSrc.sid = aidToSid.get(la); }
-      const res = SongEngine.regrow(p0.recipe, tmpSmp, tp);
+      const tp = clone(p0.patch), source = freshSource(aidToSid);
+      for (const k of ['oscSrc', 'lfoSrc']) if (tp.p[k]) tp.p[k] = source(tp.p[k]);
+      const res = SongEngine.regrow(rippleRecipe(p0, tp, source), tmpSmp);
       if (res) {
         const kidId = '__rprev_' + daid; tmpSmp[kidId] = res; aidToSid.set(daid, kidId); audRes = res;
         for (const gi of group) previewSils[gi] = makeTmpSil(res.d, res.sr, S.pads[gi]);
@@ -1246,8 +1245,8 @@ function wouldCycle(ancAid, srcAid) {
   if (ancAid === srcAid) return true;
   return findDescendants(ancAid, true).some(idx => aidOf(S.pads[idx]) === srcAid);
 }
-function regrowOne(rec, patchOverride) {
-  const res = SongEngine.regrow(rec, smp, patchOverride);
+function regrowOne(rec) {
+  const res = SongEngine.regrow(rec, smp);
   if (!res) return null;
   if (rec.drumAmp) {
     let pk = 1e-6; for (const x of res.d) pk = Math.max(pk, Math.abs(x));
@@ -1255,6 +1254,17 @@ function regrowOne(rec, patchOverride) {
   }
   return res;
 }
+// The same recording on an edited patch. Knob moves made during the catch replay on it, so a sweep is still a sweep afterwards.
+function rippleRecipe(p, patch, source) {
+  if (p.changed && moveMod) return moveMod.rebase(p.recipe, clone(patch), source);
+  return { ...p.recipe, patch: clone(patch), evs: (p.recipe.evs || []).filter(e => e.t === 'key') };
+}
+const hasMoves = rec => rec.evs.some(e => e.t === 'patch');
+// Points a sound's source at the newest version of the pad it came from.
+const freshSource = aidToSid => ref => {
+  const aid = ref.aid || aidOf(S.pads.find(q => q && q.sid === ref.sid));
+  return aid && aidToSid.has(aid) ? { ...ref, sid: aidToSid.get(aid), aid } : ref;
+};
 function rippleAncestor() {
   const anc = ui.editingAnc; if (!anc) return;
   const rootPads = [];
@@ -1269,16 +1279,17 @@ function rippleAncestor() {
     return;
   }
   const root = S.pads[rootPads[0]];
-  const rootRes = regrowOne(root.recipe, S.patch);
+  const rootRec = rippleRecipe(root, S.patch), rootRes = regrowOne(rootRec);
   if (!rootRes) { note('Updated patch was silent — Ripple canceled.'); return; }
   const newRootSid = newId();
   smp[newRootSid] = rootRes;
   const aidToSid = new Map();
   for (const p of S.pads) if (p) aidToSid.set(aidOf(p), p.sid);
   aidToSid.set(anc.aid, newRootSid);
+  const before = []; // each sound as it was, parents first
   for (const ri of rootPads) {
-    const rp = S.pads[ri];
-    rp.sid = newRootSid; rp.patch = clone(S.patch); rp.recipe.patch = clone(S.patch); rp.changed = false;
+    const rp = S.pads[ri]; before.push({ ...rp });
+    rp.sid = newRootSid; rp.patch = clone(S.patch); rp.recipe = clone(rootRec); rp.changed = hasMoves(rootRec);
   }
   // True topological sort of all non-frozen descendants grouped by aid (so chopped siblings stay synced!)
   const dirtyAids = new Set([anc.aid]);
@@ -1298,16 +1309,9 @@ function rippleAncestor() {
       const pAids = padParentAids(p0);
       // Wait if ANY dirty parent aid hasn't been regrown yet!
       if (pAids.some(a => pendingAids.has(a))) continue;
-      const trialPatch = clone(p0.patch);
-      if (trialPatch?.p?.oscSrc) {
-        const oa = trialPatch.p.oscSrc.aid || aidOf(S.pads.find(q => q && q.sid === trialPatch.p.oscSrc.sid));
-        if (oa && aidToSid.has(oa)) { trialPatch.p.oscSrc.sid = aidToSid.get(oa); trialPatch.p.oscSrc.aid = oa; }
-      }
-      if (trialPatch?.p?.lfoSrc) {
-        const la = trialPatch.p.lfoSrc.aid || aidOf(S.pads.find(q => q && q.sid === trialPatch.p.lfoSrc.sid));
-        if (la && aidToSid.has(la)) { trialPatch.p.lfoSrc.sid = aidToSid.get(la); trialPatch.p.lfoSrc.aid = la; }
-      }
-      const res = regrowOne(p0.recipe, trialPatch);
+      const trialPatch = clone(p0.patch), source = freshSource(aidToSid);
+      for (const k of ['oscSrc', 'lfoSrc']) if (trialPatch.p[k]) trialPatch.p[k] = source(trialPatch.p[k]);
+      const rec = rippleRecipe(p0, trialPatch, source), res = regrowOne(rec);
       pendingAids.delete(daid);
       if (!res) continue; // transactional: leave old audio & patch untouched if silent
       const cNew = newId();
@@ -1318,8 +1322,8 @@ function rippleAncestor() {
       genByAid.set(daid, gen);
       const newParents = [trialPatch.p.oscWave === 5 && trialPatch.p.oscSrc?.sid, trialPatch.p.lfoShape === 4 && trialPatch.p.lfoSrc?.sid].filter(Boolean);
       for (const gi of group) {
-        const gp = S.pads[gi];
-        gp.sid = cNew; gp.patch = clone(trialPatch); gp.recipe.patch = clone(trialPatch);
+        const gp = S.pads[gi]; before.push({ ...gp });
+        gp.sid = cNew; gp.patch = clone(trialPatch); gp.recipe = clone(rec); gp.changed = hasMoves(rec);
         gp.parents = [...newParents]; gp.parentAids = pAids;
         if (gp.recipe.parents) gp.recipe.parents = [...newParents];
         touched.push(gi);
@@ -1329,6 +1333,8 @@ function rippleAncestor() {
     }
     if (!progress) break;
   }
+  for (const old of before.reverse()) preserveDep(old); // a frozen child is still made from the version before
+  pruneDeps();
   sync('all'); commit(); pads(); edit(); pattern(); song(); renderRippleBar();
   // Beat-synced Ripple cascade across generations!
   const stepMs = 60000 / S.bpm / 4;
@@ -3138,8 +3144,45 @@ function drumControls(p) {
   return [el('div', { id: 'drumSculpt', role: 'group', 'aria-label': 'Drum kit and tone sculpting' }, ...items)];
 }
 let wave;
+/* ---------- movement: redraw the knob moves recorded inside a caught sound ---------- */
+let moveMod = null, ribbon = null, redraw = null; // redraw is the open ribbon: { aid, lanes }
+const ribbonBox = el('div', { id: 'ribbon' });
+const moves = new WeakMap(); // reading a movement parses every recorded patch, and a recording never changes
+function movementOf(p) {
+  const evs = p?.changed && p.recipe?.evs;
+  if (!moveMod || !evs) return null;
+  if (!moves.has(evs)) moves.set(evs, moveMod.readMovement(p.recipe));
+  return moves.get(evs);
+}
+function showRibbon(p) {
+  const r = p.recipe, sr = r.sr || 44100, now = new Map((movementOf(p)?.lanes || []).map(l => [l.key, l]));
+  // A knob drawn flat no longer moves. Keep its lane while the ribbon is open, so it can be drawn again.
+  const kept = redraw.lanes.map(l => now.get(l.key) || { ...l, points: [{ at: 0, v: r.patch.p[l.key] ?? l.points[0].v }] });
+  redraw.lanes = [...kept, ...[...now.values()].filter(l => !kept.includes(l))];
+  const beats = r.hand ? 0 : r.len / sr * r.st.bpm / 60, whole = Math.round(beats); // a hand-played catch starts on the key, not on a beat
+  ribbon.set({ len: r.len, sr, lanes: redraw.lanes }, { beats: Math.abs(beats - whole) < .01 ? whole : beats });
+}
+function redrawMoves(next) {
+  const p = S.pads[ui.pad]; if (!redraw || !p?.recipe || aidOf(p) !== redraw.aid) return;
+  const rec = moveMod.writeMovement(p.recipe, next), res = rec && regrowOne(rec);
+  if (!res) { note('That would leave this sound silent, so nothing changed.'); showRibbon(p); return; }
+  const old = { ...p }, sid = newId(), k = smp[old.sid] ? smp[old.sid].d.length / res.d.length : 1;
+  smp[sid] = res; redraw.lanes = next.lanes;
+  // Slices of one catch share its recording, so they move together, as they do in a Ripple.
+  const same = S.pads.filter(q => q && q.sid === old.sid && (q === p || !q.frozen));
+  for (const q of same) {
+    q.aid = aidOf(q); q.sid = sid; q.recipe = q === p ? rec : clone(rec); q.patch = clone(rec.patch); q.changed = rec.evs.some(e => e.t === 'patch');
+    if (k !== 1) { q.start = Math.min(.99, q.start * k); if (q.end < 1) q.end = Math.max(q.start + .01, Math.min(1, q.end * k)); } // a hand-played sound can ring for longer or shorter now
+  }
+  preserveDep(old); pruneDeps();
+  sync('all'); commit(); pads(); pattern(); song(); note();
+  if (k !== 1 || old.changed !== p.changed) edit(); else drawWave();
+  if (!ui.playing && ctx) send({ t: 'pad', i: ui.pad });
+  say(same.length > 1 ? `Movement redrawn on ${same.length} pads cut from "${p.name}".` : `Movement redrawn on "${p.name}".`);
+}
 function edit() {
-  const p = S.pads[ui.pad], box = $('edit'); wave = null;
+  const p = S.pads[ui.pad], box = $('edit'), drawing = ribbonBox.contains(document.activeElement); wave = null;
+  if (redraw && (redraw.aid !== aidOf(p) || !p.recipe)) redraw = movementOf(p) ? { aid: aidOf(p), lanes: [] } : null;
   if (!p) { box.replaceChildren(el('p', { className: 'dim', textContent: `Pad ${ui.pad + 1} is empty. Your next catch lands here.` }), el('div', { className: 'row' }, btn('Make a drum', () => { if (!drumMakerOpen()) openDrumMaker(); }))); return; }
   const up = () => { sync('all'); drawWave(); }, name = el('input', { type: 'text', value: p.name, maxLength: 16, id: 'pname' }); name.setAttribute('aria-label', 'Pad name');
   name.onchange = () => { p.name = name.value.trim() || 'Sound'; if (ui.editingAnc && ui.editingAnc.aid === aidOf(p)) { ui.editingAnc.name = p.name; renderRippleBar(); } commit(); pads(); pattern(); song(); };
@@ -3152,6 +3195,8 @@ function edit() {
   const dur = v => (v * smp[p.sid].d.length / smp[p.sid].sr).toFixed(2) + ' s', trim = () => ['start', 'end'].forEach(k => { const r = $('e-' + k); r.value = p[k]; r.previousSibling.lastChild.textContent = dur(p[k]); });
   const rev = btn('Reverse', () => { p.rev = !p.rev; sync('all'); commit(); edit(); send({ t: 'pad', i: ui.pad }); }); rev.setAttribute('aria-pressed', p.rev);
   const chop = btn('Chop', () => openSlicer(ui.pad)); chop.id = 'chopBtn'; chop.title = 'Open the chop editor: cut on the hits, hear each slice, then send them to pads';
+  const mov = ribbon && (redraw || movementOf(p)) ? [btn('Movement', () => { redraw = redraw ? null : { aid: aidOf(p), lanes: [] }; edit(); $('moveBtn')?.focus({ preventScroll: true }); if (redraw) ribbonBox.scrollIntoView({ block: 'nearest' }); })] : [];
+  if (mov[0]) { mov[0].id = 'moveBtn'; mov[0].title = 'Redraw the knob moves inside this sound'; mov[0].setAttribute('aria-pressed', !!redraw); }
   const srcLabel = p.hit ? 'Open in Drum Maker' : !p.patch ? 'Full mix' : p.changed ? 'Open start patch' : 'Open its patch';
   const src = btn(srcLabel, () => p.hit ? (drumMakerOpen() ? loadDrumPad(ui.pad) : openDrumMaker()) : openPadPatch(p));
   src.disabled = !p.patch && !p.hit; if (src.disabled) src.title = 'Caught everything playing — no single patch rebuilds a full mix';
@@ -3178,8 +3223,9 @@ function edit() {
   if (p.send == null) p.send = 0;
   const sendSl = sl('Send', 'send', 0, 1, .01, pct);
   sendSl.querySelector('input').oninput = () => { p.send = Math.max(0, Math.min(1, +sendSl.querySelector('input').value)); sendSl.querySelector('output').textContent = pct(p.send); sync('all'); syncFxBtn(); if (fxBayVisible()) syncFxSends(); };
-  box.replaceChildren(el('div', { className: 'row' }, name, src, toOsc, toLfo, chop, more), wave, el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct), sendSl), ...drumControls(p));
+  box.replaceChildren(el('div', { className: 'row' }, name, src, toOsc, toLfo, chop, ...mov, more), wave, ...(redraw ? [ribbonBox] : []), el('div', { className: 'params' }, sl('Start', 'start', 0, 1, .001, dur), sl('End', 'end', 0, 1, .001, dur), sl('Pitch', 'semi', -24, 24, 1, semi), sl('Volume', 'gain', 0, 1.5, .01, pct), sendSl), ...drumControls(p));
   drawWave();
+  if (redraw) { showRibbon(p); if (drawing) ribbonBox.querySelector('.mr-well')?.focus({ preventScroll: true }); }
 }
 function fit(c) { const d = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * d)) c.width = Math.round(w * d); if (c.height !== Math.round(h * d)) c.height = Math.round(h * d); const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
 function drawWave() {
@@ -5158,6 +5204,7 @@ function frame() {
     const bk = n.playing && n.mode === 'song' ? n.block : -1; if (bk !== lastBlk) { lastBlk = bk; } S.song.forEach((_, i) => $('blk' + i)?.classList.toggle('now', i === bk)); songHead(n); showJump(n);
     const hs = n.hits.join(); if (hs !== lastHits) { lastHits = hs; for (let i = 0; i < 8; i++) $('pad' + i).classList.toggle('hit', n.hits.includes(i)); }
     if (n.padPos && !ui.ear) { for (const [i, c] of padCanvases) { const pos = n.padPos[i]; if (pos != null || c.dataset.was) { drawPadWave(c, S.pads[i], pos ?? null); c.dataset.was = pos != null ? '1' : ''; } } }
+    if (redraw) { const p = S.pads[ui.pad], pos = ui.ear ? null : n.padPos?.[ui.pad]; ribbon.playhead(pos == null || !smp[p?.sid] ? null : (p.start + pos * (p.end - p.start)) * smp[p.sid].d.length / p.recipe.len); }
     drawLiveTape(n); // stays dimly rolling in Ear mode too!
     if (!ui.ear && !calm && (ui.loomActive || n.playing || !n.quiet)) {
       tapeSpinAngle = (tapeSpinAngle + (ui.loomActive ? loomRate * 8 : 5)) % 360;
@@ -5867,6 +5914,11 @@ const shareableTake = r => (r.len || 0) <= MAX_TAKE * (r.sr || 44100) && (r.evs 
 function patchEdits(p) { // knob moves and re-plugs made while the sound was being caught, each as only what changed
   if (!p.changed || !p.recipe) return [];
   let evs = (p.recipe.evs || []).filter(e => e.t === 'patch');
+  if (evs.length > MAX_EDITS && movementOf(p)) for (let n = MAX_EDITS, i = 0; n > 0 && i < 4; i++) { // keep the moves that shape the sound most, and leave room for re-plugs
+    const few = moveMod.writeMovement(p.recipe, moveMod.thin(movementOf(p), n)).evs.filter(e => e.t === 'patch');
+    if (few.length <= MAX_EDITS) { evs = few; break; }
+    n -= few.length - MAX_EDITS;
+  }
   if (evs.length > MAX_EDITS) evs = Array.from({ length: MAX_EDITS }, (_, i) => evs[Math.round(i * (evs.length - 1) / (MAX_EDITS - 1))]);
   let was = p.recipe.patch || p.patch; const out = [];
   for (const e of evs) {
@@ -7656,6 +7708,7 @@ function refreshThemeTokens() {
   drawLiveTape(ui.snap);
   drawTape();
   drawWave();
+  if (redraw) showRibbon(S.pads[ui.pad]);
   drawSong();
   drawDeskXY();
   drawPerfXY();
@@ -7875,6 +7928,7 @@ import('./track-diagram.mjs').then(mod => {
 import('./live-wire.mjs').then(mod => { liveWireMod = mod; if (!calm) liveWire = mod.createLiveWire(); }).catch(() => {});
 import('./train-rows.mjs').then(mod => { gridTrains = mod.createTrainRows({ reducedMotion: calm }); songTrains = mod.createTrainRows({ reducedMotion: calm }); }).catch(() => {});
 import('./perform-yard.mjs').then(mod => { yard = mod.createPerformYard({ reducedMotion: calm }); ui.dirty = 1; }).catch(() => {});
+Promise.all([import('./movement.mjs'), import('./movement-ribbon.mjs')]).then(([mod, view]) => { moveMod = mod; ribbon = view.createMovementRibbon(ribbonBox, { onEdit: redrawMoves }); edit(); }).catch(() => {});
 import('./marey-score.mjs').then(mod => { mareyMod = mod; song(); if (ui.rewind) drawTape(); }).catch(() => {});
 all(); syncStudioDock(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   ui.ready = true;

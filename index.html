@@ -425,7 +425,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #edit .row{position:relative;gap:4px;flex-wrap:wrap}#edit .row button{padding:0 8px;min-height:34px;font-size:var(--t3);font-weight:600;white-space:nowrap;background:var(--s-stock);box-shadow:0 1px 0 var(--lip)}
 #edit .row [aria-pressed=true]{background:var(--ink);color:var(--plate)}
 #edit .params{grid-template-columns:repeat(5,minmax(0,1fr));gap:1px 7px}
-#edit canvas{width:100%;height:46px;background:var(--screen);border-radius:var(--r-screen);border:1px solid var(--screen-line);touch-action:none;cursor:ew-resize;display:block}
+#edit>canvas{width:100%;height:46px;background:var(--screen);border-radius:var(--r-screen);border:1px solid var(--screen-line);touch-action:none;cursor:ew-resize;display:block}
+body #edit:has(#ribbon)>canvas{height:46px}#ribbon{min-width:0}
 #edit input[type=text]{font:inherit;font-weight:700;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-key);height:34px;padding:0 8px;flex:1 1 88px;width:88px}
 #edit details.more{position:static}
 #edit details.more summary{min-height:34px;padding:0 9px;background:var(--bg);font-size:var(--t3);box-shadow:0 1px 0 var(--lip)}
@@ -803,7 +804,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   .num{min-height:38px;padding:3px 6px}
   .waves button{min-height:30px}
   #edit{padding:9px 10px;gap:7px}
-  #edit canvas{height:68px}
+  #edit>canvas{height:68px}
   #patTools{gap:3px}
   #patTools button{padding:0 7px}
   #patTools .sw-num{min-width:48px;padding:2px 5px}
@@ -1123,7 +1124,7 @@ body[data-view=pads] #grid .rname.sel::before,.lanePad[aria-pressed=true]::befor
 @media(min-width:1050px) and (min-height:630px){
  body[data-view=pads] #right{display:grid;grid-template-columns:clamp(320px,29vw,480px) minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(210px,1fr);gap:6px 16px}
  body[data-view=pads] #edit{grid-column:1;grid-row:1/-1;align-self:start}
- body[data-view=pads] #edit canvas{height:clamp(96px,19vh,240px)}
+ body[data-view=pads] #edit>canvas{height:clamp(96px,19vh,240px)}
  body[data-view=pads] #right>:not(#edit){grid-column:2}
  body[data-view=pads] #patJunction{grid-row:1;height:48px}
  body[data-view=pads] #patTools{grid-row:2}
@@ -1145,7 +1146,7 @@ body[data-view=pads] #grid .rname.sel::before,.lanePad[aria-pressed=true]::befor
 @media(min-width:1241px) and (max-height:840px){
  body:not([data-view=pads]) #right{gap:4px}
  body:not([data-view=pads]) #edit{gap:4px;padding-block:5px}
- body:not([data-view=pads]) #edit canvas{height:30px}
+ body:not([data-view=pads]) #edit>canvas{height:30px}
  body:not([data-view=pads]) #grid{grid-auto-rows:minmax(18px,1fr);row-gap:2px}
  body:not([data-view=pads]) #patTools{gap:3px}
  body:not([data-view=pads]) #patTools>button{min-height:32px}

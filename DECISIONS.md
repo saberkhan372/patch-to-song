@@ -26,3 +26,9 @@ Keep the integrated prototype and both agent snapshots side by side on dev/remot
 2026-12-30 — Keep held tracks and song jumps out of the saved song. They belong to a performance, and a song link should always sound the same.
 
 2026-12-30 — When the web font cannot load, use a common font scaled to its width (`Familjen Stand-in` in theme.css). Without it, a wide system font pushed the Perform buttons over each other, which is why three tests failed on GitHub and passed on the Mac.
+
+2026-12-30 — Edit the moves inside a caught sound by rewriting its recipe and rebuilding the audio, with no change to the engine, the project file or the link format. A redrawn sound is an ordinary caught sound, so older saves and links keep working. Slices of one catch share a recording and move together. Frozen slices stay as they are.
+
+2026-12-30 — When a song link has room for only 64 of a sound's moves, keep the 64 that shape it most instead of every nth one. In the test example the rebuilt sound went from 0.7% off to 0.02% off.
+
+2026-12-30 — Ripple replays a sound's recorded moves on the edited patch instead of flattening them (`rebase` in movement.mjs). An edit reaches the whole recording. A knob that was moving keeps its gesture, shifted by the same amount and held inside its range, because leaving the sweep where it was would make the edit silent after the first recorded move. Switches, notes and cables the recording had already changed stay as recorded.

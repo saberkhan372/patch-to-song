@@ -681,15 +681,16 @@ function loadLinks() {
     return src.slice(a, b);
   };
   const { SongEngine, OUTS, INS } = require('../engine.js');
-  return new Function('SongEngine', 'OUTS', 'INS', `
+  return new Function('SongEngine', 'OUTS', 'INS', 'moveMod', `
     const clone = o => JSON.parse(JSON.stringify(o));
+    ${cut('const moves =', 'function showRibbon')}
     ${cut('const BASE =', 'function ratchetTeeth')}
     ${cut('function aidOf', 'function padParentAids')}
     let S = fresh();
     ${cut('const FM =', 'function startMakePuzzle')}
     ${cut('const MAX_SONG_HASH', 'function renderSharedBar')}
     return { get S() { return S; }, smp, pad, clone, mkPart, encodeSongPayload, decodeSongUrl, encodePuzzle, decodePuzzle, puzzleMatches };
-  `)(SongEngine, OUTS, INS);
+  `)(SongEngine, OUTS, INS, require('../movement.mjs'));
 }
 function catchBar(p, samples = {}, set = {}, bars = 2) {
   let got; const e = new SongEngine(sr, m => { if (m.t === 'captured') got = m; });

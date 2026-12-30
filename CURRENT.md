@@ -46,6 +46,14 @@ Sound now moves through a diagram in every view.
 
 Held tracks and jumps are live controls. They are not saved with the song and do not change a catch of the patch. On screens narrower than 1050 px the Pattern grid has no signal buttons, and in a phone's Perform view they are small. Reduced motion keeps the diagrams still. Still to do: watch it on a real phone, iPad and projector.
 
+## Redraw a movement
+
+Catch the patch while a knob is moving, select that pad and press Movement in the pad editor. Each knob that moved has a lane. Draw, Erase and Smooth change only the stretch the stroke covers, and the pad plays the new version the next time it sounds. Undo steps back one stroke at a time. Knob changes come from `movement.mjs` (Codex) and the ribbon from `movement-ribbon.mjs` (Antigravity). Claude connected them in app.js.
+
+A Pencil takes over from a palm that landed first. Full-mix catches have no recorded moves, so they have no Movement button, and neither do moves made with Whole mix on Perform. `applyMovement` can fit a movement to a different patch, but nothing in the app uses it yet. Still to do: try it on a real iPad with a Pencil, and listen.
+
+Ripple now keeps these moves, in the sound you edit and in every sound made from it. Turning a knob that was swept shifts the whole sweep. A frozen sound keeps the version of its parent it was made from, and stays in song links. Two limits remain. A sound that plugged in its parent part way through the catch is not updated by a Ripple. In a song rippled before this change, sounds made from the rippled one still hold their old moves, which play again after the next Ripple or redraw.
+
 ## Apple Pencil
 
 The Pencil guide is `classroom/ipad-lab.html`: five animated drawings of the moves (`classroom/ipad/gestures/`), six tutorials and clips recorded from the running app. The clips loop silently on screen, play with sound on request and can all be paused.
