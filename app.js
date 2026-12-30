@@ -6745,7 +6745,7 @@ function stageSnapshot() {
   const allCables = [...new Set([...S.patch.cables, ...tempSet])];
   const cables = allCables.map(c => {
     const [o, i] = c.split('>'), role = modOf(o)?.role === 'time' ? 'time' : modOf(o)?.role === 'modu' ? 'mod' : 'sound';
-    return { label: `${portName(o)} → ${portName(i)}`, role, temp: tempSet.has(c), muted: mutedCable === c };
+    return { id: c, from: o, to: i, label: `${portName(o)} → ${portName(i)}`, role, temp: tempSet.has(c), muted: mutedCable === c };
   });
   const macAct = [];
   if (ui.playing && $('deskFill')?.getAttribute('aria-pressed') === 'true') macAct.push({ kind: 'fill', label: 'Fill' });
@@ -6774,10 +6774,13 @@ function stageSnapshot() {
     bpm: S.bpm,
     scaleName: SCALE_NAMES[p.scale || 0] || 'Minor',
     current: ui.playPat,
+    editPat: ui.editPat,
     queued: ui.queued ?? null,
     step: ui.snap?.playing ? (ui.snap.step % 16) : -1,
     fill: $('deskFill')?.getAttribute('aria-pressed') === 'true' || !!performSurface?.remote?.state?.().fill,
     preset: ui.presetInfo?.name || 'Custom patch',
+    fxActive: fxPatched(),
+    fxType: PAD_FX_META[(S.fx || defaultPadFx()).type]?.name || 'FX',
     tags: [STAGE_WAVES[p.oscWave || 0] || 'Saw', STAGE_FILT[p.filtMode || 0] || 'Lowpass', fxPatched() ? STAGE_FX[p.fxMode || 0] : 'Dry'],
     cables,
     players,

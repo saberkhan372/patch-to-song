@@ -31,42 +31,37 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:500 16
 .st-btn{background:var(--s-stock);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:7px 14px;font:700 14px/1 var(--font-ui);cursor:pointer}
 .st-btn:hover{border-color:var(--soft)}
 
-.st-grid{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);grid-template-rows:minmax(0,1.15fr) minmax(0,.85fr);gap:16px}
-.st-card{background:var(--card);border:var(--w-frame) solid var(--line);outline:var(--w-hair) solid var(--i-hair);outline-offset:-4px;border-radius:6px;padding:18px 20px;display:flex;flex-direction:column;gap:14px;min-height:0;overflow:hidden}
+.st-grid{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1.85fr) minmax(245px,1fr);grid-template-rows:minmax(0,.92fr) minmax(0,1.18fr);gap:16px}
+.st-card{background:var(--card);border:var(--w-frame) solid var(--line);outline:var(--w-hair) solid var(--i-hair);outline-offset:-4px;border-radius:6px;padding:clamp(10px,1.65vh,18px) clamp(12px,1.4vw,22px);display:flex;flex-direction:column;gap:clamp(7px,1.1vh,12px);min-height:0;min-width:0}
 .st-card-head{padding-bottom:8px;border-bottom:var(--w-datum) solid var(--line);box-shadow:0 var(--w-hair) 0 var(--i-hair);display:flex;align-items:center;justify-content:space-between;gap:10px;flex:0 0 auto}
 .st-card-title{margin:0;font-size:14px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
-.st-meta{font-family:var(--font-mono);font-size:14px;font-weight:700;color:var(--time);font-variant-numeric:tabular-nums}
+.st-meta{font-family:var(--font-mono);font-size:clamp(14px,1.25vw,22px);font-weight:700;color:var(--time);font-variant-numeric:tabular-nums;text-align:right}
 
-/* Hero Patterns + Playhead */
-.st-pats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;flex:1 1 0;min-height:0}
-.st-pat{position:relative;border-radius:14px;background:var(--well);border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .12s ease,border-color .12s ease,background .12s ease}
-.st-pat-l{font-size:clamp(34px,5.2vw,66px);font-weight:800;line-height:1;letter-spacing:-.03em}
-.st-pat-tag{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);min-height:18px}
-.st-pat.is-current{background:var(--time-dim);border-color:var(--time);box-shadow:0 0 28px rgba(244,200,59,.18)}
-.st-pat.is-current .st-pat-l{color:var(--time)}
-.st-pat.is-current .st-pat-tag{color:var(--time)}
-.st-pat.is-queued{border-color:var(--sound);border-style:dashed;background:var(--sound-dim)}
-.st-pat.is-queued .st-pat-tag{color:var(--sound)}
+/* Diagram wells and beat mileposts */
+.st-diagram{flex:1 1 0;min-height:0;min-width:0;position:relative;background:var(--s-gauge);border:1px solid var(--line);border-radius:6px;box-shadow:inset 0 2px 8px #0008}
+.st-diagram svg{display:block;width:100%;height:100%}
 
-.st-steps{padding:3px;background:var(--s-gauge);box-shadow:inset 0 0 0 var(--w-hair) var(--i-hair);display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:6px;flex:0 0 auto;height:36px}
-.st-step{border-radius:6px;background:var(--well);border:1.5px solid var(--line);transition:background .05s linear,border-color .05s linear}
-.st-step.beat{border-color:var(--soft)}
+.st-steps{padding:3px;background:var(--s-gauge);box-shadow:inset 0 0 0 var(--w-hair) var(--i-hair);display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px;flex:0 0 auto;height:clamp(24px,3.7vh,36px)}
+.st-step{display:grid;place-items:center;border-radius:3px;background:var(--well);border:1px solid var(--line);color:var(--soft);font:700 12px/1 var(--font-mono);transition:background .05s linear,border-color .05s linear}
+.st-step.beat{border-color:var(--soft);margin-left:3px}
+.st-step:first-child{margin-left:0}
 .st-step.is-now{background:var(--time);border-color:var(--ink);box-shadow:0 0 14px rgba(244,200,59,.65)}
 .st-step.is-fill{background:var(--sound-dim);border-color:var(--sound)}
 .st-step.is-now.is-fill{background:var(--sound);border-color:var(--ink);box-shadow:0 0 16px rgba(255,110,80,.75)}
+.st-step.is-now{color:var(--s-gauge)}
 
 /* Patch & Cables */
 .st-patch-card{grid-column:1;grid-row:2}
-.st-patch-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-.st-preset{font-family:var(--font-manual);font-style:italic;font-size:clamp(22px,2.8vw,34px);font-weight:600;letter-spacing:-.02em;margin:0}
+.st-patch-row{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.st-preset{font-family:var(--font-manual);font-style:italic;font-size:clamp(18px,2vw,28px);line-height:1.1;font-weight:600;letter-spacing:-.02em;margin:0}
 .st-synth-tags{display:flex;gap:8px;flex-wrap:wrap}
-.st-tag{padding:4px 10px;border-radius:8px;background:var(--well);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--soft)}
-.st-cables{display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;overflow:hidden;flex:1 1 0;min-height:0}
-.st-cable{padding:6px 12px;border-radius:999px;background:var(--well);border:1.5px solid var(--line);font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap}
-.st-cable.r-time{border-color:var(--time);color:var(--time)}
-.st-cable.r-mod{border-color:var(--mod);color:var(--mod)}
-.st-cable.r-sound{border-color:var(--sound);color:var(--sound)}
-.st-cable.is-temp{border-style:dashed;box-shadow:0 0 12px currentColor}
+.st-tag{padding:2px 8px;border-radius:6px;background:var(--well);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--soft)}
+.st-cables{display:flex;flex-wrap:wrap;gap:3px 14px;align-content:flex-start;flex:0 0 auto;max-height:28%;overflow:auto}
+.st-cable{--aspect:var(--mod);display:inline-flex;align-items:center;gap:6px;font-size:clamp(13px,1.1vw,17px);font-weight:700;color:var(--ink)}
+.st-cable::before{content:"";flex:0 0 11px;border-top:3px solid var(--aspect)}
+.st-cable.r-time{--aspect:var(--time)}
+.st-cable.r-sound{--aspect:var(--sound)}
+.st-cable.is-temp::before,.st-cable.is-muted::before{border-top-style:dashed}
 .st-cable.is-muted{opacity:.38;text-decoration:line-through}
 
 /* Performers column */
@@ -87,10 +82,12 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:500 16
 .st-act.fx{background:var(--ok-dim);color:var(--ok);border:1.5px solid var(--ok)}
 .st-act.idle{color:var(--dim);font-weight:600;padding:4px 0}
 
-@media(max-width:900px){
-  .st-grid{grid-template-columns:1fr;grid-template-rows:auto auto auto}
+@media(max-width:760px){
+  html,body{height:auto;min-height:100%;overflow:auto}
+  .st-shell{padding:12px}
+  .st-grid{flex:auto;grid-template-columns:1fr;grid-template-rows:minmax(230px,auto) minmax(310px,auto) auto}
   .st-players-card{grid-column:1;grid-row:3}
-  .st-players{flex-direction:row}
+  .st-players{flex:auto}
 }
 </style>
 </head>
