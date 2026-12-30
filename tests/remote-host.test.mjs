@@ -567,6 +567,50 @@ test('first-touch keeps shared controls until release and reports busy + slot + 
   assert.deepEqual(a.message.state.busy, { fill: false, mix: false, key: true, synth: false, padFx: false });
 });
 
+test('Brake and Wash share first-touch mix ownership and release on lock or disconnect', t => {
+  const { surface, state, calls, tick } = performanceSurface(t);
+  const coord = createMultiSurface(surface);
+  const p1 = connectFakeHost(t, coord.forSlot(0), coord, 0);
+  const p2 = connectFakeHost(t, coord.forSlot(1), coord, 1);
+  const brake = { type: 'mix', down: true, x: Math.log(220 / 60) / Math.log(200), y: (.42 - .08) / .82 };
+  const wash = { type: 'mix', down: true, x: Math.log(4800 / 60) / Math.log(200), y: (.78 - .08) / .82 };
+  const lift = { type: 'mix', down: false };
+  const mixCalls = () => calls.filter(([kind]) => kind === 'mix');
+
+  p1.send(brake);
+  p2.send(wash);
+  p2.send(lift);
+  tick(100);
+  assert.equal(p2.message.state.busy.mix, true);
+  assert.deepEqual(mixCalls(), [['mix', true, brake.x, brake.y]]);
+
+  coord.localMix();
+  p1.send(brake);
+  tick(100);
+  assert.equal(p1.message.state.mix, false);
+  assert.equal(p2.message.state.busy.mix, false);
+  assert.deepEqual(mixCalls(), [['mix', true, brake.x, brake.y]]);
+  p1.send(lift);
+  p2.send(wash);
+  state.mode = 'song';
+  tick(100);
+  p2.send(wash);
+  assert.deepEqual(mixCalls().slice(1), [['mix', true, wash.x, wash.y], ['mix', false]]);
+
+  state.mode = 'loop';
+  p1.send(brake);
+  state.playing = false;
+  tick(100);
+  p2.send(wash);
+  assert.deepEqual(mixCalls().slice(3), [['mix', true, brake.x, brake.y], ['mix', false]]);
+
+  state.playing = true;
+  tick(100);
+  p2.send(wash);
+  p2.host.disconnect();
+  assert.deepEqual(mixCalls().slice(5), [['mix', true, wash.x, wash.y], ['mix', false]]);
+});
+
 test('fresh release heartbeats unblock a contender after lifts with expired tickets', t => {
   const { surface, calls, tick } = performanceSurface(t);
   const coord = createMultiSurface(surface);

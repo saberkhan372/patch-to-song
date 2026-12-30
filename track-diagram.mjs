@@ -875,6 +875,9 @@ function exitTurnout(fromX, fromY, toX, toY) {
   return `M ${fx(fromX)} ${fx(fromY)} L ${fx(Math.min(toX, diagX))} ${fx(toY)} L ${fx(toX)} ${fx(toY)}`;
 }
 
+/** Advance width of one tracked cap in .td-tag (9px, .14em) — sizes the tag plate. */
+const TAG_CHAR_W = 6.9;
+
 const TAG_WORDS = {
   playing: 'PLAYING',
   selected: 'SELECTED',
@@ -929,7 +932,7 @@ export function computeJunctionLayout(state = {}) {
       tagBox: {
         x: YARD.tagX,
         y: y - YARD.tagH / 2,
-        w: Math.round(TAG_WORDS[blockState].length * 5.6 + 12),
+        w: Math.round(TAG_WORDS[blockState].length * TAG_CHAR_W + 12),
         h: YARD.tagH,
         textX: YARD.tagX + 6,
         textY: y,
@@ -1269,7 +1272,7 @@ export function computeCompactJunctionLayout(state = {}) {
 const STYLE_ID = 'p2s-track-diagram-styles';
 let styleRefs = 0;
 
-const CSS = `
+export const TRACK_DIAGRAM_CSS = `
 .p2s-td{display:block;width:100%;height:100%;overflow:visible;
   --td-field:var(--s-gauge,#0C0F14);
   --td-well:var(--screen-lip,#0B0E11);
@@ -1293,14 +1296,14 @@ const CSS = `
 .p2s-td .td-field-lip{fill:none;stroke:var(--td-well);stroke-width:2;opacity:.9}
 .p2s-td .td-grid-line{stroke:var(--td-grid);stroke-width:.5;opacity:.3}
 .p2s-td .td-bus-rule{stroke:var(--td-rule);stroke-width:1.25;opacity:.55;stroke-dasharray:1 5;stroke-linecap:round}
-.p2s-td .td-bus-label{font-size:8px;font-weight:700;letter-spacing:.18em;fill:var(--td-soft);opacity:.85}
+.p2s-td .td-bus-label{font-size:9.5px;font-weight:700;letter-spacing:.18em;fill:var(--td-soft);opacity:.85}
 
 /* ---- stations ---- */
 .p2s-td .td-mod-box{fill:var(--td-well);stroke:var(--td-rule);stroke-width:1.25}
 .p2s-td .td-mod-inner{fill:none;stroke:var(--td-hair);stroke-width:.75;opacity:.8}
-.p2s-td .td-mod-code{font-size:8px;font-weight:700;letter-spacing:.14em;fill:var(--td-soft);font-family:var(--td-mono)}
-.p2s-td .td-mod-short{font-size:15px;font-weight:800;letter-spacing:.06em;fill:var(--td-ink)}
-.p2s-td .td-mod-name{font-size:8px;font-weight:600;letter-spacing:.1em;fill:var(--td-soft);opacity:.9}
+.p2s-td .td-mod-code{font-size:9.5px;font-weight:700;letter-spacing:.14em;fill:var(--td-soft);font-family:var(--td-mono)}
+.p2s-td .td-mod-short{font-size:17px;font-weight:800;letter-spacing:.06em;fill:var(--td-ink)}
+.p2s-td .td-mod-name{font-size:9.5px;font-weight:700;letter-spacing:.08em;fill:var(--td-soft);opacity:.9}
 .p2s-td .td-mod-aspect{stroke-width:2.5;stroke-linecap:round;opacity:.28}
 .p2s-td .td-mod[data-role="time"] .td-mod-aspect{stroke:var(--td-time)}
 .p2s-td .td-mod[data-role="mod"] .td-mod-aspect{stroke:var(--td-mod)}
@@ -1320,7 +1323,7 @@ const CSS = `
 .p2s-td .td-actor{opacity:0;pointer-events:none;transition:opacity .14s ease}
 .p2s-td .td-mod.is-highlit .td-actor{opacity:1}
 .p2s-td .td-actor-pill{fill:var(--td-well);stroke:var(--td-mod);stroke-width:1.25}
-.p2s-td .td-actor-text{font-size:8px;font-weight:800;letter-spacing:.08em;fill:var(--td-mod);text-anchor:middle}
+.p2s-td .td-actor-text{font-size:9px;font-weight:800;letter-spacing:.08em;fill:var(--td-mod);text-anchor:middle}
 .p2s-td .td-mod.is-highlit .td-mod-box{stroke:var(--td-mod);stroke-width:1.75}
 
 /* ---- jacks: hollow socket vs illuminated plug ---- */
@@ -1329,7 +1332,7 @@ const CSS = `
 .p2s-td .td-port.is-plugged[data-role="time"] circle{fill:var(--td-time);stroke:var(--td-time)}
 .p2s-td .td-port.is-plugged[data-role="mod"] circle{fill:var(--td-mod);stroke:var(--td-mod)}
 .p2s-td .td-port.is-plugged[data-role="sound"] circle{fill:var(--td-sound);stroke:var(--td-sound)}
-.p2s-td .td-port-cap{font-size:6.5px;font-weight:700;letter-spacing:.06em;fill:var(--td-soft);opacity:.75;text-anchor:middle}
+.p2s-td .td-port-cap{font-size:7.5px;font-weight:700;letter-spacing:.06em;fill:var(--td-soft);opacity:.75;text-anchor:middle}
 
 /* ---- cable line-state grammar ---- */
 .p2s-td .td-cable-halo{fill:none;stroke:var(--td-field);stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round;opacity:.92}
@@ -1356,7 +1359,7 @@ const CSS = `
 @keyframes p2s-td-flow{from{stroke-dashoffset:0}to{stroke-dashoffset:-48}}
 
 /* ---- legend ---- */
-.p2s-td .td-legend-label{font-size:7px;font-weight:700;letter-spacing:.12em;fill:var(--td-soft);opacity:.85}
+.p2s-td .td-legend-label{font-size:8.5px;font-weight:700;letter-spacing:.12em;fill:var(--td-soft);opacity:.85}
 .p2s-td .td-legend-swatch{fill:none;stroke:var(--td-soft);stroke-width:1.6;stroke-linecap:round}
 .p2s-td .td-legend-swatch.is-proposed{stroke-dasharray:7 5}
 .p2s-td .td-legend-swatch.is-muted{stroke-dasharray:4 7;opacity:.5}
@@ -1364,7 +1367,7 @@ const CSS = `
 .p2s-td .td-legend-swatch.is-lit{stroke:var(--td-time)}
 
 /* ---- pattern junction yard ---- */
-.p2s-td .td-caption{font-size:8px;font-weight:700;letter-spacing:.18em;fill:var(--td-soft);opacity:.85}
+.p2s-td .td-caption{font-size:9.5px;font-weight:700;letter-spacing:.18em;fill:var(--td-soft);opacity:.85}
 .p2s-td .td-trunk{fill:none;stroke:var(--td-rule);stroke-width:2.2;stroke-linecap:round;opacity:.85}
 .p2s-td .td-trunk-tie{stroke:var(--td-hair);stroke-width:1}
 .p2s-td .td-blade{fill:none;stroke:var(--td-rule);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.55;transition:opacity .14s ease,stroke .14s ease}
@@ -1379,12 +1382,12 @@ const CSS = `
 .p2s-td .td-block.is-playing .td-lamp-ring{stroke:var(--td-time)}
 .p2s-td .td-block.is-selected .td-lamp-core{fill:var(--td-time);opacity:.6}
 .p2s-td .td-plaque{fill:var(--td-well);stroke:var(--td-rule);stroke-width:1.1}
-.p2s-td .td-plaque-letter{font-size:15px;font-weight:800;letter-spacing:.02em;fill:var(--td-ink);text-anchor:middle}
+.p2s-td .td-plaque-letter{font-size:19px;font-weight:800;letter-spacing:.02em;fill:var(--td-ink);text-anchor:middle}
 .p2s-td .td-block.is-playing .td-plaque{stroke:var(--td-time)}
 .p2s-td .td-block.is-playing .td-plaque-letter{fill:var(--td-time)}
 .p2s-td .td-block.is-queued .td-plaque{stroke:var(--td-time);stroke-dasharray:4 3}
 .p2s-td .td-tag-plate{fill:var(--td-field);stroke:none}
-.p2s-td .td-tag{font-size:7.5px;font-weight:800;letter-spacing:.14em;fill:var(--td-soft);opacity:.7}
+.p2s-td .td-tag{font-size:9px;font-weight:800;letter-spacing:.14em;fill:var(--td-soft);opacity:.7}
 .p2s-td .td-block.is-playing .td-tag{fill:var(--td-time);opacity:1}
 .p2s-td .td-block.is-selected .td-tag{fill:var(--td-ink);opacity:.9}
 .p2s-td .td-block.is-queued .td-tag{fill:var(--td-time);opacity:.95}
@@ -1401,13 +1404,13 @@ const CSS = `
 /* queued pre-lined route */
 .p2s-td .td-queued-route{fill:none;stroke:var(--td-time);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:7 5;opacity:0;transition:opacity .14s ease}
 .p2s-td .td-queued-route.is-set{opacity:.95;animation:p2s-td-flow 1.9s linear infinite}
-.p2s-td .td-queued-tag{font-size:7.5px;font-weight:800;letter-spacing:.14em;fill:var(--td-time);opacity:0}
+.p2s-td .td-queued-tag{font-size:9px;font-weight:800;letter-spacing:.14em;fill:var(--td-time);opacity:0}
 .p2s-td .td-queued-route-group.is-set .td-queued-tag{opacity:1}
 
 /* fill siding */
 .p2s-td .td-fill{fill:none;stroke:var(--td-rule);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.4;transition:opacity .14s ease,stroke .14s ease}
 .p2s-td .td-fill-group.is-set .td-fill{stroke:var(--td-sound);opacity:1}
-.p2s-td .td-fill-label{font-size:7.5px;font-weight:800;letter-spacing:.14em;fill:var(--td-soft);opacity:.65}
+.p2s-td .td-fill-label{font-size:9px;font-weight:800;letter-spacing:.14em;fill:var(--td-soft);opacity:.65}
 .p2s-td .td-fill-group.is-set .td-fill-label{fill:var(--td-sound);opacity:1}
 .p2s-td .td-fill-lamp{fill:var(--s-gauge,#0C0F14);stroke:var(--td-rule);stroke-width:1.1}
 .p2s-td .td-fill-group.is-set .td-fill-lamp{fill:var(--td-sound);stroke:var(--td-sound)}
@@ -1420,8 +1423,8 @@ const CSS = `
 .p2s-td .td-beat.is-fill{fill:var(--td-sound);opacity:.35}
 .p2s-td .td-beat.is-now{fill:var(--td-time);stroke:var(--td-time)}
 .p2s-td .td-beat.is-now.is-fill{fill:var(--td-sound);stroke:var(--td-sound);opacity:1}
-.p2s-td .td-beat-num{font-size:7px;font-weight:700;fill:var(--td-soft);opacity:.75;text-anchor:middle;font-family:var(--td-mono)}
-.p2s-td .td-beat-label{font-size:7px;font-weight:700;letter-spacing:.14em;fill:var(--td-soft);opacity:.7}
+.p2s-td .td-beat-num{font-size:8.5px;font-weight:700;fill:var(--td-soft);opacity:.75;text-anchor:middle;font-family:var(--td-mono)}
+.p2s-td .td-beat-label{font-size:8.5px;font-weight:700;letter-spacing:.14em;fill:var(--td-soft);opacity:.7}
 
 /* ---- compact block-signal junction strip (Pattern column mimic) ---- */
 .p2s-td-cj{background:var(--s-gauge,#0C0F14)}
@@ -1505,7 +1508,7 @@ function ensureStyles(doc) {
   if (!tag) {
     tag = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style');
     tag.id = STYLE_ID;
-    tag.textContent = CSS;
+    tag.textContent = TRACK_DIAGRAM_CSS;
     (doc.head || doc.documentElement).appendChild(tag);
   }
   styleRefs++;
@@ -1813,7 +1816,7 @@ export function createPatternJunctionDiagram(container, options = {}) {
   fillGroup.append(svgEl('circle', { class: 'td-fill-lamp', cx: base.fillSiding.lamp.x, cy: base.fillSiding.lamp.y, r: 4 }));
   fillGroup.append(svgEl('rect', {
     class: 'td-tag-plate', x: base.fillSiding.lamp.x + 8,
-    y: base.fillSiding.y - 9, width: base.fillSiding.label.length * 5.6 + 12, height: 18, rx: 1.5,
+    y: base.fillSiding.y - 9, width: base.fillSiding.label.length * TAG_CHAR_W + 12, height: 18, rx: 1.5,
   }));
   fillGroup.append(svgEl('text', { class: 'td-fill-label', x: base.fillSiding.lamp.x + 14, y: base.fillSiding.y, text: base.fillSiding.label }));
   root.append(fillGroup);

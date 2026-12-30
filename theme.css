@@ -40,6 +40,15 @@
   --danger-edge: #931B27;
   --ok: #2A7B52;
 
+  /* Three corners: screens are square-ish, things you press are soft, panels are softest. */
+  --r-screen: 4px;
+  --r-key: 7px;
+  --r-panel: 10px;
+
+  /* AAR double-ruled plate frame: outer frame is the border, companion hairline inside. */
+  --plate-rule: inset 0 0 0 2px var(--s-plate), inset 0 0 0 3px var(--i-hair);
+  --plate-rule-tight: inset 0 0 0 2px var(--s-plate), inset 0 0 0 2.75px var(--i-hair);
+
   --font-ui: "Familjen Grotesk", system-ui, sans-serif;
   --font-manual: "Source Serif 4", Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -56,24 +65,64 @@
   --screen: var(--s-gauge);
 }
 
-[data-theme="night"] {
+/* --------------------------------------------------------------------------
+ * Signalbox after dark.
+ *
+ * Measured against the surface each token actually lands on (contrast ratios in
+ * comments, sRGB, WCAG 2.1). Body ink clears AAA on every plate; structural
+ * rules clear the 3:1 non-text threshold so the drafting geometry still reads;
+ * the companion hairline sits deliberately one step below the frame so the AAR
+ * double rule keeps its hierarchy instead of collapsing into one fat line.
+ *
+ * The three signal aspects are fixed by the instrument's colour grammar and are
+ * reproduced here EXACTLY as in light mode — they are already legible on iron
+ * (gold 9.7:1, sky 7.1:1, coral 5.6:1 on --s-plate; all higher again on the bench).
+ *
+ * `html[...]` rather than a bare attribute selector: app shells redeclare some
+ * of these in a later `:root`, which would otherwise win the specificity tie.
+ * -------------------------------------------------------------------------- */
+html[data-theme="night"] {
   color-scheme: dark;
+
+  /* Iron bench: the masthead/console substrate everything is bolted to. */
   --s-bench: #101318;
+  --s-bench-2: #1C222A;        /* raised/hover iron — 1.16:1 off the bench: felt, not read */
+  --s-bench-line: #5A6874;     /* rule on bench — 3.25:1, clears the non-text threshold */
+  --s-bench-ink: #F5F1E6;      /* 16.5:1 on bench — AAA */
+  --s-bench-soft: #AEB9C4;     /* 9.3:1 on bench — AAA, so nav links are not "disabled grey" */
+
+  /* Plates, wells and screens. */
   --s-well: #141920;
   --s-field: #161B22;
   --s-plate: #1E2530;
   --s-gauge: #0C0F14;
   --s-stock: #28313F;
 
-  --i-full: #F3EFE6;
-  --i-rule: #46505F;
-  --i-soft: #9CA6B4;
-  --i-hair: #2F3744;
+  /* Ink and structural rule hierarchy, on --s-plate. */
+  --i-full: #F3EFE6;           /* 13.4:1 — AAA body ink (15.1:1 on --s-field) */
+  --i-rule: #6E7A88;           /* 3.5:1 — crisp frame, and still 3.0:1 on the lightest plate */
+  --i-soft: #A8B2BF;           /* 7.2:1 — AAA for muted prose, not just large text */
+  --i-hair: #4C5869;           /* 2.1:1 — visible, but one clear step below the frame */
   --lip: #080A0E;
 
+  /* The double rule is recomposed for dark plates: the inner band is the plate
+     itself, the outer thread the brightened hairline above. */
+  --plate-rule: inset 0 0 0 2px var(--s-plate), inset 0 0 0 3px var(--i-hair);
+  --plate-rule-tight: inset 0 0 0 2px var(--s-plate), inset 0 0 0 2.75px var(--i-hair);
+
+  /* Recessed screens read darker than any plate so gauges stay gauges. */
+  --screen-ink: #F7F2EB;
+  --screen-line: #56636F;      /* 3.1:1 on --s-gauge — the bezel reads as a real edge */
+  --screen-grid: #46515F;      /* 2.4:1 — graticule stays subordinate to the traces on it */
+  --screen-off: #76838F;       /* 5.0:1 — an unlit segment is legible, not invisible */
+
+  /* Signal aspects — byte-identical to light mode, deliberately. */
   --time: #F4C83B;
   --mod: #5EB9F0;
   --sound: #FF6E50;
   --danger: #E04050;
   --ok: #46C484;
+
+  /* Light-mode-only aliases that would otherwise glare on iron. */
+  --panel: #232B37;
 }

@@ -9,7 +9,7 @@
 .intro{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between}
 .intro .lead{max-width:60ch;margin-bottom:0}
 .jump{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:18px 0 0;padding:14px 0 0;border-top:1.5px solid var(--border)}
-.jump a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--border);border-radius:10px;background:var(--white);color:var(--ink);font-weight:700;font-size:.95rem}
+.jump a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--border);border-radius:var(--r-panel);background:var(--white);color:var(--ink);font-weight:700;font-size:.95rem}
 .panel{scroll-margin-top:70px} .panel h2{font-size:1.5rem;margin-bottom:4px}
 .steps{list-style:none;margin:0;padding:0}
 .step{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px 32px;align-items:start;padding:26px 0;border-top:1.5px solid var(--border);scroll-margin-top:70px}
@@ -20,8 +20,8 @@
 .words ol{margin:0;padding-left:22px}
 .words .listen{border-left:4px solid var(--yellow);padding-left:12px;margin:12px 0}
 .words .tip{color:var(--muted);font-size:.98rem}
-.words .plain{background:var(--blue-bg);border-radius:10px;padding:10px 12px;font-size:.98rem;margin:12px 0}
-.shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:10px;background:var(--chassis)}
+.words .plain{background:var(--blue-bg);border-radius:var(--r-panel);padding:10px 12px;font-size:.98rem;margin:12px 0}
+.shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:var(--r-panel);background:var(--chassis)}
 .watch{margin-top:10px;min-height:44px}
 .sounds{display:flex;flex-wrap:wrap;gap:10px 16px;margin:12px 0}
 .sounds figure{margin:0;flex:1 1 200px;max-width:260px} .sounds figcaption{font-weight:700;font-size:.9rem;margin-bottom:4px} .sounds audio{width:100%;height:36px;display:block}
@@ -30,7 +30,7 @@
 .wrap{overflow-x:auto} .panel td{font-size:1rem}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px} .cards.pairs{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))} .cards p{max-width:58ch} .cards h3{font-size:1.12rem} .cards p{margin:0 0 8px}
 .cards .choice-row{grid-template-columns:1fr} .choice-btn{min-height:44px} .choice-btn:disabled{color:var(--ink);opacity:1;cursor:default} .say{font-weight:700}
-.lvl{display:inline-block;font-size:.8rem;font-weight:800;padding:2px 8px;border-radius:7px;border:1.5px solid var(--ink);margin-bottom:6px} .l1{background:var(--green-bg)} .l2{background:var(--yellow-bg)} .l3{background:var(--coral-bg)}
+.lvl{display:inline-block;font-size:.8rem;font-weight:800;padding:2px 8px;border-radius:var(--r-key);border:1.5px solid var(--ink);margin-bottom:6px} .l1{background:var(--green-bg)} .l2{background:var(--yellow-bg)} .l3{background:var(--coral-bg)}
 .head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-start;justify-content:space-between;margin-bottom:12px} .head .btn{min-height:44px}
 .fixes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 40px} .fixes h3{font-size:1.1rem;margin-bottom:6px} .fixes p{margin:0}
 @media(max-width:760px){.step{grid-template-columns:minmax(0,1fr)} .topbar{position:static} .container{padding:14px 12px 48px} .panel{padding:18px 16px}}
@@ -39,7 +39,7 @@
 </style>
 </head>
 <body>
-<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="ipad-lab.html" class="active" aria-current="page">iPad + Pencil</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html">Visuals &amp; Loops</a><a class="launch-btn" href="../index.html" target="patch-app">Open Synth App</a></nav></div></header>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="playful-patching-lessons.html">Playful Patching</a><a href="ipad-lab.html" class="active" aria-current="page">iPad + Pencil</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html">Visuals &amp; Loops</a><a class="launch-btn" href="../index.html" target="patch-app">Open Synth App</a></nav></div></header>
 <main class="container">
 <section class="panel">
 <div class="intro"><div><h1>Play it with a Pencil</h1><p class="lead">Five short tutorials for iPad and Apple Pencil. You will paint beats, squeeze time, and draw a sound while you play it. Never used the app? Do Part 1 of the <a href="student-lab.html">Student Lab</a> first.</p></div><a class="btn btn-primary" href="../index.html" target="patch-app">Open the app</a></div>

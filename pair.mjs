@@ -2,6 +2,52 @@ import {mountPairing} from './pairing-panel.mjs';
 import {createHost,createMultiSurface} from './remote-host.mjs';
 import {socketPort} from './port.mjs';
 
+function linkRegister(s, palette) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'link-register';
+  canvas.width = 320;
+  canvas.height = 72;
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText = 'display:block;width:100%;max-width:320px;height:auto;margin:0 auto 8px;border:1px solid var(--i-rule);border-radius:4px;background:var(--s-gauge)';
+  const g = canvas.getContext('2d');
+  if (!g) return canvas;
+  const token = name => palette.getPropertyValue(name).trim();
+  const left = 74, width = 232;
+  const scale = Math.max(100, Math.ceil(s.p95 / 100) * 100);
+  g.font = '600 10px ' + token('--font-mono');
+  g.fillStyle = token('--screen-ink');
+  g.fillText('ROUND TRIP', 8, 24);
+  g.fillText('NEXT BAR', 8, 55);
+  g.textAlign = 'right';
+  g.fillText(scale + ' ms', left + width, 13);
+  g.textAlign = 'left';
+  g.fillStyle = token('--screen-grid');
+  g.fillRect(left, 18, width, 8);
+  g.fillRect(left, 37, width, 1);
+  if (s.samples) {
+    g.fillStyle = token('--mod');
+    g.fillRect(left, 20, Math.max(1, width * s.median / scale), 4);
+    g.fillStyle = token('--screen-ink');
+    g.fillRect(Math.min(left + width - 1, left + width * s.p95 / scale), 17, 1, 10);
+  }
+  for (const [x, count, label, color] of [
+    [left + 5, s.landed, 'landed', '--time'],
+    [left + 121, s.missed, 'missed', '--sound'],
+  ]) {
+    g.beginPath();
+    g.moveTo(x, 47);
+    g.lineTo(x + 5, 52);
+    g.lineTo(x, 57);
+    g.lineTo(x - 5, 52);
+    g.closePath();
+    g.fillStyle = token(color);
+    g.fill();
+    g.fillStyle = token('--screen-ink');
+    g.fillText(count + ' ' + label, x + 10, 55);
+  }
+  return canvas;
+}
+
 export function installWifi(surface,play,makeHost=createHost) {
   const button = document.createElement('button');
   button.textContent = 'Pair phone';
@@ -21,14 +67,14 @@ export function installWifi(surface,play,makeHost=createHost) {
     bar.id = 'remoteBar';
     bar.setAttribute('role','region');
     bar.setAttribute('aria-label','Phone remote');
-    bar.style.cssText = 'display:flex;align-items:center;gap:8px;flex:none;min-height:38px;padding:3px max(12px,1.2vw);background:var(--panel);border-bottom:1px solid var(--line);font-size:var(--t3);font-weight:700';
+    bar.style.cssText = 'display:flex;align-items:center;gap:8px;flex:none;min-height:38px;padding:3px max(12px,1.2vw);background:var(--s-bench);color:var(--s-bench-ink);border-bottom:1px solid var(--i-rule);font-size:var(--t3);font-weight:700';
     led = document.createElement('span');
     led.setAttribute('aria-hidden','true');
-    led.style.cssText = 'width:9px;height:9px;border-radius:50%;flex:none;background:var(--soft)';
+    led.style.cssText = 'width:9px;height:9px;border-radius:50%;flex:none;background:var(--s-bench-soft)';
     label = document.createElement('span');
     label.textContent = multi ? 'Remote · Ready' : 'Phone remote · Ready';
-    label.style.cssText = 'color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto';
-    for (const b of [button,stats,addBtn]) b.style.cssText = 'min-height:30px;padding:0 10px;font-size:var(--t3);font-weight:700;white-space:nowrap';
+    label.style.cssText = 'color:var(--s-bench-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto';
+    for (const b of [button,stats,addBtn]) b.style.cssText = 'min-height:30px;padding:0 10px;font-size:var(--t3);font-weight:700;white-space:nowrap;background:var(--s-plate);color:var(--i-full);border-color:var(--i-rule)';
     bar.append(led,label,stats,button);
     if (multi) bar.append(addBtn);
     hdr.after(bar);
@@ -37,10 +83,7 @@ export function installWifi(surface,play,makeHost=createHost) {
     button.after(stats);
   }
   const dialog = document.createElement('dialog');
-  dialog.style.cssText = 'max-width:min(360px,90vw);padding:20px;border:2px solid #201f1d;border-radius:16px;background:#f5f2ea;color:#201f1d;text-align:center';
-  dialog.style.width = '90vw';
-  dialog.style.maxWidth = '440px';
-  dialog.style.padding = '8px';
+  dialog.style.cssText = 'box-sizing:border-box;width:90vw;max-width:440px;padding:8px;border:var(--w-frame,2px) solid var(--i-rule);border-radius:var(--r-panel,10px);background:var(--s-plate);color:var(--i-full);text-align:center';
   const root = document.createElement('div');
   const link = document.createElement('a');
   link.textContent = 'Test in a second window';
@@ -49,7 +92,8 @@ export function installWifi(surface,play,makeHost=createHost) {
   document.body.append(dialog);
   const summary = document.createElement('dialog');
   summary.style.cssText = dialog.style.cssText;
-  summary.innerHTML = '<h2>Phone link</h2><div></div><button>Done</button>';
+  summary.style.padding = '12px';
+  summary.innerHTML = '<h2 style="margin:0 0 8px">Phone link</h2><div></div><button>Done</button>';
   document.body.append(summary);
   const statsBody = summary.querySelector('div');
   function reports() {
@@ -59,6 +103,7 @@ export function installWifi(surface,play,makeHost=createHost) {
   }
   function updateStats() {
     const entries = reports();
+    const palette = getComputedStyle(summary);
     statsBody.replaceChildren();
     for (const s of entries) {
       if (entries.length > 1) {
@@ -66,6 +111,7 @@ export function installWifi(surface,play,makeHost=createHost) {
         heading.textContent = 'Device ' + s.device;
         statsBody.append(heading);
       }
+      statsBody.append(linkRegister(s, palette));
       for (const line of [
         s.samples ? 'Round trip · median ' + s.median + ' ms · 95th percentile ' +
           s.p95 + ' ms (' + s.samples + ' recent replies)' : 'Waiting for a reply',
@@ -73,6 +119,7 @@ export function installWifi(surface,play,makeHost=createHost) {
         'Expired messages · ' + s.stale
       ]) {
         const p = document.createElement('p');
+        p.style.cssText = 'margin:4px 0 8px;font-variant-numeric:tabular-nums';
         p.textContent = line;
         statsBody.append(p);
       }
@@ -107,12 +154,12 @@ export function installWifi(surface,play,makeHost=createHost) {
     stats.hidden = !reports().length;
     stats.textContent = count ? 'Link stats' : 'Last link';
     if (led && label) {
-      led.style.background = count ? '#2FB36D' : 'var(--soft)';
-      led.style.boxShadow = count ? '0 0 0 3px rgba(47,179,109,.28)' : 'none';
+      led.style.background = count ? 'var(--ok)' : 'var(--s-bench-soft)';
+      led.style.boxShadow = count ? '0 0 0 3px color-mix(in srgb,var(--ok) 28%,transparent)' : 'none';
       label.textContent = multi
         ? (count ? 'Remote · ' + count + (count === 1 ? ' device' : ' devices') + ' connected' : 'Remote · Ready')
         : (count ? 'Phone remote · Connected' : 'Phone remote · Disconnected');
-      label.style.color = count ? 'var(--ink)' : 'var(--soft)';
+      label.style.color = count ? 'var(--s-bench-ink)' : 'var(--s-bench-soft)';
     }
   }
   let countdown, deadline, code, state;

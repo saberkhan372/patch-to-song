@@ -6,6 +6,10 @@ const STYLE_ID = 'p2s-remote-panel-styles';
 const PATS = ['A', 'B', 'C', 'D'];
 const DEFAULT_NOTES = ['A', 'C', 'D', 'E', 'G', 'A', 'C', 'D'];
 const DEFAULT_PADS = ['Kick drum', 'Snare', 'Hi-hat', null, null, null, null, null];
+const CAB_PRESETS = [
+  { name: 'Brake', cut: 220, res: .42 },
+  { name: 'Wash', cut: 4800, res: .78 },
+];
 const clamp01 = v => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
 const round4 = v => Math.round(clamp01(v) * 10000) / 10000;
 const patIndex = v => (Number.isInteger(v) && v >= 0 && v <= 3 ? v : null);
@@ -269,11 +273,14 @@ const CSS = `
   color:var(--rm-soft);
 }
 
-/* Momentary Fill thumb bar */
-.p2s-remote .rm-fill{
+/* Momentary Fill and Cab levers */
+.p2s-remote .rm-levers{
+  flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+}
+.p2s-remote :is(.rm-fill,.rm-cab){
   flex:0 0 auto;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  min-height:54px;padding:6px 10px;margin:0;
+  min-height:54px;padding:6px 4px;margin:0;
   border-radius:var(--rm-r-key);
   border:1.5px solid var(--rm-sound-edge);
   background:var(--rm-sound);color:var(--rm-ink);
@@ -282,7 +289,11 @@ const CSS = `
   font-family:inherit;
   transition:transform .06s ease,box-shadow .06s ease,background .1s ease;
 }
-.p2s-remote .rm-fill:disabled{cursor:not-allowed;box-shadow:none}
+.p2s-remote .rm-cab{
+  background:var(--rm-stock);border-color:var(--rm-line);
+  box-shadow:0 4px 0 var(--rm-lip);
+}
+.p2s-remote :is(.rm-fill,.rm-cab):disabled{cursor:not-allowed;box-shadow:none}
 .p2s-remote .rm-fill-main{
   font-size:16px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;line-height:1.05;
   white-space:nowrap;
@@ -291,13 +302,14 @@ const CSS = `
   font-size:11px;font-weight:600;opacity:.86;line-height:1.1;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
 }
-.p2s-remote .rm-fill.is-active,
-.p2s-remote .rm-fill[aria-pressed="true"]{
+.p2s-remote .rm-cab .rm-fill-main{font-size:14px}
+.p2s-remote .rm-cab .rm-fill-sub{font-size:10px}
+.p2s-remote :is(.rm-fill,.rm-cab)[aria-pressed="true"]{
   background:var(--rm-time);color:var(--rm-ink);border-color:var(--rm-time-edge);
   transform:translateY(3px);
   box-shadow:0 1px 0 var(--rm-time-edge),0 0 0 3px color-mix(in srgb,var(--rm-time) 45%,transparent);
 }
-.p2s-remote .rm-fill.is-busy{
+.p2s-remote :is(.rm-fill,.rm-cab).is-busy{
   background:var(--rm-well);color:var(--rm-soft);border-color:var(--rm-line);
   box-shadow:none;cursor:not-allowed;opacity:.75;
 }
@@ -587,6 +599,7 @@ const CSS = `
 
 .p2s-remote .rm-cue:focus-visible,
 .p2s-remote .rm-fill:focus-visible,
+.p2s-remote .rm-cab:focus-visible,
 .p2s-remote .rm-rel:focus-visible,
 .p2s-remote .rm-mode-btn:focus-visible,
 .p2s-remote .rm-latch:focus-visible,
@@ -601,7 +614,7 @@ const CSS = `
 }
 @media(prefers-reduced-motion:reduce){
   .p2s-remote .rm-cue.is-queued{animation:none}
-  .p2s-remote .rm-cue,.p2s-remote .rm-fill,.p2s-remote .rm-key,.p2s-remote .rm-pad,.p2s-remote .rm-puck,.p2s-remote .rm-hands,.p2s-remote .rm-lead,.p2s-remote .rm-pads-deck{transition:none}
+  .p2s-remote .rm-cue,.p2s-remote .rm-fill,.p2s-remote .rm-cab,.p2s-remote .rm-key,.p2s-remote .rm-pad,.p2s-remote .rm-puck,.p2s-remote .rm-hands,.p2s-remote .rm-lead,.p2s-remote .rm-pads-deck{transition:none}
 }
 
 /* Portrait iPad & medium containers: stack XY above Keys/Pads */
@@ -638,7 +651,7 @@ const CSS = `
   .p2s-remote .rm-cue{min-height:48px;padding:3px 2px}
   .p2s-remote .rm-cue-l{font-size:18px}
   .p2s-remote .rm-cue-tag{font-size:9px;letter-spacing:.01em}
-  .p2s-remote .rm-fill{min-height:48px;padding:5px 8px}
+  .p2s-remote :is(.rm-fill,.rm-cab){min-height:48px;padding:5px 4px}
   .p2s-remote .rm-xy-wrap,.p2s-remote .rm-synth-xy,.p2s-remote .rm-padfx-xy{min-height:110px}
   .p2s-remote .rm-keys,.p2s-remote .rm-pad-grid{gap:5px}
   .p2s-remote .rm-key,.p2s-remote .rm-pad{min-height:48px;padding:4px}
@@ -658,7 +671,7 @@ const CSS = `
   .p2s-remote .rm-readout{font-size:11px}
   .p2s-remote .rm-axis{font-size:10px;padding:1px 4px}
   .p2s-remote .rm-fill-sub{display:none}
-  .p2s-remote .rm-fill{min-height:44px}
+  .p2s-remote :is(.rm-fill,.rm-cab){min-height:44px}
   .p2s-remote .rm-cue{min-height:44px}
 }
 
@@ -669,7 +682,7 @@ const CSS = `
   .p2s-remote .rm-card{padding:7px 8px;gap:5px}
   .p2s-remote .rm-cues{gap:5px}
   .p2s-remote .rm-cue{min-height:40px;padding:2px 4px}
-  .p2s-remote .rm-fill{min-height:44px;padding:4px 8px}
+  .p2s-remote :is(.rm-fill,.rm-cab){min-height:44px;padding:4px}
   .p2s-remote .rm-fill-sub{display:none}
   .p2s-remote .rm-xy-wrap,.p2s-remote .rm-synth-xy,.p2s-remote .rm-padfx-xy{min-height:92px}
   .p2s-remote .rm-keys,.p2s-remote .rm-pad-grid{gap:5px}
@@ -767,6 +780,7 @@ export function mountRemote(root, send) {
   let destroyed = false;
   let fillPtr = null; // pointerId number or 'key'
   let mixPtr = null;  // pointerId number or 'key'
+  let mixCab = null;  // button owning the mix contact, or null for Whole Mix XY
   let mixPos = { x: 0.5, y: 0.5 };
   let mixAnchor = null;
   let pendingCue = null;
@@ -835,13 +849,22 @@ export function mountRemote(root, send) {
     fillMain,
     fillSub,
   );
+  const cabLevers = CAB_PRESETS.map(({ name, cut, res }) => {
+    const setting = `${cut} Hz · ${Math.round(res * 100)}%`;
+    const btn = el('button', {
+      type: 'button', className: 'rm-cab', 'data-control': name.toLowerCase(),
+      'aria-pressed': 'false', 'aria-label': name, title: setting,
+    }, el('span', { className: 'rm-fill-main', textContent: name }),
+    el('span', { className: 'rm-fill-sub', textContent: setting }));
+    return { btn, x: Math.log(cut / 60) / Math.log(200), y: (res - .08) / .82 };
+  });
 
   const leftCard = el(
     'section',
     { className: 'rm-card rm-left', 'aria-label': 'Patterns and Fill' },
     el('div', { className: 'rm-head' }, el('h2', { className: 'rm-title', textContent: 'Patterns' }), patReadout),
     cueGrid,
-    fillBtn,
+    el('div', { className: 'rm-levers' }, fillBtn, ...cabLevers.map(({ btn }) => btn)),
   );
 
   const makeXyModeBtn = () => el('button', {
@@ -1186,12 +1209,17 @@ export function mountRemote(root, send) {
     fillBtn.classList.toggle('is-active', fillActive);
     fillBtn.setAttribute('aria-pressed', String(fillActive));
     fillSub.textContent = fillBusy ? `In use · ${otherName()}` : fillActive ? 'Holding beat 4 · lift to return' : 'Hold for beat 4';
+    for (const { btn } of cabLevers) {
+      btn.disabled = !playable || state.busy.mix || (mixPtr !== null && mixCab !== btn);
+      btn.classList.toggle('is-busy', state.busy.mix);
+      btn.setAttribute('aria-pressed', String(playable && mixCab === btn));
+    }
 
     for (const b of [mixXyModeBtn, synthXyModeBtn, padFxXyModeBtn]) {
       b.setAttribute('aria-pressed', String(xyRelative));
       b.textContent = xyRelative ? 'Rel' : 'Abs';
     }
-    xyWrap.setAttribute('aria-disabled', String(!playable || (state.busy.mix && mixPtr === null)));
+    xyWrap.setAttribute('aria-disabled', String(!playable || state.busy.mix || mixCab !== null));
     xyWrap.tabIndex = playable && viewMode === 'groove' ? 0 : -1;
     paintMixVisual();
 
@@ -1264,6 +1292,8 @@ export function mountRemote(root, send) {
       } else {
         hintBar.textContent = `Play ${state.scaleName} keys, slide to glide, or sweep Synth with the other hand.`;
       }
+    } else if (mixCab) {
+      hintBar.textContent = `Holding ${mixCab.getAttribute('aria-label')}. Lift to release.`;
     } else if (fillActive && mixActive) {
       hintBar.textContent = 'Holding Fill + sweeping Whole mix. Lift either thumb anytime.';
     } else if (fillActive) {
@@ -1289,13 +1319,12 @@ export function mountRemote(root, send) {
   }
 
   function clearLocalContacts(sendRelease) {
-    const hadHeld = fillPtr !== null || mixPtr !== null || activeKey !== null || synthPtr !== null || latchedKey !== null || padFxPtr !== null;
+    const hadCab = mixCab !== null;
+    const hadHeld = fillPtr !== null || (!hadCab && mixPtr !== null) || activeKey !== null || synthPtr !== null || latchedKey !== null || padFxPtr !== null;
     if (typeof fillPtr === 'number') {
       try { if (fillBtn.hasPointerCapture?.(fillPtr)) fillBtn.releasePointerCapture(fillPtr); } catch (_) {}
     }
-    if (typeof mixPtr === 'number') {
-      try { if (xyWrap.hasPointerCapture?.(mixPtr)) xyWrap.releasePointerCapture(mixPtr); } catch (_) {}
-    }
+    clearMixContact();
     if (typeof synthPtr === 'number') {
       try { if (synthXY.hasPointerCapture?.(synthPtr)) synthXY.releasePointerCapture(synthPtr); } catch (_) {}
     }
@@ -1303,8 +1332,6 @@ export function mountRemote(root, send) {
       try { if (padFxXY.hasPointerCapture?.(padFxPtr)) padFxXY.releasePointerCapture(padFxPtr); } catch (_) {}
     }
     fillPtr = null;
-    mixPtr = null;
-    mixAnchor = null;
     synthPtr = null;
     synthAnchor = null;
     padFxPtr = null;
@@ -1317,8 +1344,9 @@ export function mountRemote(root, send) {
       if (padTimers[i]) { clearTimeout(padTimers[i]); padTimers[i] = 0; }
       padBtns[i].classList.remove('is-hit');
     }
-    if (sendRelease && hadHeld && isPlayable()) {
-      emit({ type: 'release' });
+    if (sendRelease) {
+      if (hadCab) emit({ type: 'mix', down: false });
+      if (hadHeld && isPlayable()) emit({ type: 'release' });
     }
     render();
   }
@@ -1363,22 +1391,27 @@ export function mountRemote(root, send) {
       if (mixPtr !== null || state.busy.mix) return;
       mixPtr = by;
       mixAnchor = xyRelative ? { clientX, clientY, x0: mixPos.x, y0: mixPos.y } : null;
-    } else if (mixPtr !== by) return;
+    } else if (mixCab || mixPtr !== by) return;
     const { x, y } = coordsFor(xyWrap, clientX, clientY, mixAnchor);
     mixPos = { x, y };
     emit({ type: 'mix', down: true, x, y });
     render();
   }
 
-  function stopMix(by) {
-    if (mixPtr === null) return;
-    if (by !== undefined && mixPtr !== by) return;
+  function clearMixContact() {
     const pid = mixPtr;
+    const control = mixCab ?? xyWrap;
     mixPtr = null;
+    mixCab = null;
     mixAnchor = null;
     if (typeof pid === 'number') {
-      try { if (xyWrap.hasPointerCapture?.(pid)) xyWrap.releasePointerCapture(pid); } catch (_) {}
+      try { if (control.hasPointerCapture?.(pid)) control.releasePointerCapture(pid); } catch (_) {}
     }
+  }
+
+  function stopMix(by) {
+    if (mixPtr === null || mixPtr !== by) return;
+    clearMixContact();
     if (!destroyed && isPlayable()) emit({ type: 'mix', down: false });
     render();
   }
@@ -1549,6 +1582,37 @@ export function mountRemote(root, send) {
   }, sig);
   fillBtn.addEventListener('blur', () => { if (fillPtr === 'key') stopFill('key'); }, sig);
 
+  for (const { btn, x, y } of cabLevers) {
+    function engage(by) {
+      if (destroyed || !isPlayable() || activeMode() !== 'groove' || mixPtr !== null || state.busy.mix) return;
+      mixPtr = by;
+      mixCab = btn;
+      mixPos = { x, y };
+      if (typeof by === 'number') {
+        try { btn.setPointerCapture(by); } catch (_) {}
+      }
+      emit({ type: 'mix', down: true, x, y });
+      render();
+    }
+    btn.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      engage(e.pointerId);
+    }, sig);
+    btn.addEventListener('lostpointercapture', e => { if (mixCab === btn) stopMix(e.pointerId); }, sig);
+    btn.addEventListener('contextmenu', e => e.preventDefault(), sig);
+    const holdKey = e => e.key === 'Enter' || e.key === ' ';
+    btn.addEventListener('keydown', e => {
+      if (!holdKey(e)) return;
+      e.preventDefault();
+      if (!e.repeat) engage(e.key);
+    }, sig);
+    btn.addEventListener('keyup', e => {
+      if (mixCab === btn && holdKey(e)) { e.preventDefault(); stopMix(e.key); }
+    }, sig);
+    btn.addEventListener('blur', () => { if (mixCab === btn) stopMix(mixPtr); }, sig);
+  }
+
   // Whole mix XY pointer & keyboard
   xyWrap.addEventListener('pointerdown', e => {
     if (destroyed || !isPlayable() || e.button > 0 || mixPtr !== null || state.busy.mix) return;
@@ -1559,7 +1623,7 @@ export function mountRemote(root, send) {
   xyWrap.addEventListener('lostpointercapture', e => stopMix(e.pointerId), sig);
   xyWrap.addEventListener('contextmenu', e => e.preventDefault(), sig);
   xyWrap.addEventListener('keydown', e => {
-    if (destroyed || !isPlayable()) return;
+    if (destroyed || !isPlayable() || mixCab) return;
     const step = e.shiftKey ? 0.02 : 0.08;
     let dx = 0, dy = 0;
     if (e.key === 'ArrowLeft') dx = -step;
@@ -1733,7 +1797,7 @@ export function mountRemote(root, send) {
         lastScale = state.scale;
         lastPatchGen = state.patchGen;
         lastFxGen = state.fxGen;
-        clearLocalContacts(false);
+        clearLocalContacts(mixCab !== null);
         return;
       }
       if (lastScale !== null && state.scale !== lastScale) {
@@ -1758,8 +1822,8 @@ export function mountRemote(root, send) {
         }
       }
       if (state.busy.mix && mixPtr !== null) {
-        const pid = mixPtr; mixPtr = null; mixAnchor = null;
-        if (typeof pid === 'number') try { if (xyWrap.hasPointerCapture?.(pid)) xyWrap.releasePointerCapture(pid); } catch (_) {}
+        if (mixCab) stopMix(mixPtr);
+        else clearMixContact();
       }
       if (state.busy.synth && synthPtr !== null) {
         const pid = synthPtr; synthPtr = null; synthAnchor = null;

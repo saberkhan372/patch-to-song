@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Patch to song</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231E1A22'/%3E%3Ccircle cx='9' cy='10' r='3.5' fill='%23F4C83B'/%3E%3Ccircle cx='23' cy='10' r='3.5' fill='%235EB9F0'/%3E%3Cpath d='M9 10C9 21 23 13 23 22' fill='none' stroke='%23FF6E50' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='22' r='3.5' fill='%23FF6E50'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231C2226'/%3E%3Ccircle cx='9' cy='10' r='3.5' fill='%23F4C83B'/%3E%3Ccircle cx='23' cy='10' r='3.5' fill='%235EB9F0'/%3E%3Cpath d='M9 10C9 21 23 13 23 22' fill='none' stroke='%23FF6E50' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='22' r='3.5' fill='%23FF6E50'/%3E%3C/svg%3E">
 <meta name="claude:search" content="A playable music instrument for learning modular synthesis. Patch six modules with cables, capture the sound onto eight pads, sequence the pads into patterns, and arrange the patterns into a song. Tactile warm-bone pocket instrument with live rolling tape, waveform pads, living ancestry Ripple, and Time Loom.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -15,7 +15,7 @@
   /* Surfaces, ink rules, signal aspects, legacy aliases and the type stack all live in theme.css.
      Nothing below may redeclare a theme.css palette value — these are app-local tokens only. */
   /* Acoustic visual identity tokens (continuously driven by live sound + patch physics) */
-  --voice:#FF6E50;--voice-hi:#F4C83B;--voice-tint:rgba(255,110,80,.06);--voice-glow:rgba(255,110,80,.20);--screen-live:#18161E;
+  --voice:#FF6E50;--voice-hi:#F4C83B;--voice-tint:rgba(255,110,80,.06);--voice-glow:rgba(255,110,80,.20);--screen-live:#171C21;
   /* Four text sizes: name, control, label, mark */
   --t1:18px;--t2:15px;--t3:13px;--t4:11px;
   /* Three corners: screens are square-ish, things you press are soft, panels are softest. Round = things you turn or plug. */
@@ -23,6 +23,8 @@
   /* AAR double-ruled plate frame: outer frame is the border, companion hairline is drawn inside */
   --plate-rule:inset 0 0 0 2px var(--s-plate),inset 0 0 0 3px var(--i-hair);
   --plate-rule-tight:inset 0 0 0 2px var(--s-plate),inset 0 0 0 2.75px var(--i-hair);
+  /* Iron-bench companion to --plate-rule: a dark double rule for bench-dark chrome (Dares, Pencil readout) */
+  --bench-rule:inset 0 0 0 1px var(--s-bench-line),inset 0 0 0 2px rgba(20,25,30,.65);
 }
 /* Colour rules
    yellow = timing (gates, steps, playheads) · blue = modulation · coral = sound, and Catch because it takes sound
@@ -34,9 +36,12 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 button,canvas,.num,.mvpad,#wires{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #grid [data-s],#handSteps [data-hs]{touch-action:none}
 .jack.aim i{outline:2px dashed var(--ink);outline-offset:2px}
-#penTip{position:fixed;z-index:120;pointer-events:none;transform:translate(-50%,-100%);padding:4px 9px;color:#FFF8E6;background:#211C29;border:1px solid #F4C83B;border-radius:7px;box-shadow:0 2px 7px #17142138;font:700 12px/1.35 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap}
-#penTip.firm{color:#211C29;background:#F4C83B}
-#penAim{position:fixed;pointer-events:none;z-index:119;transform:translate(-50%,-50%);width:19px;height:19px;border:1px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #201C24;background:radial-gradient(#F4C83B 0 2px,transparent 2px)}
+/* Apple Pencil readout: a brass dynamometer tip. Tabular mono numbers never jitter; the bottom
+   2-segment pressure gauge (sky-blue to the 55% accent threshold, brass beyond it) makes the
+   invisible squeeze threshold visible while pressing. --pen-p is 0..1. */
+#penTip{--pen-fill:calc(var(--pen-p,0) * 100%);position:fixed;z-index:120;pointer-events:none;transform:translate(-50%,-100%);padding:4px 9px 7px;color:var(--s-bench-ink);background-color:var(--s-bench);border:var(--w-hair) solid var(--s-bench-line);border-bottom:1.5px solid var(--time);border-radius:7px;box-shadow:var(--bench-rule),0 2px 7px rgba(20,25,30,.22);font:700 12px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap;background-repeat:no-repeat;background-position:bottom left;background-size:100% 3px;background-image:linear-gradient(90deg,var(--mod) 0 min(var(--pen-fill),55%),rgba(94,185,240,.16) min(var(--pen-fill),55%) 55%,var(--time) 55% max(var(--pen-fill),55%),rgba(244,200,59,.14) max(var(--pen-fill),55%) 100%)}
+#penTip.firm{--pen-fill:max(calc(var(--pen-p,0) * 100%),100%);color:var(--s-gauge);background-color:var(--time);border-color:var(--time-edge);background-image:linear-gradient(90deg,var(--time-edge) 0 100%)}
+#penAim{position:fixed;pointer-events:none;z-index:119;transform:translate(-50%,-50%);width:19px;height:19px;border:var(--w-hair) solid var(--s-bench-ink);border-radius:50%;box-shadow:0 0 0 1.5px var(--s-gauge),0 0 0 2.5px color-mix(in srgb,var(--time) 55%,transparent);background:radial-gradient(var(--time) 0 2px,transparent 2px)}
 h1,h2,h3,p{margin:0}h1{font-size:var(--t1);letter-spacing:-.02em;font-weight:700}h2{font-size:var(--t2);line-height:1.1;font-weight:700}
 /* L4 raised tactile caps: anything you press or turn sits proud of its plate on warm stock */
 
@@ -102,15 +107,24 @@ details.more{position:relative}
 details.more summary{list-style:none;min-height:40px;display:inline-flex;align-items:center;justify-content:center;padding:0 11px;border-radius:var(--r-key);background:var(--plate);border:1px solid var(--line);box-shadow:0 2px 0 var(--lip);cursor:pointer;font-weight:700}
 details.more summary::-webkit-details-marker{display:none}
 details.more[open] summary{background:var(--ink);color:var(--plate);border-color:var(--ink)}
-details.more .menu{position:absolute;top:calc(100% + 6px);right:0;z-index:45;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px;display:grid;gap:5px;width:232px;max-width:calc(100vw - 16px);box-shadow:0 10px 28px #1E1A2238}
+details.more .menu{position:absolute;top:calc(100% + 6px);right:0;z-index:45;background:var(--plate);border:1.5px solid var(--line);border-radius:var(--r-panel);padding:6px;display:grid;gap:5px;width:232px;max-width:calc(100vw - 16px);box-shadow:0 10px 28px rgba(20,25,30,.22)}
 details.more .menu button{background:var(--bg);text-align:left;width:100%;min-height:38px;font-size:var(--t2);box-shadow:none;white-space:normal;line-height:1.2;padding:6px 10px}
 details.more .menu button:hover:not(:disabled){background:var(--panel)}
 details.more .menu hr{border:0;border-top:1px solid var(--line);margin:2px 0}
 #rec.on,#take.on{background:var(--danger)!important;color:#fff!important;border-color:var(--danger-edge)!important}
 
 /* Challenge / Guide overlay banner (never pushes layout!) */
-#guide{position:fixed;top:56px;left:max(12px,1.2vw);right:max(12px,1.2vw);z-index:34;background:var(--screen);color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-panel);padding:6px 12px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 24px #1E1A2230}
-#guide.lesson{position:static;flex:none;margin:0 max(12px,1.2vw);padding:4px 10px;box-shadow:none}
+#guide{position:fixed;top:56px;left:max(12px,1.2vw);right:max(12px,1.2vw);z-index:34;background:var(--screen);color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-panel);padding:6px 12px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;box-shadow:var(--plate-rule),0 8px 24px rgba(20,25,30,.19)}
+body:has(#remoteBar:not([hidden])) #guide{top:96px}
+#remoteBar[hidden]{display:none!important}
+#guide.lesson{position:static;flex:none;margin:0 max(12px,1.2vw);padding:4px 10px;box-shadow:var(--plate-rule)}
+#guide.is-challenge{border-top:2px solid var(--time)}
+#guide.is-challenge::before{content:"[CHALLENGE]" / "";color:var(--time);font:700 var(--t4) var(--font-mono);letter-spacing:.08em}
+#gText{font-family:var(--font-manual);font-style:italic}
+.guide-rail{display:flex;align-items:center;gap:4px;flex:none;background:linear-gradient(var(--screen-off),var(--screen-off)) center/100% 1px no-repeat}
+.guide-rail span{width:6px;height:6px;border:1px solid var(--screen-off);border-radius:50%;background:var(--screen)}
+.guide-rail .done{background:var(--mod);border-color:var(--mod)}
+.guide-rail .now{background:var(--time);border-color:var(--time);box-shadow:0 0 0 2px var(--screen),0 0 0 3px var(--time)}
 #guide.lesson button{min-height:38px;padding-inline:9px}
 #guide[hidden]{display:none!important}
 #guide p{flex:1 1 280px;line-height:1.25;font-size:var(--t2)}#guide .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#guide button{min-height:34px;box-shadow:none}
@@ -118,7 +132,12 @@ details.more .menu hr{border:0;border-top:1px solid var(--line);margin:2px 0}
 
 body.ear .mod canvas,body.ear #wires .flow,body.ear .mdot{opacity:.12}
 body.ear #m-filter canvas,body.ear #m-env canvas,body.ear #m-fx canvas{opacity:1}
-body.ear #liveTape{opacity:.28}
+/* Telegraph Listening Room: every Phase 1-4 visual meter/score steps back so the ear leads.
+   Dimming only — nothing here blocks pointer events, so every control stays clickable. */
+body.ear #patJunction,body.ear #stageCanvas,body.ear .pwave,body.ear #familyCords,body.ear .ptape{opacity:.26;transition:opacity .3s ease}
+/* The 30s tape stays legible as a quiet telegraph register strip, on a brass baseline. */
+body.ear #liveTape{opacity:.5;border-radius:var(--r-screen);box-shadow:inset 0 -2px 0 var(--time),0 0 13px rgba(244,200,59,.22)}
+body.ear header h1::after{content:"Ear — Listening Room";color:var(--time)}
 body.hidevals .mod input[type=range],body.hidevals .mod output,body.hidevals .waves,body.hidevals #wires{opacity:0;pointer-events:none}
 body.hidevals #scaleSel{visibility:hidden}
 
@@ -172,28 +191,38 @@ body.alive .mod.sound .waves [aria-pressed=true]{color:var(--voice)}
 body.dare-on .mod.dare-focus{box-shadow:var(--plate-rule),0 0 0 1.5px color-mix(in srgb,var(--warm,#5EB9F0) 65%,transparent)}
 body.dare-on .mod.dare-focus canvas{border-color:var(--warm,#5EB9F0);box-shadow:inset 0 2px 6px #00000088,0 0 14px color-mix(in srgb,var(--warm,#5EB9F0) 32%,transparent)}
 body.dare-solved .mod.dare-focus{box-shadow:var(--plate-rule),0 0 0 2px #F4C83B,0 0 18px #F4C83B40}
-body.dare-solved #dareBar{border-top-color:#F4C83B;box-shadow:0 -8px 26px #14101B66,inset 0 1px 22px #F4C83B38}
+body.dare-solved #dareBar,#dareBar[data-aspect=clear]{border-top-color:var(--time);box-shadow:var(--bench-rule),0 -8px 26px rgba(20,25,30,.40),inset 0 1px 22px #F4C83B38}
 
-/* Living Ear-First Provocation Bar (docked to #tapeSlot bottom — 0px stolen from rack, wraps cleanly on narrow screens!) */
-#dareBar{position:absolute;left:0;right:0;bottom:0;min-height:100%;z-index:7;background:linear-gradient(90deg,#16131E 0%,#221B2D 100%);color:var(--screen-ink);border-top:2px solid var(--warm,#5EB9F0);padding:5px max(12px,1.2vw);display:flex;align-items:center;gap:6px 7px;flex-wrap:nowrap;box-shadow:0 -6px 22px #14101B55,inset 0 1px 16px color-mix(in srgb,var(--warm,#5EB9F0) 24%,transparent);transition:border-color .4s ease,box-shadow .4s ease}
+/* Living Dares — Interlocking Dispatcher's Frame (docked to #tapeSlot bottom — 0px stolen from the rack, wraps cleanly on narrow screens!) */
+/* Iron bench frame with a brass top datum rule, a 3-aspect signal lamp and a dynamometer warmth gauge along the bottom. */
+#dareBar{--warmth:0;position:absolute;left:0;right:0;bottom:0;min-height:100%;z-index:7;background:var(--s-bench);color:var(--s-bench-ink);border-top:var(--w-datum) solid var(--time);padding:6px max(12px,1.2vw) 9px;display:flex;align-items:center;gap:6px 7px;flex-wrap:nowrap;box-shadow:var(--bench-rule),0 -6px 22px rgba(20,25,30,.33),inset 0 1px 16px color-mix(in srgb,var(--warm,var(--mod)) 16%,transparent);transition:border-color .4s ease,box-shadow .4s ease}
 #dareBar[hidden]{display:none!important}
-#dareOrb{width:13px;height:13px;border-radius:50%;flex:none;background:var(--warm,#5EB9F0);box-shadow:0 0 12px var(--warm,#5EB9F0);transition:background .35s ease,box-shadow .35s ease}
-#dareOrb.solved{background:#F4C83B;box-shadow:0 0 0 3px #16131E,0 0 0 4.5px #F4C83B,0 0 16px #F4C83Baa}
+/* Brass dynamometer warmth gauge: sweeps left→right as the Dare gets warmer (--warmth is 0..1, set from d.warmth). */
+#dareBar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;pointer-events:none;background-color:rgba(73,85,96,.45);background-image:repeating-linear-gradient(90deg,rgba(20,25,30,.9) 0 1px,transparent 1px 25%),linear-gradient(90deg,var(--time-edge) 0,var(--time) calc(var(--warmth,0) * 100%),transparent calc(var(--warmth,0) * 100%));box-shadow:inset 0 1px 0 rgba(20,25,30,.55);transition:background-image .25s linear}
+#dareBar[data-aspect=danger]{--warmth:0;border-top-color:color-mix(in srgb,var(--danger) 70%,var(--s-bench-line))}
+#dareBar[data-aspect=caution]{--warmth:.55;border-top-color:var(--time)}
+#dareBar[data-aspect=clear],body.dare-solved #dareBar{--warmth:1}
+/* 3-aspect signal lamp: iron-red danger (cold) → brass caution (warming) → green clear (solved, with a brass halo). */
+#dareOrb{--aspect:var(--warm,var(--mod));width:14px;height:14px;border-radius:50%;flex:none;background:radial-gradient(circle at 38% 33%,rgba(255,255,255,.42) 0 20%,var(--aspect) 21% 100%);box-shadow:0 0 0 1.5px var(--s-gauge),0 0 0 2.5px var(--s-bench-line),0 0 10px color-mix(in srgb,var(--aspect) 60%,transparent);transition:background .35s ease,box-shadow .35s ease}
+#dareBar[data-aspect=danger] #dareOrb{--aspect:color-mix(in srgb,var(--danger) 58%,var(--s-bench-line));box-shadow:0 0 0 1.5px var(--s-gauge),0 0 0 2.5px var(--s-bench-line)}
+#dareBar[data-aspect=caution] #dareOrb{--aspect:var(--time)}
+#dareBar[data-aspect=clear] #dareOrb,#dareBar #dareOrb.solved{--aspect:var(--ok);box-shadow:0 0 0 1.5px var(--s-gauge),0 0 0 3px var(--time),0 0 16px color-mix(in srgb,var(--ok) 72%,transparent)}
 #dareCopy{flex:1 1 200px;min-width:0;display:grid;gap:1px}
-#dareTitle{font-size:var(--t3);font-weight:700;line-height:1.15;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#dareCue{font-size:var(--t4);color:#CBC3D6;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#dareBar .seg{background:#120F18;border-color:#3A3248;flex:none}
-#dareBar .seg button{color:#CBC3D6;min-height:28px;padding:0 7px;font-size:var(--t4)}
-#dareBar .seg button[aria-pressed=true]{background:var(--warm,#5EB9F0);color:#14101B}
-#dareSel{display:none;height:30px;min-height:30px;padding:0 22px 0 8px;background-color:#2E273B;color:#F7F2EB;border-color:#4B415E;font-size:var(--t4);font-weight:700;box-shadow:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23F7F2EB' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-position:right 7px center;flex:none}
+/* Tracked caps, matching the AAR running heads. */
+#dareTitle{font:700 var(--t3)/1.2 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--s-bench-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareCue{font-size:var(--t4);color:var(--s-bench-soft);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dareBar .seg{background:var(--s-gauge);border-color:var(--s-bench-line);flex:none}
+#dareBar .seg button{color:var(--s-bench-soft);min-height:28px;padding:0 7px;font-size:var(--t4)}
+#dareBar .seg button[aria-pressed=true]{background:var(--time);color:var(--s-gauge);border-color:var(--time-edge)}
+#dareSel{display:none;height:30px;min-height:30px;padding:0 22px 0 8px;background-color:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line);font-size:var(--t4);font-weight:700;box-shadow:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23F5F1E6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-position:right 7px center;flex:none}
 #dareActs{display:flex;align-items:center;gap:5px;flex:none;flex-wrap:wrap}
-#dareBar button.act{min-height:30px;padding:0 9px;font-size:var(--t4);font-weight:700;background:#2E273B;color:#F7F2EB;border-color:#4B415E;box-shadow:none;white-space:nowrap;flex:none}
-#dareBar button.keep{background:linear-gradient(180deg,#F7D15C 0%,#E8A22B 100%);color:#19141E;border:1px solid #FFE494;box-shadow:0 1px 0 #8F5E0E,inset 0 1px 0 #FFF4CC;letter-spacing:.01em}
-#dareBar button.keep.ready{box-shadow:0 0 0 2px #16131E,0 0 0 3.5px #F4C83B,0 0 16px #F4C83B77}
-#dareBar button.xbtn{min-height:28px;min-width:28px;padding:0 6px;background:none;border:0;color:#ABA1B9;font-size:var(--t1);box-shadow:none;flex:none}
+#dareBar button.act{min-height:30px;padding:0 9px;font-size:var(--t4);font-weight:700;background:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line);box-shadow:none;white-space:nowrap;flex:none}
+#dareBar button.keep{background:linear-gradient(180deg,#F7D15C 0%,#E8A22B 100%);color:var(--s-gauge);border:1px solid #FFE494;box-shadow:0 1px 0 #8F5E0E,inset 0 1px 0 #FFF4CC;letter-spacing:.01em}
+#dareBar button.keep.ready{box-shadow:0 0 0 2px var(--s-gauge),0 0 0 3.5px var(--time),0 0 16px #F4C83B77}
+#dareBar button.xbtn{min-height:28px;min-width:28px;padding:0 6px;background:none;border:0;color:var(--s-bench-soft);font-size:var(--t1);box-shadow:none;flex:none}
 @media(max-width:960px){
   #tapeSlot:has(#dareBar:not([hidden])) #tapeBar{display:none}
-  #dareBar{position:relative;left:auto;right:auto;bottom:auto;min-height:0;flex-wrap:wrap;padding:6px 10px;gap:5px}
+  #dareBar{position:relative;left:auto;right:auto;bottom:auto;min-height:0;flex-wrap:wrap;padding:6px 10px 9px;gap:5px}
   #dareBar .seg{display:none}
   #dareSel{display:inline-block;padding:0 18px 0 6px}
   #dareBar button.act{padding:0 7px}
@@ -201,17 +230,17 @@ body.dare-solved #dareBar{border-top-color:#F4C83B;box-shadow:0 -8px 26px #14101
   #dareTitle,#dareCue{white-space:normal;overflow:visible;text-overflow:clip}
   #dareActs{flex:1 1 auto;justify-content:flex-end}
 }
-#dareNudge{display:inline-flex;align-items:center;gap:5px;background:#1E1A22;color:var(--screen-ink);padding:1px 4px 1px 8px;border-radius:var(--r-key);font-size:var(--t4);font-weight:600;height:26px;flex:1 1 auto;min-width:0;overflow:hidden}
+#dareNudge{display:inline-flex;align-items:center;gap:5px;background:var(--s-bench-2);color:var(--s-bench-ink);border:var(--w-hair) solid var(--s-bench-line);border-left:2px solid var(--time);padding:1px 4px 1px 8px;border-radius:var(--r-key);font:600 var(--t4)/1.25 var(--font-ui);height:26px;flex:1 1 auto;min-width:0;overflow:hidden}
 #dareNudge span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dareNudge[hidden]{display:none!important}
-#dareNudge button{flex:none;min-width:34px;min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);background:var(--time);color:var(--ink);border:0;box-shadow:none}
-#dareNudge .nx{min-width:24px;background:none;color:#ABA1B9;padding:0}
+#dareNudge button{flex:none;min-width:34px;min-height:22px;height:22px;padding:0 7px;font-size:var(--t4);font-weight:700;background:var(--time);color:var(--s-gauge);border:0;box-shadow:none}
+#dareNudge .nx{min-width:24px;background:none;color:var(--s-bench-soft);padding:0}
 
 /* Perform Stage: full-viewport sound-reactive graphical score + expressive controls */
 #perform{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:7px}
-#stageWrap{position:relative;flex:1 1 0;min-height:180px;border-radius:var(--r-panel);background:var(--s-gauge);border:var(--w-frame) solid var(--screen-line);overflow:hidden;box-shadow:inset 0 2px 24px #00000099,0 4px 16px #1E1A2226}
+#stageWrap{position:relative;flex:1 1 0;min-height:180px;border-radius:var(--r-panel);background:var(--s-gauge);border:var(--w-frame) solid var(--screen-line);overflow:hidden;box-shadow:inset 0 2px 24px #00000099,0 4px 16px rgba(20,25,30,.15)}
 #stageCanvas{width:100%;height:100%;display:block}
-#stageHud{position:absolute;top:10px;left:14px;right:14px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:var(--t4);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#DDD6E8b8}
+#stageHud{position:absolute;top:10px;left:14px;right:14px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:var(--t4);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(181,191,199,.72)}
 #stagePart{font-size:var(--t2);letter-spacing:-.01em;text-transform:none;color:#F7F2EB;text-shadow:0 1px 10px #000000aa}
 #perfBar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--s-plate);border:var(--w-frame) solid var(--i-rule);border-radius:var(--r-panel);padding:6px 10px;box-shadow:var(--plate-rule)}
 #perfCue{display:flex;gap:5px}
@@ -326,7 +355,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .jacks{display:flex;justify-content:space-around;flex:none;margin:0 -9px}.up .jacks{margin-bottom:-15px}.down .jacks{margin-top:-15px}.wide .jacks{padding-left:50%}
 .jack{display:grid;justify-items:center;gap:1px;background:none;border:0;box-shadow:none;padding:0;min-width:44px;min-height:46px;font-size:var(--t4);font-weight:700;line-height:1.1;color:var(--ink);position:relative;z-index:3;touch-action:none;user-select:none;-webkit-user-select:none}
 .jack:hover,.jack:active{filter:none;transform:none;box-shadow:none}
-.jack i{width:30px;height:30px;border-radius:50%;background:var(--screen);border:5px solid var(--sound);box-shadow:0 2px 4px #1E1A2238;pointer-events:none;transition:border-color .45s ease,box-shadow .45s ease}
+.jack i{width:30px;height:30px;border-radius:50%;background:var(--screen);border:5px solid var(--sound);box-shadow:0 2px 4px rgba(20,25,30,.22);pointer-events:none;transition:border-color .45s ease,box-shadow .45s ease}
 .mod.time .jack[data-d=out] i{border-color:var(--time)}.mod.modu .jack[data-d=out] i{border-color:var(--mod)}.mod.sound .jack[data-d=out] i{border-color:var(--sound)}
 .up .jack i{order:2}
 .jack[data-d=in] i{border-color:var(--ink);background:#E3DEC9}
@@ -342,8 +371,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #wires .track-node{pointer-events:none}
 #wires .hit{stroke:transparent;stroke-width:24;stroke-linecap:butt;pointer-events:stroke;cursor:pointer;touch-action:pan-x}
 #wires .hit:focus-visible{stroke:#201F1D38;outline:none}
-#wires .shd{stroke:#1E1A2228;stroke-width:11;transform:translateY(3px)}
-#wires .back{stroke:#1E1A22;stroke-width:9.5}#wires .sel{stroke:var(--ink);stroke-width:15}
+#wires .shd{stroke:rgba(20,25,30,.16);stroke-width:11;transform:translateY(3px)}
+#wires .back{stroke:var(--s-gauge);stroke-width:9.5}#wires .sel{stroke:var(--ink);stroke-width:15}
 #wires .cord-main{transition:filter .45s ease,stroke .45s ease}
 #wires .tap{stroke-dasharray:5 10}
 #wires .wild{stroke-dasharray:7 7;filter:drop-shadow(0 0 6px currentColor)}
@@ -365,15 +394,15 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   @keyframes trace-glow{to{filter:drop-shadow(0 0 6px var(--time))}}
 }
 /* Compact floating cable pill inside Patch Bay — never covers the Live Tape! */
-#cablePop,#wildPop{position:absolute;z-index:9;transform:translate(-50%,-50%);background:#1E1A22f5;color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:4px 7px;display:flex;align-items:center;gap:6px;box-shadow:0 8px 22px #1E1A2255;font-size:var(--t4);font-weight:600;white-space:nowrap;pointer-events:auto}
+#cablePop,#wildPop{position:absolute;z-index:9;transform:translate(-50%,-50%);background:rgba(20,25,30,.96);color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:4px 7px;display:flex;align-items:center;gap:6px;box-shadow:0 8px 22px rgba(20,25,30,.33);font-size:var(--t4);font-weight:600;white-space:nowrap;pointer-events:auto}
 #cablePop[hidden],#wildPop[hidden],#wildBtn[hidden]{display:none!important}
-#cablePop button,#wildPop button{min-height:28px;padding:0 8px;font-size:var(--t4);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none}
-#cablePop button:hover,#wildPop button:hover{background:#463D4F}
+#cablePop button,#wildPop button{min-height:28px;padding:0 8px;font-size:var(--t4);background:var(--screen-line);color:var(--screen-ink);border-color:var(--s-bench-line);box-shadow:none}
+#cablePop button:hover,#wildPop button:hover{background:var(--s-bench-2)}
 #cablePop button[aria-pressed=true],#wildPop button.keep{background:var(--time);color:var(--ink);border-color:var(--time-edge);font-weight:700}
 #cablePop button[aria-pressed=true]:hover,#wildPop button.keep:hover{background:#F7D45B}
-#cablePop .xbtn,#wildPop .xbtn{padding:0 5px;background:none;border:0;color:#B5ACBF;font-size:var(--t2);min-height:26px}
+#cablePop .xbtn,#wildPop .xbtn{padding:0 5px;background:none;border:0;color:var(--s-bench-soft);font-size:var(--t2);min-height:26px}
 #cablePop #probeScope{width:68px;height:22px}
-#wildPop small{color:#CFC7DA;font-weight:500;max-width:210px;overflow:hidden;text-overflow:ellipsis}
+#wildPop small{color:var(--s-bench-soft);font-weight:500;max-width:210px;overflow:hidden;text-overflow:ellipsis}
 #wildBtn{position:absolute;right:10px;z-index:8;transform:translateY(-50%);min-height:26px;padding:0 9px;border-radius:999px;font-size:var(--t4);font-weight:700;background:var(--plate);color:var(--ink);border:1.5px solid var(--line);box-shadow:0 2px 0 var(--lip);pointer-events:auto;white-space:nowrap}
 #wildBtn:hover{background:#FFF9EA;border-color:var(--time-edge)}
 @media(max-width:560px){#cablePop #probeScope,#wildPop small{display:none}#cablePop,#wildPop{gap:4px;padding:3px 6px}#cablePop button,#wildPop button{padding:0 6px}}
@@ -453,7 +482,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #wanderBar[hidden]{display:none}
 #wanderBar input[type=range]{flex:1 1 88px;min-width:72px;accent-color:var(--time)}
 #wanderBar output{min-width:34px;text-align:right;font-variant-numeric:tabular-nums;color:var(--time);font-weight:700}
-#wanderBar button{min-height:28px;padding:0 8px;font-size:var(--t4);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none}
+#wanderBar button{min-height:28px;padding:0 8px;font-size:var(--t4);background:var(--screen-line);color:var(--screen-ink);border-color:var(--s-bench-line);box-shadow:none}
 #wanderBar button.keep{background:var(--time);color:var(--ink);border-color:var(--time-edge);font-weight:700}
 #grid button[data-s].wandered{outline:2px solid var(--mod-edge);outline-offset:-2px}
 
@@ -497,7 +526,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #back{flex:0 0 auto;min-height:42px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line);box-shadow:0 2px 0 #0C0F12}
 #back[aria-expanded=true]{background:var(--time);color:var(--i-full);border-color:var(--time)}
 .tapeShell{flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:var(--screen);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:2px 8px;box-shadow:inset 0 2px 6px #00000077;position:relative}
-.reel{width:24px;height:24px;flex:none;color:#8D8399;transition:color .15s}
+.reel{width:24px;height:24px;flex:none;color:var(--i-hair);transition:color .15s}
 .tapeShell.live .reel{color:var(--screen-ink)}
 .tapeShell.loom .reel{color:var(--sound)}
 #liveTape{flex:1;height:42px;width:100%;display:block;touch-action:none;cursor:grab;border-radius:var(--r-screen)}
@@ -506,7 +535,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #tapeSpeed[hidden]{display:none!important}
 
 /* The tape, opened: 30 seconds on one ribbon, above the rolling strip */
-#rewind{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:32;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px}
+#rewind{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:32;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px rgba(20,25,30,.28);border:2px solid var(--ink);display:grid;gap:8px}
 #rewind[hidden],#placeBar[hidden],#rippleBar[hidden],#sharedBar[hidden]{display:none!important}
 #rewind .seg{background:var(--well)}
 #tapeRoll{background:var(--screen);border:1.5px solid var(--screen-line);border-radius:var(--r-key);box-shadow:inset 0 2px 8px #00000077;overflow:hidden}
@@ -519,7 +548,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #eSay{font-size:var(--t3);color:var(--soft);font-weight:600;flex:1 1 180px}
 
 /* Chop editor: same place and shape as the open tape */
-#slicer{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248;border:2px solid var(--ink);display:grid;gap:8px}
+#slicer{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--plate);color:var(--ink);padding:10px 12px;box-shadow:var(--plate-rule),0 -12px 36px rgba(20,25,30,.28);border:2px solid var(--ink);display:grid;gap:8px}
 #slicer{overflow-y:auto;overscroll-behavior:contain;align-content:start}
 #slicer.cover{position:fixed;top:max(6px,env(safe-area-inset-top));bottom:max(6px,env(safe-area-inset-bottom));left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));gap:5px;padding:7px 9px}
 #slicer.cover .seg button{padding:0 7px}
@@ -543,7 +572,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 @media(max-width:760px){#slicer h2{flex:1 1 calc(100% - 60px);order:-2;max-width:none}#slClose{order:-1}#slicer .grow:empty,#slicer .patlbl{display:none}#slicer .row{gap:5px}#slicer{gap:5px;padding:7px 9px}#slicer .seg button{padding:0 7px}#slSay{min-width:140px;line-height:1.2}#rewind .row:last-child{gap:4px}#rewind .row:last-child button{padding:0 7px}}
 
 /* Collapsible Pad FX Send Bus drawer: same dock pattern as tape & slicer, 0px on default rack */
-#fxBay{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--s-plate);color:var(--i-full);padding:10px 12px;box-shadow:0 -12px 36px #1E1A2248,var(--plate-rule);border:2px solid var(--i-full);display:grid;gap:8px;overflow-y:auto;overscroll-behavior:contain;align-content:start}
+#fxBay{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:33;border-radius:var(--r-panel);background:var(--s-plate);color:var(--i-full);padding:10px 12px;box-shadow:0 -12px 36px rgba(20,25,30,.28),var(--plate-rule);border:2px solid var(--i-full);display:grid;gap:8px;overflow-y:auto;overscroll-behavior:contain;align-content:start}
 #fxBay[hidden]{display:none!important}
 #fxBay .seg{background:var(--well)}
 #fxBay.bypassed #pfxParams,#fxBay.bypassed #pfxSends{opacity:.52}
@@ -566,6 +595,17 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #placeBar,#rippleBar,#sharedBar{position:absolute;inset:0;z-index:6;padding:4px max(12px,1.2vw);background:var(--screen);color:var(--screen-ink);font-size:var(--t3);font-weight:700;justify-content:space-between;flex-wrap:nowrap}
 #placeBar span,#rippleBar span,#sharedBar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #placeBar button,#rippleBar button,#sharedBar button{min-height:36px;padding:0 11px;box-shadow:none;white-space:nowrap}
+#rippleBar{padding-block:0;background:var(--s-bench);border-top:2px solid var(--time);box-shadow:var(--plate-rule)}
+#rippleBar .row{flex:none}
+.anc-status{display:grid;gap:2px;min-width:0}
+.anc-ladder{display:flex;gap:5px;align-items:center;overflow-x:auto;color:var(--s-bench-soft);font:700 var(--t4)/1.2 var(--font-mono);scrollbar-width:none}
+.anc-ladder [data-pad]{--station:var(--time);flex:none;padding:1px 4px;border:1px solid var(--station);border-radius:var(--r-key);color:var(--station);background:var(--s-gauge)}
+.anc-ladder [data-role=osc]{--station:var(--sound)}
+.anc-ladder [data-role=lfo]{--station:var(--mod)}
+.anc-ladder [data-role=both]{--station:var(--screen-ink)}
+#rippleBar.is-clearing [data-pad]{animation:anc-clear .28s ease-out var(--station-delay) both}
+@keyframes anc-clear{to{background:var(--station);color:var(--s-gauge)}}
+@media(prefers-reduced-motion:reduce){#rippleBar.is-clearing [data-pad]{animation:none;background:var(--station);color:var(--s-gauge)}}
 
 /* Hero Catch Deck: 8 Tactile Dark-Screened Waveform Pads + Bold Coral Catch */
 #deck{display:flex;align-items:stretch;gap:8px;padding:6px max(12px,1.2vw) 4px}
@@ -573,7 +613,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #pads{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
 #familyCords{position:absolute;left:0;right:0;top:-8px;height:calc(100% + 8px);width:100%;pointer-events:none;z-index:5;overflow:visible}
 #familyCords path{fill:none;stroke-linecap:round;transition:opacity .15s ease,stroke-width .15s ease}
-#familyCords .fcord-bg{stroke:#1E1A22;stroke-width:5;opacity:.65}
+#familyCords .fcord-bg{stroke:var(--s-bench);stroke-width:5;opacity:.65}
 #familyCords .fcord{stroke-width:2.6;opacity:.85}
 #familyCords .fcord.dim{opacity:.22}#familyCords .fcord-bg.dim{opacity:.15}
 #familyCords .fcord.hi{stroke-width:3.4;opacity:1}
@@ -599,7 +639,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .pad.shiver{animation:padShiver .22s ease-in-out}
 .pad.rippled{animation:rippleWave .34s cubic-bezier(.2,1.5,.4,1)}
 @keyframes catchPop{0%{transform:scale(.8) translateY(-16px);box-shadow:0 0 0 6px var(--sound)}60%{transform:scale(1.03) translateY(1px);box-shadow:0 0 0 4px var(--sound)}100%{transform:none}}
-@keyframes keepSeal{0%{transform:scale(.92) translateY(-4px);box-shadow:0 0 0 2px #16131E,0 0 0 5px #F4C83B,0 0 24px #F4C83Baa}45%{transform:scale(1.03);box-shadow:0 0 0 2px #16131E,0 0 0 4px #F4C83B,0 0 18px #F4C83B66}100%{transform:none;box-shadow:0 3px 0 var(--screen-lip),inset 0 1px 0 #ffffff1c}}
+@keyframes keepSeal{0%{transform:scale(.92) translateY(-4px);box-shadow:0 0 0 2px var(--s-gauge),0 0 0 5px #F4C83B,0 0 24px #F4C83Baa}45%{transform:scale(1.03);box-shadow:0 0 0 2px var(--s-gauge),0 0 0 4px #F4C83B,0 0 18px #F4C83B66}100%{transform:none;box-shadow:0 3px 0 var(--screen-lip),inset 0 1px 0 #ffffff1c}}
 #keepArcOverlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:55;overflow:visible}
 #keepArcOverlay path{fill:none;stroke-linecap:round;animation:arcSweep .86s cubic-bezier(.22,.9,.28,1) forwards}
 @keyframes arcSweep{0%{stroke-dashoffset:var(--arc-len);opacity:.15}28%{opacity:1}78%{stroke-dashoffset:0;opacity:.95}100%{stroke-dashoffset:0;opacity:0}}
@@ -657,24 +697,24 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #handSteps button[data-hs].now[aria-pressed=true]{background:var(--sound);border-color:var(--i-full);--hs-rim:0 0 0 1.5px var(--i-full),inset 0 0 0 4px var(--time)}
 
 /* In-place Hardware Status Strip inside #tapeSlot (0px overlap on synth sliders or Ripple!) */
-#note{position:absolute;inset:0;z-index:8;background:#1E1A22f8;color:var(--screen-ink);padding:4px max(12px,1.2vw);font-size:var(--t3);line-height:1.2;gap:8px;flex-wrap:nowrap;overflow:hidden}
-#tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden]),#dareBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244}
+#note{position:absolute;inset:0;z-index:8;background:rgba(20,25,30,.97);color:var(--screen-ink);padding:4px max(12px,1.2vw);font-size:var(--t3);line-height:1.2;gap:8px;flex-wrap:nowrap;overflow:hidden}
+#tapeSlot:has(#sharedBar:not([hidden]),#rippleBar:not([hidden]),#placeBar:not([hidden]),#dareBar:not([hidden])) #note{top:auto;bottom:calc(100% + 6px);left:max(12px,1.2vw);right:max(12px,1.2vw);min-height:42px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px rgba(20,25,30,.27)}
 #note[hidden]{display:none!important}
 #note span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:720px){#note{top:auto;bottom:calc(100% + 6px);left:10px;right:10px;min-height:42px;height:auto;padding:7px 10px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px #1E1A2244;flex-wrap:wrap;align-items:center}#note span{min-width:0;flex:1 1 200px;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.3}}
-#note button{min-height:34px;padding:0 10px;font-size:var(--t3);background:var(--screen-line);color:var(--screen-ink);border-color:#544960;box-shadow:none;flex:0 0 auto;white-space:nowrap}
-#note button:hover{background:#463D4F}
-#note .xbtn{padding:0 8px;background:none;border:0;color:#B5ACBF;font-size:var(--t1);min-height:32px;margin-left:auto}
-#note input.copyUrl{flex:0 1 260px;height:32px;background:#120F15;color:var(--screen-ink);border:1px solid #544960;border-radius:var(--r-key);padding:0 8px;font:600 var(--t3) monospace}
-#probeScope{width:96px;height:28px;background:#120F15;border:1px solid var(--screen-line);border-radius:var(--r-screen);flex:none;display:block}
+@media(max-width:720px){#note{top:auto;bottom:calc(100% + 6px);left:10px;right:10px;min-height:42px;height:auto;padding:7px 10px;border-radius:var(--r-panel);border:1.5px solid var(--screen-line);box-shadow:0 6px 20px rgba(20,25,30,.27);flex-wrap:wrap;align-items:center}#note span{min-width:0;flex:1 1 200px;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.3}}
+#note button{min-height:34px;padding:0 10px;font-size:var(--t3);background:var(--screen-line);color:var(--screen-ink);border-color:var(--s-bench-line);box-shadow:none;flex:0 0 auto;white-space:nowrap}
+#note button:hover{background:var(--s-bench-2)}
+#note .xbtn{padding:0 8px;background:none;border:0;color:var(--s-bench-soft);font-size:var(--t1);min-height:32px;margin-left:auto}
+#note input.copyUrl{flex:0 1 260px;height:32px;background:var(--s-gauge);color:var(--screen-ink);border:1px solid var(--s-bench-line);border-radius:var(--r-key);padding:0 8px;font:600 var(--t3) monospace}
+#probeScope{width:96px;height:28px;background:var(--s-gauge);border:1px solid var(--screen-line);border-radius:var(--r-screen);flex:none;display:block}
 
 /* Peel the Sound floating magnetic-tape drag overlay */
 #peelOverlay{position:fixed;inset:0;pointer-events:none;z-index:60}
 #peelOverlay[hidden]{display:none!important}
 #peelCordSvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-#peelGhost{position:absolute;transform:translate(-50%,-115%);background:var(--screen);color:var(--screen-ink);border:2px solid var(--sound);border-radius:var(--r-panel);padding:5px 8px;width:154px;box-shadow:0 12px 28px #1E1A2266;display:grid;gap:3px}
+#peelGhost{position:absolute;transform:translate(-50%,-115%);background:var(--screen);color:var(--screen-ink);border:2px solid var(--sound);border-radius:var(--r-panel);padding:5px 8px;width:154px;box-shadow:0 12px 28px rgba(20,25,30,.40);display:grid;gap:3px}
 #peelGhost.lfo{border-color:var(--mod)}
-#peelGhost canvas{width:100%;height:28px;display:block;border-radius:var(--r-screen);background:#141118}
+#peelGhost canvas{width:100%;height:28px;display:block;border-radius:var(--r-screen);background:var(--s-gauge)}
 #peelGhost small{font-size:var(--t4);font-weight:700;letter-spacing:.01em;color:var(--screen-ink);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #peelGhost.lfo small{color:var(--mod)}
 
@@ -695,7 +735,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #studioPerf .sp-head{display:flex;align-items:center;gap:6px;flex:none;background:var(--s-bench);color:var(--s-bench-ink);padding:5px 7px;border-radius:2px;border-bottom:1.5px solid #0C0F12}
 #studioPerf .sp-head h2{font-size:var(--t3);margin-right:auto;white-space:nowrap;color:var(--s-bench-ink);border-bottom:0;padding-bottom:0}
 /* Zone title blocks share the module title-block idiom: tracked caps over a structural rule */
-.perfHead h2,#fxBay h2,#rewind h2{text-transform:uppercase;letter-spacing:.11em;padding-bottom:2px;border-bottom:1.5px solid var(--i-full)}
+.perfHead h2,#fxBay h2,#rewind h2,#slicer h2{text-transform:uppercase;letter-spacing:.11em;padding-bottom:2px;border-bottom:1.5px solid var(--i-full)}
 #studioDesk #fxBay h2{background:var(--s-bench);color:var(--s-bench-ink);padding:4px 8px;border-radius:2px;border-bottom:0;font-size:var(--t3)}
 #deskMixVal{font-size:var(--t4);font-weight:700;color:#8ED0FA;font-variant-numeric:tabular-nums;white-space:nowrap}
 #deskHold{min-height:28px;padding:0 9px;font-size:var(--t4);font-weight:700;background:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line);box-shadow:none}
@@ -851,19 +891,19 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   body:has(#guide.lesson:not([hidden])) #patchBay{flex-basis:42px;min-height:40px}
 }
 #projects{width:min(480px,94vw);max-height:88dvh;overflow:auto;color:var(--i-full);background:var(--s-plate);border:2px solid var(--i-full);border-radius:var(--r-panel);padding:18px;box-shadow:0 16px 50px #0004,var(--plate-rule)}
-#projects::backdrop{background:#17142188}
-#projects h2{font-size:19px;text-transform:uppercase;letter-spacing:.1em;padding-bottom:3px;border-bottom:1.5px solid var(--i-rule)}
-#projects h3,#projectForm label{display:block;font-size:14px;font-weight:700;margin-bottom:6px}
+#projects::backdrop{background:rgba(20,25,30,.53)}
+#projects h2{font:700 var(--t1)/1.15 var(--font-ui);text-transform:uppercase;letter-spacing:.1em;padding-bottom:3px;border-bottom:1.5px solid var(--i-rule)}
+#projects h3,#projectForm label{display:block;font:700 var(--t2)/1.2 var(--font-ui);letter-spacing:.04em;margin-bottom:6px}
 #projects button{min-height:44px}
-#projectStatus{color:var(--soft);margin:8px 0 18px}
+#projectStatus{color:var(--soft);font-size:var(--t3);margin:8px 0 18px}
 #projects[aria-busy=true] .projectBody,#otherProjects[hidden]{display:none}
-#projectName{flex:1;font:600 16px system-ui;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-key);padding:10px}
+#projectName{flex:1;font:600 var(--t2)/1.3 var(--font-ui);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-key);padding:10px}
 #projectForm{margin-bottom:12px}
 #newProject{background:var(--sound);border-color:var(--sound-edge);font-weight:700}
 #otherProjects{border-top:1px solid var(--line);padding-top:14px;margin-top:20px}
 #projectList{display:grid;gap:7px}
-#projectList button{display:grid;text-align:left;gap:3px;padding:9px 12px;background:var(--bg);overflow-wrap:anywhere}
-#projectList small{color:var(--soft)}
+#projectList button{display:grid;text-align:left;gap:3px;padding:9px 12px;background:var(--bg);font:inherit;font-size:var(--t3);overflow-wrap:anywhere}
+#projectList small{color:var(--soft);font:600 var(--t4)/1.3 var(--font-ui);letter-spacing:.06em}
 #appMenu .menu{max-height:calc(100dvh - 155px);overflow-y:auto}
 /* Perform and Pocket share one instrument. Only the orientation changes. */
 [data-view=perform] #handBar,[data-view=perform] #padsWrap,[data-view=perform] #tapeBar{display:none}
@@ -1026,6 +1066,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <button id="stageViewBtn" title="Open a watch-only projector display in another window">Stage view</button>
   <button id="shareSongMenu" title="Copy a zero-server link for this song">Share song link</button>
   <button id="wavMenu" hidden>Save song as WAV</button>
+  <button id="nightBtn" aria-pressed="false" title="Switch between Archival Paper and Night Signalbox dark theme">Night signalbox</button>
   <hr>
   <button id="reset">Start over</button>
  </div></details>

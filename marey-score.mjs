@@ -505,6 +505,34 @@ function rowSteps(pats, pat, r) {
 
 const muteBit = (mute, r) => (int(mute, 0, 0, 0xffff) >> r) & 1;
 
+/** Number of struck steps in a 16-step mask. */
+function popcount16(steps) {
+  let n = int(steps, 0, -0xffffffff, 0xffffffff) & 0xffff, c = 0;
+  while (n) { n &= n - 1; c++; }
+  return c;
+}
+
+/**
+ * Density-weighted rail stroke, in UNSCALED plate units (multiply by the plate
+ * scale before drawing).
+ *
+ * Marey's rails were uniform because a train is a train. A part is not: a
+ * four-on-the-floor kick and a sixteenth hat carry very different weight
+ * through a bar, and a wall print has to say so from across the room. A sparse
+ * 1–2 hit part draws the thinnest rail the plate allows; a dense 12–16 hit part
+ * draws the heaviest. Everything between reads as a proportional swell, so the
+ * song's architectural rise and fall is legible before a single label is.
+ *
+ * Total and finite: junk masks weigh the minimum rather than vanishing.
+ */
+export function railWeight(steps) {
+  const hits = popcount16(steps);
+  if (hits <= 0) return 0;
+  // 2 hits and below sit at the floor; 12 hits and above sit at the ceiling.
+  const t = clamp01((hits - 2) / 10);
+  return lerp(1.5, 4, t);
+}
+
 /**
  * Cumulative milepost bar positions plus per-pad continuity across adjacent
  * parts, so a rail can be drawn unbroken wherever an instrument plays through
@@ -759,6 +787,15 @@ export function drawRailwayScoreCover(g, opts = {}) {
     setFont(g, 700, px(12), c.fontMono);
     g.fillStyle = alpha(c.time, 0.85);
     if (can(g, 'fillText')) g.fillText(sectionWord(p.name, i, spans.parts.length), x0 + px(4), by + px(14));
+    // Bar duration, tucked under the bracket in muted tabular mono, so the
+    // composition's proportions are explicit. Dropped — never crowded — when
+    // the bracket is too narrow to hold it.
+    const cap = `${p.bars}B`;
+    setFont(g, 600, px(10.5), c.fontMono);
+    if (can(g, 'fillText') && x1 - x0 >= textW(g, cap, px(10.5)) + px(10)) {
+      g.fillStyle = alpha(c.hair, 0.6);
+      g.fillText(cap, x0 + px(4), by + px(26));
+    }
   });
 
   /* ---- 5. continuous station rails ------------------------------------ */
@@ -789,13 +826,17 @@ export function drawRailwayScoreCover(g, opts = {}) {
         continue;
       }
       const x0 = barX(p.startBar - 1), x1 = barX(p.endBar);
+      const steps = rowSteps(o.pats, p.pat, r), accs = rowSteps(acc, p.pat, r);
       // Presence rail, brightened across the part and joined to its neighbours.
-      rule(g, row.prevActive ? x0 - px(2) : x0, hair(y), row.nextActive ? x1 + px(2) : x1, hair(y), alpha(base, 0.55), px(2));
+      // Its WEIGHT carries the part's rhythmic density, so the song's rise and
+      // fall is readable as line thickness from across a room; the silent
+      // stretches either side stay untouched negative space.
+      rule(g, row.prevActive ? x0 - px(2) : x0, hair(y), row.nextActive ? x1 + px(2) : x1, hair(y),
+        alpha(base, 0.55), px(railWeight(steps) || 2));
       if (!row.prevActive) stationDot(g, x0, y, px(4), alpha(base, 0.9), ground);
       if (!row.nextActive) stationDot(g, x1, y, px(4), alpha(base, 0.9), ground);
 
       // Waveform hits across every bar of the part.
-      const steps = rowSteps(o.pats, p.pat, r), accs = rowSteps(acc, p.pat, r);
       if (!steps) continue;
       const stepW = (x1 - x0) / Math.max(1, p.bars * 16);
       for (let k = 0; k < p.bars * 16; k++) {
@@ -825,13 +866,27 @@ export function drawRailwayScoreCover(g, opts = {}) {
     const mv = song[p.index] && song[p.index].mv;
     if (moveAt(o.evalMove, mv, 0) === null) return;
     const x0 = barX(p.startBar - 1), x1 = barX(p.endBar);
-    g.beginPath();
+    const curveCol = (Array.isArray(mv) || typeof mv === 'string') && mv[0] === 'v' ? c.time : c.mod;
+    // Sample once; the contour and its outline must trace the same profile.
+    const pts = [];
     for (let k = 0; k <= 16; k++) {
       const v = moveAt(o.evalMove, mv, k / 16) ?? 0;
-      const mx = lerp(x0, x1, k / 16), my = dynBot - v * (dynBot - dynTop);
-      k ? g.lineTo(mx, my) : g.moveTo(mx, my);
+      pts.push([lerp(x0, x1, k / 16), dynBot - v * (dynBot - dynTop)]);
     }
-    g.strokeStyle = (Array.isArray(mv) || typeof mv === 'string') && mv[0] === 'v' ? c.time : c.mod;
+    // Filled contour down to the lane floor, so a filter sweep or a volume
+    // swell reads as a sweeping topographic profile rather than a thin wire.
+    if (can(g, 'fill')) {
+      g.beginPath();
+      g.moveTo(x0, dynBot);
+      for (const [mx, my] of pts) g.lineTo(mx, my);
+      g.lineTo(x1, dynBot);
+      if (can(g, 'closePath')) g.closePath();
+      g.fillStyle = alpha(curveCol, 0.16);
+      g.fill();
+    }
+    g.beginPath();
+    pts.forEach(([mx, my], k) => { k ? g.lineTo(mx, my) : g.moveTo(mx, my); });
+    g.strokeStyle = curveCol;
     g.lineWidth = px(3);
     g.lineJoin = 'round';
     g.stroke();
