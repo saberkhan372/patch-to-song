@@ -369,6 +369,110 @@ function normalizeCables(list) {
 }
 
 /* ========================================================================== *
+ * 3b. Signal-graph tracer (Trace-the-Signal)
+ * ========================================================================== */
+
+/** Canonical cable order: source station, then destination station, then id. */
+const byCableOrder = (a, b) =>
+  (MODULE_INDEX.get(a.fromMod) ?? 99) - (MODULE_INDEX.get(b.fromMod) ?? 99)
+  || (MODULE_INDEX.get(a.toMod) ?? 99) - (MODULE_INDEX.get(b.toMod) ?? 99)
+  || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+const EMPTY_TRACE = Object.freeze({
+  root: null, modules: [], upstream: [], downstream: [], cables: [], summary: '',
+});
+
+/**
+ * Follow the signal through the patch from one station, both ways.
+ *
+ * Pure, deterministic and cycle-safe: a feedback patch such as
+ * `osc.out>osc.mod` or `filter.out>osc.mod` is walked exactly once and its
+ * cable still reported, so Press-and-Hold Trace-the-Signal can never spin.
+ * Muted cables are cut blocks — no signal flows through them, so they take no
+ * part in the trace at all.
+ *
+ * @param {string} rootModId one of 'seq' 'env' 'lfo' 'osc' 'filter' 'fx' 'amp' 'out'
+ * @param {Array} cables     anything `normalizeCable` accepts
+ * @returns {{root:string|null, modules:string[], upstream:string[],
+ *            downstream:string[], cables:string[], summary:string}}
+ */
+export function computeSignalTrace(rootModId, cables = []) {
+  const root = typeof rootModId === 'string' && MODULE_BY_ID.has(rootModId) ? rootModId : null;
+  if (!root) return { ...EMPTY_TRACE };
+
+  // Only live blocks carry signal; a muted line is cut at the block cut.
+  const live = normalizeCables(cables).filter(c => !c.muted).sort(byCableOrder);
+
+  const forward = new Map();   // fromMod -> cables leaving it
+  const backward = new Map();  // toMod   -> cables arriving at it
+  for (const c of live) {
+    if (!forward.has(c.fromMod)) forward.set(c.fromMod, []);
+    forward.get(c.fromMod).push(c);
+    if (!backward.has(c.toMod)) backward.set(c.toMod, []);
+    backward.get(c.toMod).push(c);
+  }
+
+  /** Breadth-first walk out from the root; `dist` doubles as the visited set. */
+  const walk = (adj, nextOf) => {
+    const dist = new Map([[root, 0]]);
+    const used = new Set();
+    let frontier = [root];
+    while (frontier.length) {
+      const nextFrontier = [];
+      for (const mod of frontier) {
+        for (const c of adj.get(mod) || []) {
+          used.add(c.id);
+          const other = nextOf(c);
+          if (dist.has(other)) continue;          // already placed: cycle-safe
+          dist.set(other, dist.get(mod) + 1);
+          nextFrontier.push(other);
+        }
+      }
+      frontier = nextFrontier;
+    }
+    dist.delete(root);
+    return { dist, used };
+  };
+
+  const down = walk(forward, c => c.toMod);
+  const up = walk(backward, c => c.fromMod);
+
+  // Causal display order: furthest upstream first, then the root, then onward
+  // downstream. Ties inside one rank fall back to canonical station order.
+  const rank = (dist, farthestFirst) => [...dist.entries()]
+    .sort((a, b) =>
+      (farthestFirst ? b[1] - a[1] : a[1] - b[1])
+      || (MODULE_INDEX.get(a[0]) ?? 99) - (MODULE_INDEX.get(b[0]) ?? 99))
+    .map(entry => entry[0]);
+
+  const upstream = rank(up.dist, true);
+  const downstream = rank(down.dist, false);
+
+  const modules = [];
+  for (const id of [...upstream, root, ...downstream]) {
+    if (!modules.includes(id)) modules.push(id);
+  }
+
+  // Report the traced cables along the route, reading in display order.
+  const pos = new Map(modules.map((id, i) => [id, i]));
+  const onRoute = live
+    .filter(c => up.used.has(c.id) || down.used.has(c.id))
+    .sort((a, b) =>
+      (pos.get(a.fromMod) ?? 99) - (pos.get(b.fromMod) ?? 99)
+      || (pos.get(a.toMod) ?? 99) - (pos.get(b.toMod) ?? 99)
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  return {
+    root,
+    modules,
+    upstream,
+    downstream,
+    cables: onRoute.map(c => c.id),
+    summary: modules.map(id => MODULE_BY_ID.get(id).name).join(' → '),
+  };
+}
+
+/* ========================================================================== *
  * 4. Patch layout model
  * ========================================================================== */
 
@@ -439,9 +543,30 @@ function normalizeHighlights(raw) {
   return out;
 }
 
-const idSet = v => new Set(
-  (Array.isArray(v) ? v : v == null || v === false ? [] : [v]).filter(x => typeof x === 'string'),
-);
+/** Accept a string, an array, a Set or any iterable of ids, uniformly. */
+const idSet = v => {
+  const out = new Set();
+  if (v == null || v === false || v === true) return out;
+  if (typeof v === 'string') {
+    if (v) out.add(v);
+    return out;
+  }
+  if (typeof v === 'object' && typeof v[Symbol.iterator] === 'function') {
+    for (const x of v) if (typeof x === 'string' && x) out.add(x);
+  }
+  return out;
+};
+
+/**
+ * `highlights` arrives either as a bare module map/list, or as the Phase 2
+ * descriptor `{ modules, cables, traceRoot }`. Tell them apart without ever
+ * mistaking a descriptor key for a station id.
+ */
+function highlightDescriptor(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if ('modules' in raw || 'cables' in raw || 'traceRoot' in raw) return raw;
+  return null;
+}
 
 /**
  * Pure, deterministic layout model for the patch track diagram.
@@ -454,9 +579,24 @@ export function computePatchLayout(state = {}) {
   const s = state && typeof state === 'object' ? state : {};
   const playing = !!s.playing;
   const fxActive = s.fxActive !== false;
+  const descriptor = highlightDescriptor(s.highlights);
+  const highlights = normalizeHighlights(descriptor ? descriptor.modules : s.highlights);
+
+  /* --- the traced route ----------------------------------------------------- *
+   * Press-and-Hold Trace-the-Signal hands the followed route down either as
+   * `traced` or inside the highlight descriptor. A non-empty `highlights.cables`
+   * is enough on its own: the stations it touches stay lit and EVERYTHING else
+   * — lines and station boxes alike — is pushed back, so the Stage View
+   * projector mirrors the Mac exactly.                                        */
   const traced = idSet(s.traced);
+  if (descriptor) {
+    for (const id of idSet(descriptor.cables)) traced.add(id);
+    const root = descriptor.traceRoot;
+    if (typeof root === 'string' && MODULE_BY_ID.has(root)) traced.add(root);
+  }
   const receded = idSet(s.receded);
-  const highlights = normalizeHighlights(s.highlights?.modules ?? s.highlights);
+  const traceRoot = descriptor && typeof descriptor.traceRoot === 'string'
+    && MODULE_BY_ID.has(descriptor.traceRoot) ? descriptor.traceRoot : null;
 
   const cables = normalizeCables(s.cables);
 
@@ -472,12 +612,32 @@ export function computePatchLayout(state = {}) {
     touched.add(c.toMod);
   }
 
+  /* --- resolve the trace down to stations ----------------------------------- *
+   * A traced id may name a station directly ('amp') or a cable
+   * ('osc.out>filter.in'); a traced cable implicitly traces both of the
+   * stations it couples.                                                      */
+  const expandToModules = set => {
+    const mods = new Set();
+    if (!set.size) return mods;
+    for (const id of set) if (MODULE_BY_ID.has(id)) mods.add(id);
+    for (const c of cables) {
+      if (!set.has(c.id)) continue;
+      mods.add(c.fromMod);
+      mods.add(c.toMod);
+    }
+    return mods;
+  };
+  const tracedMods = expandToModules(traced);
+  const recededMods = expandToModules(receded);
+
   /* --- stations ------------------------------------------------------------ */
   const ports = {};
   const modules = TRACK_MODULES.map(m => {
     const x = colX(COLUMN[m.id]);
     const y = m.bus === 'control' ? BOARD.controlTop : BOARD.audioTop;
     const highlight = highlights.get(m.id) || null;
+    const isTraced = traced.size ? tracedMods.has(m.id) : false;
+    const isReceded = (traced.size && !isTraced) || recededMods.has(m.id);
     const modPorts = [...m.ins, ...m.outs].map(key => {
       const id = `${m.id}.${key}`;
       const g = portGeometry(id);
@@ -503,6 +663,16 @@ export function computePatchLayout(state = {}) {
       aspect: TRACK_ASPECTS[m.role],
       active: touched.has(m.id),
       bypassed: m.id === 'fx' ? !fxActive : false,
+      traced: isTraced,
+      receded: isReceded,
+      classes: [
+        'td-mod',
+        touched.has(m.id) ? 'is-active' : '',
+        m.id === 'fx' && !fxActive ? 'is-bypassed' : '',
+        highlight ? 'is-highlit' : '',
+        isTraced ? 'is-traced' : '',
+        isReceded ? 'is-receded' : '',
+      ].filter(Boolean),
       highlight,
       ports: modPorts,
     };
@@ -604,6 +774,12 @@ export function computePatchLayout(state = {}) {
     ports,
     cables: laidOut,
     highlights: [...highlights.values()],
+    trace: {
+      root: traceRoot,
+      active: traced.size > 0,
+      modules: TRACK_MODULES.filter(m => tracedMods.has(m.id)).map(m => m.id),
+      cables: laidOut.filter(c => c.classes.includes('is-traced')).map(c => c.id),
+    },
     legend: LEGEND,
     playing,
     fxActive,
@@ -616,6 +792,10 @@ export function computePatchLayout(state = {}) {
       lanes: banks.main.length,
       returnLanes: banks.ret.length,
       plugged: [...plugged].length,
+      traced: laidOut.filter(c => c.classes.includes('is-traced')).length,
+      recededCables: laidOut.filter(c => c.classes.includes('is-receded')).length,
+      tracedModules: modules.filter(m => m.traced).length,
+      recededModules: modules.filter(m => m.receded).length,
     },
   };
 }
@@ -849,6 +1029,240 @@ export function computeJunctionLayout(state = {}) {
 }
 
 /* ========================================================================== *
+ * 5b. Compact block-signal junction strip (Pattern column mimic board)
+ * ========================================================================== */
+
+/*
+ * A 420 x 40 mimic strip, sized to drop straight into the main app's Pattern
+ * column at 38-42px tall. One continuous steel main rail, four numbered block
+ * stations A/B/C/D with 45 degree turnout spurs above and below, a dashed
+ * pre-lined turnout for the queued block, a hollow double-ring EDIT frame, a
+ * coral FILL siding along the bottom, and a compact tabular readout on the
+ * right: PLAY A / A -> B / EDIT C.
+ */
+const CJ = Object.freeze({
+  width: 420,
+  height: 40,
+  railY: 21,
+  railX1: 10,
+  railX2: 300,
+  firstCx: 48,
+  step: 68,
+  plateW: 44,
+  plateH: 13,
+  spur: 7,             // 45 degree decorative turnout spur rise
+  turnoutRise: 10,     // dashed queued route lane, above the main rail
+  lampDx: -14,
+  letterDx: 6,
+  progressY: 31,
+  fillY: 35,
+  fillTakeoffX: 16,
+  fillRailX1: 30,
+  fillRailX2: 286,
+  fillJoinX: 300,
+  fillLampX: 40,
+  dividerX: 306,
+  statusX: 312,
+  statusY1: 16,
+  statusY2: 29,
+  hitW: 68,
+  hitH: 34,
+  hitY: 3,
+  tagH: 9,
+  tagW: 26,
+});
+
+const cjCx = idx => CJ.firstCx + idx * CJ.step;
+
+/** 45 degree spur leaving the main rail above-left of a block. */
+const cjSpurUp = cx =>
+  `M ${fx(cx - CJ.plateW / 2 - 4)} ${fx(CJ.railY)} `
+  + `L ${fx(cx - CJ.plateW / 2 - 4 - CJ.spur)} ${fx(CJ.railY - CJ.spur)} `
+  + `L ${fx(cx - CJ.plateW / 2 - 8 - CJ.spur)} ${fx(CJ.railY - CJ.spur)}`;
+
+/** 45 degree spur leaving the main rail below-right of a block. */
+const cjSpurDown = cx =>
+  `M ${fx(cx + CJ.plateW / 2 + 4)} ${fx(CJ.railY)} `
+  + `L ${fx(cx + CJ.plateW / 2 + 4 + CJ.spur)} ${fx(CJ.railY + CJ.spur)} `
+  + `L ${fx(cx + CJ.plateW / 2 + 8 + CJ.spur)} ${fx(CJ.railY + CJ.spur)}`;
+
+/**
+ * The pre-lined route: off the playing block's rail, up a 45 degree blade onto
+ * the turnout lane, across, and back down a 45 degree blade into the queued
+ * block. Always runs above the main rail so it never fouls the fill siding.
+ */
+function cjTurnout(fromIdx, toIdx) {
+  const dir = toIdx > fromIdx ? 1 : -1;
+  const half = CJ.plateW / 2;
+  const rise = CJ.turnoutRise;
+  const lane = CJ.railY - rise;
+  const a = cjCx(fromIdx) + dir * half;
+  const b = cjCx(toIdx) - dir * half;
+  let a2 = a + dir * rise;
+  let b2 = b - dir * rise;
+  // Guard against a crossed knee if the two blocks are ever packed closer
+  // together than two blade lengths.
+  if ((b2 - a2) * dir < 0) { const mid = (a + b) / 2; a2 = mid; b2 = mid; }
+  return {
+    dir,
+    lane,
+    midX: (a + b) / 2,
+    path: `M ${fx(a)} ${fx(CJ.railY)} L ${fx(a2)} ${fx(lane)} L ${fx(b2)} ${fx(lane)} L ${fx(b)} ${fx(CJ.railY)}`,
+  };
+}
+
+const cjTagPlate = (cx, cy) => ({
+  x: cx - CJ.tagW / 2, y: cy - CJ.tagH / 2, w: CJ.tagW, h: CJ.tagH,
+});
+
+/**
+ * Pure, deterministic layout model for the compact Pattern-column strip.
+ *
+ * state: { playing, mode: 'loop'|'song', current, queued, editing, step, fill }
+ */
+export function computeCompactJunctionLayout(state = {}) {
+  const s = state && typeof state === 'object' ? state : {};
+  const playing = !!s.playing;
+  const mode = s.mode === 'song' ? 'song' : 'loop';
+  const current = Number.isInteger(s.current) ? clamp(s.current, 0, 3) : 0;
+  const queuedRaw = Number.isInteger(s.queued) ? clamp(s.queued, 0, 3) : null;
+  const queued = queuedRaw !== null && queuedRaw !== current ? queuedRaw : null;
+  const editing = Number.isInteger(s.editing) ? clamp(s.editing, 0, 3) : current;
+  const editingSeparate = editing !== current;
+  const fill = !!s.fill;
+
+  const step = playing && Number.isInteger(s.step) ? ((s.step % 16) + 16) % 16 : -1;
+  const beat = step < 0 ? -1 : Math.floor(step / 4);          // 0..3, the 4-beat bar
+  const progress = step < 0 ? 0 : (step + 1) / 16;
+
+  const blocks = JUNCTION_PATTERNS.map((letter, idx) => {
+    const cx = cjCx(idx);
+    const isCurrent = idx === current;
+    const isQueued = queued === idx;
+    const isEditing = editingSeparate && editing === idx;
+    const blockState = isCurrent ? (playing ? 'playing' : 'selected')
+      : isQueued ? 'queued'
+      : isEditing ? 'editing'
+      : 'idle';
+    const lit = isCurrent && playing;
+    const x = cx - CJ.plateW / 2;
+    return {
+      idx,
+      letter,
+      cx,
+      state: blockState,
+      current: isCurrent,
+      queued: isQueued,
+      editing: isEditing,
+      lit,
+      aspect: TRACK_ASPECTS.time,
+      plate: { x, y: CJ.railY - CJ.plateH / 2, w: CJ.plateW, h: CJ.plateH, rx: 3 },
+      lamp: { x: cx + CJ.lampDx, y: CJ.railY, r: 2.6, lit },
+      letterAt: { x: cx + CJ.letterDx, y: CJ.railY + 0.5 },
+      spurUp: cjSpurUp(cx),
+      spurDown: cjSpurDown(cx),
+      // Hollow coral/ivory double-ring EDIT frame, only on the edited block.
+      editRing: isEditing
+        ? {
+            outer: { x: cx - 29, y: 10, w: 58, h: 22, rx: 6 },
+            inner: { x: cx - 25.5, y: 13, w: 51, h: 16, rx: 4.5 },
+            tag: { text: 'EDIT', x: cx, y: 36, plate: cjTagPlate(cx, 36) },
+          }
+        : null,
+      // Subtle 4-beat progress bar along the base of the playing block.
+      progressBar: lit
+        ? {
+            x,
+            y: CJ.progressY,
+            w: Math.max(0, CJ.plateW * progress),
+            full: CJ.plateW,
+            progress,
+          }
+        : null,
+      beatCells: Array.from({ length: 4 }, (_, i) => ({
+        i,
+        x: x + i * (CJ.plateW / 4) + 0.6,
+        y: CJ.progressY,
+        w: CJ.plateW / 4 - 1.2,
+        now: lit && beat === i,
+        passed: lit && beat > i,
+      })),
+      hit: { x: cx - CJ.hitW / 2, y: CJ.hitY, w: CJ.hitW, h: CJ.hitH, rx: 4 },
+      aria: `Pattern ${letter}, ${blockState}. Tap to cue, shift-tap to edit.`,
+    };
+  });
+
+  const turnout = queued === null ? null : cjTurnout(current, queued);
+  const queuedRoute = turnout === null ? null : {
+    idx: queued,
+    letter: JUNCTION_PATTERNS[queued],
+    from: current,
+    dir: turnout.dir,
+    lane: turnout.lane,
+    path: turnout.path,
+    tag: {
+      text: 'NEXT',
+      x: turnout.midX,
+      y: turnout.lane - 6,
+      plate: cjTagPlate(turnout.midX, turnout.lane - 6),
+    },
+  };
+
+  const letterOf = i => JUNCTION_PATTERNS[i];
+  const line1 = queued !== null ? `${letterOf(current)} → ${letterOf(queued)}`
+    : playing ? `PLAY ${letterOf(current)}`
+    : `STOP ${letterOf(current)}`;
+  const line2 = editingSeparate ? `EDIT ${letterOf(editing)}`
+    : fill ? 'FILL'
+    : mode === 'song' ? 'SONG'
+    : '';
+
+  return {
+    width: CJ.width,
+    height: CJ.height,
+    geometry: CJ,
+    viewBox: `0 0 ${CJ.width} ${CJ.height}`,
+    patterns: JUNCTION_PATTERNS,
+    playing,
+    mode,
+    current,
+    queued,
+    editing,
+    editingSeparate,
+    fill,
+    step,
+    beat,
+    progress,
+    rail: { x1: CJ.railX1, x2: CJ.railX2, y: CJ.railY },
+    divider: { x: CJ.dividerX, y1: 8, y2: 33 },
+    blocks,
+    queuedRoute,
+    fillSiding: {
+      active: fill,
+      y: CJ.fillY,
+      label: 'FILL',
+      aspect: TRACK_ASPECTS.sound,
+      path: `M ${fx(CJ.fillTakeoffX)} ${fx(CJ.railY)} L ${fx(CJ.fillRailX1)} ${fx(CJ.fillY)} `
+        + `L ${fx(CJ.fillRailX2)} ${fx(CJ.fillY)} L ${fx(CJ.fillJoinX)} ${fx(CJ.railY)}`,
+      lamp: { x: CJ.fillLampX, y: CJ.fillY, r: 2.4, lit: fill },
+      labelAt: { x: CJ.fillLampX + 8, y: CJ.fillY },
+      plate: { x: CJ.fillLampX + 5, y: CJ.fillY - 5, w: 24, h: 10 },
+    },
+    status: {
+      x: CJ.statusX,
+      y1: CJ.statusY1,
+      y2: CJ.statusY2,
+      line1,
+      line2,
+      text: line2 ? `${line1} · ${line2}` : line1,
+    },
+    aria: `Pattern junction strip: ${line1}`
+      + (editingSeparate ? `, editing ${letterOf(editing)}` : '')
+      + (fill ? ', fill siding set' : '') + '.',
+  };
+}
+
+/* ========================================================================== *
  * 6. Scoped stylesheet (injected once, ref-counted)
  * ========================================================================== */
 
@@ -896,6 +1310,11 @@ const CSS = `
 .p2s-td .td-mod.is-bypassed{opacity:.42}
 .p2s-td .td-mod.is-bypassed .td-mod-aspect{opacity:.2;stroke-dasharray:3 4}
 .p2s-td .td-mod.is-receded{opacity:.3}
+.p2s-td .td-mod.is-receded .td-mod-aspect{opacity:.18}
+.p2s-td .td-mod.is-traced{opacity:1}
+.p2s-td .td-mod.is-traced .td-mod-box{stroke:var(--td-ink);stroke-width:1.75}
+.p2s-td .td-mod.is-traced .td-mod-aspect{opacity:1}
+.p2s-td .td-mod.is-traced .td-mod-short{fill:var(--td-ink)}
 
 /* ---- performer presence ---- */
 .p2s-td .td-actor{opacity:0;pointer-events:none;transition:opacity .14s ease}
@@ -1004,10 +1423,78 @@ const CSS = `
 .p2s-td .td-beat-num{font-size:7px;font-weight:700;fill:var(--td-soft);opacity:.75;text-anchor:middle;font-family:var(--td-mono)}
 .p2s-td .td-beat-label{font-size:7px;font-weight:700;letter-spacing:.14em;fill:var(--td-soft);opacity:.7}
 
+/* ---- compact block-signal junction strip (Pattern column mimic) ---- */
+.p2s-td-cj{background:var(--s-gauge,#0C0F14)}
+.p2s-td .td-cj-rail{fill:none;stroke:var(--td-rule);stroke-width:2;stroke-linecap:round;opacity:.8}
+.p2s-td .td-cj-divider{stroke:var(--td-hair);stroke-width:1;opacity:.9}
+.p2s-td .td-cj-spur{fill:none;stroke:var(--td-rule);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:.42;transition:opacity .14s ease,stroke .14s ease}
+.p2s-td .td-cj-plate{fill:var(--td-well);stroke:var(--td-rule);stroke-width:1.2;transition:fill .12s ease,stroke .12s ease}
+.p2s-td .td-cj-letter{font-size:10px;font-weight:800;letter-spacing:.06em;fill:var(--td-soft);text-anchor:middle;transition:fill .12s ease}
+.p2s-td .td-cj-lamp{fill:var(--td-well);stroke:var(--td-rule);stroke-width:1;transition:fill .12s ease,stroke .12s ease}
+.p2s-td .td-cj-hit{fill:transparent}
+
+/* playing: solid illuminated amber capsule, glowing lamp, 4-beat base bar */
+.p2s-td .td-cj-block.is-playing .td-cj-plate,
+.p2s-td .td-cj-block.is-selected .td-cj-plate{stroke:var(--td-time)}
+.p2s-td .td-cj-block.is-playing .td-cj-plate{fill:var(--td-time)}
+.p2s-td .td-cj-block.is-playing .td-cj-letter{fill:var(--s-gauge,#0C0F14)}
+.p2s-td .td-cj-block.is-selected .td-cj-letter{fill:var(--td-time)}
+.p2s-td .td-cj-block.is-playing .td-cj-lamp{fill:var(--td-time);stroke:var(--td-time);filter:drop-shadow(0 0 2.5px var(--td-time))}
+.p2s-td .td-cj-block.is-selected .td-cj-lamp{fill:var(--td-time);stroke:var(--td-time);opacity:.6}
+.p2s-td .td-cj-block.is-playing .td-cj-spur,
+.p2s-td .td-cj-block.is-selected .td-cj-spur{stroke:var(--td-time);opacity:.85}
+.p2s-td .td-cj-beat{fill:var(--td-well);stroke:none;height:2px;opacity:.5;transition:fill .05s linear,opacity .05s linear}
+.p2s-td .td-cj-beat.is-passed{fill:var(--td-time);opacity:.4}
+.p2s-td .td-cj-beat.is-now{fill:var(--td-time);opacity:1}
+
+/* queued: dashed amber pre-lined turnout + NEXT tag */
+.p2s-td .td-cj-block.is-queued .td-cj-plate{stroke:var(--td-time);stroke-dasharray:4 3}
+.p2s-td .td-cj-block.is-queued .td-cj-letter{fill:var(--td-time);opacity:.95}
+.p2s-td .td-cj-route{fill:none;stroke:var(--td-time);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:6 4;opacity:0;transition:opacity .14s ease}
+.p2s-td .td-cj-route-group.is-set .td-cj-route{opacity:.95;animation:p2s-td-flow 1.9s linear infinite}
+.p2s-td .td-cj-tag{font-size:6px;font-weight:800;letter-spacing:.12em;text-anchor:middle;fill:var(--td-time);opacity:0}
+.p2s-td .td-cj-route-group.is-set .td-cj-tag{opacity:1}
+.p2s-td .td-cj-tag-plate{fill:var(--s-gauge,#0C0F14);stroke:none;opacity:0}
+.p2s-td .td-cj-route-group.is-set .td-cj-tag-plate{opacity:1}
+
+/* editing: hollow coral/ivory double-ring frame */
+.p2s-td .td-cj-ring{fill:none;stroke-width:1.1;opacity:0;transition:opacity .14s ease}
+.p2s-td .td-cj-ring-outer{stroke:var(--td-sound)}
+.p2s-td .td-cj-ring-inner{stroke:var(--td-ink)}
+.p2s-td .td-cj-block.is-editing .td-cj-ring-outer{opacity:.9}
+.p2s-td .td-cj-block.is-editing .td-cj-ring-inner{opacity:.55}
+.p2s-td .td-cj-block.is-editing .td-cj-letter{fill:var(--td-ink)}
+.p2s-td .td-cj-block.is-editing .td-cj-plate{stroke:var(--td-sound)}
+.p2s-td .td-cj-edit-tag{font-size:5.5px;font-weight:800;letter-spacing:.12em;text-anchor:middle;fill:var(--td-sound);opacity:0}
+.p2s-td .td-cj-block.is-editing .td-cj-edit-tag,
+.p2s-td .td-cj-block.is-editing .td-cj-edit-plate{opacity:1}
+.p2s-td .td-cj-edit-plate{fill:var(--s-gauge,#0C0F14);stroke:none;opacity:0}
+
+/* fill siding along the bottom */
+.p2s-td .td-cj-fill{fill:none;stroke:var(--td-rule);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:.32;transition:opacity .14s ease,stroke .14s ease}
+.p2s-td .td-cj-fill-group.is-set .td-cj-fill{stroke:var(--td-sound);opacity:1}
+.p2s-td .td-cj-fill-lamp{fill:var(--td-well);stroke:var(--td-rule);stroke-width:1}
+.p2s-td .td-cj-fill-group.is-set .td-cj-fill-lamp{fill:var(--td-sound);stroke:var(--td-sound)}
+.p2s-td .td-cj-fill-label{font-size:6px;font-weight:800;letter-spacing:.14em;fill:var(--td-soft);opacity:.5}
+.p2s-td .td-cj-fill-group.is-set .td-cj-fill-label{fill:var(--td-sound);opacity:1}
+
+/* right-hand compact tabular readout */
+.p2s-td .td-cj-status{font-family:var(--td-mono);font-variant-numeric:tabular-nums;font-size:10px;font-weight:700;letter-spacing:.04em;fill:var(--td-ink)}
+.p2s-td-cj[data-playing="false"] .td-cj-status{fill:var(--td-soft)}
+.p2s-td-cj[data-queued]:not([data-queued=""]) .td-cj-status{fill:var(--td-time)}
+.p2s-td .td-cj-status-2{font-family:var(--td-mono);font-size:7px;font-weight:700;letter-spacing:.1em;fill:var(--td-soft);opacity:.85}
+.p2s-td-cj[data-editing-split="true"] .td-cj-status-2{fill:var(--td-sound);opacity:1}
+
+/* interaction: role=button groups, never a <button>, never in the Tab order */
+.p2s-td .td-cj-block.td-interactive{cursor:pointer}
+.p2s-td .td-cj-block.td-interactive:focus{outline:none}
+.p2s-td .td-cj-block.td-interactive:focus-visible .td-cj-hit{stroke:var(--td-mod);stroke-width:1.4;stroke-dasharray:3 3}
+
 @media (prefers-reduced-motion: reduce){
   .p2s-td .td-cable-pulse{animation:none!important;opacity:0!important}
   .p2s-td .td-cable.is-lit .td-cable-line{stroke-width:2.4}
   .p2s-td .td-queued-route.is-set{animation:none!important}
+  .p2s-td .td-cj-route-group.is-set .td-cj-route{animation:none!important}
   .p2s-td *{transition:none!important}
 }
 `;
@@ -1209,12 +1696,13 @@ export function createPatchTrackDiagram(container, options = {}) {
     for (const m of layout.modules) {
       const node = modNodes.get(m.id);
       if (!node) continue;
-      setClass(node.g, [
+      setClass(node.g, m.classes || [
         'td-mod',
         m.active ? 'is-active' : '',
         m.bypassed ? 'is-bypassed' : '',
         m.highlight ? 'is-highlit' : '',
       ]);
+      setAttr(node.g, 'data-traced', m.traced ? 'true' : null);
       setText(node.actorText, m.highlight ? (m.highlight.label || m.name) : '');
       for (const p of m.ports) {
         const pg = node.g.querySelector(`[data-port="${p.id}"]`);
@@ -1492,5 +1980,204 @@ export function createPatternJunctionDiagram(container, options = {}) {
   };
 }
 
+/* ========================================================================== *
+ * 10. Compact block-signal junction strip component
+ * ========================================================================== */
+
+/**
+ * Build the playable 420 x 40 mimic strip for the main app's Pattern column.
+ *
+ * options: { interactive?: true, onCue?: (idx) => void, onEdit?: (idx) => void }
+ *
+ * Every block is a `<g role="button" tabindex="-1">` — there is deliberately
+ * not one `<button>` element in here, and nothing is reachable by Tab, so the
+ * strict Tab-order end-to-end tests are untouched.
+ */
+export function createCompactJunctionStrip(container, options = {}) {
+  emptyHost(container);
+  const doc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  ensureStyles(doc);
+
+  const onCue = typeof options.onCue === 'function' ? options.onCue : null;
+  const onEdit = typeof options.onEdit === 'function' ? options.onEdit : null;
+  // Explicit `interactive` always wins; otherwise the strip is playable exactly
+  // when somebody handed it something to call, so the watch-only Stage mirror
+  // never grows a pointer affordance it cannot honour.
+  const interactive = options.interactive === false ? false
+    : options.interactive === true || !!onCue || !!onEdit;
+
+  const base = computeCompactJunctionLayout({});
+
+  const svg = svgEl('svg', {
+    class: 'p2s-td p2s-td-cj',
+    viewBox: base.viewBox,
+    preserveAspectRatio: 'xMidYMid meet',
+    role: 'img',
+    'aria-label': base.aria,
+    focusable: 'false',
+  });
+  svg.setAttribute('style', 'width:100%;height:100%');
+  const titleEl = svgEl('title', { text: 'Pattern junction strip' });
+  const root = svgEl('g');
+  svg.append(titleEl, root);
+
+  /* --- continuous steel main rail + readout divider ------------------------ */
+  const railGroup = svgEl('g', { class: 'td-cj-rail-group', 'aria-hidden': 'true' });
+  railGroup.append(svgEl('line', {
+    class: 'td-cj-rail', x1: base.rail.x1, y1: base.rail.y, x2: base.rail.x2, y2: base.rail.y,
+  }));
+  railGroup.append(svgEl('line', {
+    class: 'td-cj-divider', x1: base.divider.x, y1: base.divider.y1, x2: base.divider.x, y2: base.divider.y2,
+  }));
+  root.append(railGroup);
+
+  /* --- fill siding --------------------------------------------------------- */
+  const fillGroup = svgEl('g', { class: 'td-cj-fill-group' });
+  fillGroup.append(svgEl('path', { class: 'td-cj-fill', d: base.fillSiding.path }));
+  fillGroup.append(svgEl('circle', {
+    class: 'td-cj-fill-lamp', cx: base.fillSiding.lamp.x, cy: base.fillSiding.lamp.y, r: base.fillSiding.lamp.r,
+  }));
+  fillGroup.append(svgEl('rect', {
+    class: 'td-cj-tag-plate', x: base.fillSiding.plate.x, y: base.fillSiding.plate.y,
+    width: base.fillSiding.plate.w, height: base.fillSiding.plate.h, style: 'opacity:1',
+  }));
+  fillGroup.append(svgEl('text', {
+    class: 'td-cj-fill-label', x: base.fillSiding.labelAt.x, y: base.fillSiding.labelAt.y,
+    text: base.fillSiding.label,
+  }));
+  root.append(fillGroup);
+
+  /* --- dashed pre-lined route into the queued block ------------------------ */
+  const routeGroup = svgEl('g', { class: 'td-cj-route-group' });
+  const routePath = svgEl('path', { class: 'td-cj-route', d: '' });
+  const routePlate = svgEl('rect', { class: 'td-cj-tag-plate', x: 0, y: 0, width: CJ.tagW, height: CJ.tagH });
+  const routeTag = svgEl('text', { class: 'td-cj-tag', x: 0, y: 0, text: 'NEXT' });
+  routeGroup.append(routePath, routePlate, routeTag);
+  root.append(routeGroup);
+
+  /* --- the four block stations --------------------------------------------- */
+  const blockNodes = base.blocks.map(b => {
+    const g = svgEl('g', {
+      class: 'td-cj-block',
+      'data-pat': String(b.idx),
+      'data-block': b.letter,
+      role: 'button',
+      tabindex: '-1',
+      'aria-label': b.aria,
+    });
+    g.append(svgEl('title', { text: `Pattern ${b.letter}` }));
+    g.append(svgEl('path', { class: 'td-cj-spur td-cj-spur-up', d: b.spurUp }));
+    g.append(svgEl('path', { class: 'td-cj-spur td-cj-spur-down', d: b.spurDown }));
+    g.append(svgEl('rect', {
+      class: 'td-cj-ring td-cj-ring-outer', x: b.cx - 29, y: 10, width: 58, height: 22, rx: 6,
+    }));
+    g.append(svgEl('rect', {
+      class: 'td-cj-ring td-cj-ring-inner', x: b.cx - 25.5, y: 13, width: 51, height: 16, rx: 4.5,
+    }));
+    g.append(svgEl('rect', {
+      class: 'td-cj-plate', x: b.plate.x, y: b.plate.y, width: b.plate.w, height: b.plate.h, rx: b.plate.rx,
+    }));
+    g.append(svgEl('circle', { class: 'td-cj-lamp', cx: b.lamp.x, cy: b.lamp.y, r: b.lamp.r }));
+    g.append(svgEl('text', { class: 'td-cj-letter', x: b.letterAt.x, y: b.letterAt.y, text: b.letter }));
+
+    const beats = b.beatCells.map(cell => {
+      const rect = svgEl('rect', {
+        class: 'td-cj-beat', x: cell.x, y: cell.y, width: cell.w, height: 2, rx: 1,
+      });
+      g.append(rect);
+      return rect;
+    });
+
+    const editPlate = svgEl('rect', {
+      class: 'td-cj-edit-plate', x: b.cx - CJ.tagW / 2, y: 36 - CJ.tagH / 2, width: CJ.tagW, height: CJ.tagH,
+    });
+    const editTag = svgEl('text', { class: 'td-cj-edit-tag', x: b.cx, y: 36, text: 'EDIT' });
+    g.append(editPlate, editTag);
+
+    if (interactive) {
+      g.setAttribute('class', 'td-cj-block td-interactive');
+      g.append(svgEl('rect', {
+        class: 'td-cj-hit', x: b.hit.x, y: b.hit.y, width: b.hit.w, height: b.hit.h, rx: b.hit.rx,
+      }));
+      const fire = e => {
+        if (e && e.shiftKey && onEdit) onEdit(b.idx);
+        else if (onCue) onCue(b.idx);
+      };
+      g.addEventListener('click', fire);
+      g.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); fire(e); }
+      });
+    }
+
+    root.append(g);
+    return { g, beats, idx: b.idx, letter: b.letter };
+  });
+
+  /* --- right-hand compact tabular readout ---------------------------------- */
+  const status1 = svgEl('text', { class: 'td-cj-status', x: base.status.x, y: base.status.y1, text: '' });
+  const status2 = svgEl('text', { class: 'td-cj-status-2', x: base.status.x, y: base.status.y2, text: '' });
+  root.append(status1, status2);
+
+  let lastLayout = null;
+
+  function update(state = {}) {
+    const layout = computeCompactJunctionLayout(state);
+    lastLayout = layout;
+
+    for (const node of blockNodes) {
+      const b = layout.blocks[node.idx];
+      setClass(node.g, ['td-cj-block', interactive ? 'td-interactive' : '', `is-${b.state}`]);
+      setAttr(node.g, 'aria-label', b.aria);
+      for (let i = 0; i < node.beats.length; i++) {
+        const cell = b.beatCells[i];
+        setClass(node.beats[i], ['td-cj-beat', cell.passed ? 'is-passed' : '', cell.now ? 'is-now' : '']);
+      }
+    }
+
+    const route = layout.queuedRoute;
+    setAttr(routePath, 'd', route ? route.path : '');
+    setClass(routeGroup, ['td-cj-route-group', route ? 'is-set' : '']);
+    if (route) {
+      setAttr(routePlate, 'x', fx(route.tag.plate.x));
+      setAttr(routePlate, 'y', fx(route.tag.plate.y));
+      setAttr(routeTag, 'x', fx(route.tag.x));
+      setAttr(routeTag, 'y', fx(route.tag.y));
+      setText(routeTag, route.tag.text);
+    } else {
+      setText(routeTag, '');
+    }
+
+    setClass(fillGroup, ['td-cj-fill-group', layout.fillSiding.active ? 'is-set' : '']);
+
+    setText(status1, layout.status.line1);
+    setText(status2, layout.status.line2);
+
+    setAttr(svg, 'data-playing', layout.playing ? 'true' : 'false');
+    setAttr(svg, 'data-mode', layout.mode);
+    setAttr(svg, 'data-current', layout.patterns[layout.current]);
+    setAttr(svg, 'data-queued', layout.queued === null ? '' : layout.patterns[layout.queued]);
+    setAttr(svg, 'data-editing', layout.patterns[layout.editing]);
+    setAttr(svg, 'data-editing-split', layout.editingSeparate ? 'true' : 'false');
+    setAttr(svg, 'data-fill', layout.fill ? 'true' : 'false');
+    setAttr(svg, 'data-state', layout.status.text);
+    setAttr(svg, 'aria-label', layout.aria);
+    return layout;
+  }
+
+  update({});
+  container.append(svg);
+
+  return {
+    svg,
+    update,
+    get layout() { return lastLayout; },
+    destroy() {
+      svg.remove();
+      blockNodes.length = 0;
+      releaseStyles(doc);
+    },
+  };
+}
+
 /* Diagnostics for tests and the classroom manuals. */
-export const TRACK_GEOMETRY = Object.freeze({ BOARD, YARD, CONTROL_CY, AUDIO_CY, colX, COLUMN });
+export const TRACK_GEOMETRY = Object.freeze({ BOARD, YARD, CJ, CONTROL_CY, AUDIO_CY, colX, COLUMN });

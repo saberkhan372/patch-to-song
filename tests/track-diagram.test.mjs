@@ -15,6 +15,8 @@ import {
   laneY,
   computePatchLayout,
   computeJunctionLayout,
+  computeSignalTrace,
+  computeCompactJunctionLayout,
 } from '../track-diagram.mjs';
 
 /* -------------------------------------------------------------------------- *
@@ -871,4 +873,513 @@ test('every geometric value in both layout models is finite', () => {
   };
   walk(computePatchLayout({ cables: [...FX_BASE, 'seq.acc>filter.mod', 'lfo.out>osc.mod'], playing: true }), 'patch');
   walk(computeJunctionLayout({ current: 2, queued: 0, editing: 1, playing: true, step: 15, fill: true, actor: 'Mira' }), 'junction');
+});
+
+
+/* -------------------------------------------------------------------------- *
+ * Signal-graph tracer — Trace-the-Signal
+ * -------------------------------------------------------------------------- */
+
+test('computeSignalTrace follows the default patch both ways from the Oscillator', () => {
+  const t = computeSignalTrace('osc', BASE);
+  assert.equal(t.root, 'osc');
+  assert.deepEqual(t.upstream, ['seq']);
+  assert.deepEqual(t.downstream, ['filter', 'amp', 'out']);
+  assert.deepEqual(t.modules, ['seq', 'osc', 'filter', 'amp', 'out']);
+  assert.equal(t.summary, 'Sequencer → Oscillator → Filter → Amp → Out');
+  // Only the cables on the traced route, nothing from the envelope branch.
+  assert.deepEqual(t.cables, [
+    'seq.pitch>osc.pitch',
+    'osc.out>filter.in',
+    'filter.out>amp.in',
+    'amp.out>out.in',
+  ]);
+  assert.ok(!t.cables.includes('seq.gate>env.gate'));
+  assert.ok(!t.modules.includes('env'));
+  assert.ok(!t.modules.includes('lfo'));
+});
+
+test('computeSignalTrace reads the Envelope as a control branch into the Amp', () => {
+  const t = computeSignalTrace('env', BASE);
+  assert.deepEqual(t.upstream, ['seq']);
+  assert.deepEqual(t.downstream, ['amp', 'out']);
+  assert.equal(t.summary, 'Sequencer → Envelope → Amp → Out');
+  assert.deepEqual(t.cables, ['seq.gate>env.gate', 'env.out>amp.mod', 'amp.out>out.in']);
+});
+
+test('computeSignalTrace walks purely downstream from the Sequencer', () => {
+  const t = computeSignalTrace('seq', BASE);
+  assert.deepEqual(t.upstream, []);
+  assert.deepEqual(t.downstream, ['env', 'osc', 'filter', 'amp', 'out']);
+  assert.equal(t.modules[0], 'seq');
+  assert.equal(t.cables.length, BASE.length, 'the whole patch hangs off the clock');
+});
+
+test('computeSignalTrace walks purely upstream from the Out station', () => {
+  const t = computeSignalTrace('out', BASE);
+  assert.deepEqual(t.downstream, []);
+  assert.equal(t.modules[t.modules.length - 1], 'out');
+  // Furthest upstream reads first, so the summary runs in causal order.
+  assert.equal(t.upstream[0], 'seq');
+  assert.equal(t.upstream[t.upstream.length - 1], 'amp');
+  assert.equal(t.cables.length, BASE.length);
+});
+
+test('computeSignalTrace picks up the Accent route to the Filter Sweep', () => {
+  const t = computeSignalTrace('filter', [...BASE, 'seq.acc>filter.mod']);
+  assert.ok(t.upstream.includes('seq'), 'the Accent cable makes the Sequencer upstream of the Filter');
+  assert.ok(t.upstream.includes('osc'));
+  assert.ok(t.cables.includes('seq.acc>filter.mod'));
+  assert.deepEqual(t.downstream, ['amp', 'out']);
+
+  // Traced from the Sequencer, the Accent spur reaches the Filter in one hop.
+  const fromSeq = computeSignalTrace('seq', [...BASE, 'seq.acc>filter.mod']);
+  assert.ok(fromSeq.cables.includes('seq.acc>filter.mod'));
+});
+
+test('computeSignalTrace survives a feedback patch without spinning', () => {
+  const fed = [...BASE, 'osc.out>osc.mod', 'filter.out>osc.mod'];
+  const t = computeSignalTrace('osc', fed);
+  // The self-patch and the filter return are both reported...
+  assert.ok(t.cables.includes('osc.out>osc.mod'));
+  assert.ok(t.cables.includes('filter.out>osc.mod'));
+  // ...and no station is ever listed twice.
+  assert.equal(new Set(t.modules).size, t.modules.length);
+  assert.equal(new Set(t.cables).size, t.cables.length);
+  // The Filter genuinely sits on both sides of a feedback loop.
+  assert.ok(t.upstream.includes('filter'));
+  assert.ok(t.downstream.includes('filter'));
+  assert.ok(!t.modules.includes('lfo'));
+
+  // Every reachable root terminates on the same looped patch.
+  for (const m of TRACK_MODULES) {
+    const walked = computeSignalTrace(m.id, fed);
+    assert.equal(walked.root, m.id);
+    assert.ok(walked.modules.includes(m.id));
+  }
+});
+
+test('computeSignalTrace treats a muted cable as a cut block and skips it', () => {
+  const cables = BASE.map(c => (c === 'osc.out>filter.in' ? { id: c, muted: true } : c));
+  const t = computeSignalTrace('osc', cables);
+  assert.deepEqual(t.upstream, ['seq']);
+  assert.deepEqual(t.downstream, [], 'no signal leaves the Oscillator through a cut block');
+  assert.ok(!t.cables.includes('osc.out>filter.in'));
+  assert.equal(t.summary, 'Sequencer → Oscillator');
+
+  // Downstream of the cut, the Filter is only fed when the block is restored.
+  assert.ok(!computeSignalTrace('filter', cables).upstream.includes('osc'));
+  assert.ok(computeSignalTrace('filter', BASE).upstream.includes('osc'));
+});
+
+test('computeSignalTrace reports an unpatched station as isolated', () => {
+  const t = computeSignalTrace('lfo', BASE);
+  assert.deepEqual(t, {
+    root: 'lfo',
+    modules: ['lfo'],
+    upstream: [],
+    downstream: [],
+    cables: [],
+    summary: 'LFO',
+  });
+});
+
+test('computeSignalTrace handles an unknown root and malformed cables gracefully', () => {
+  const empty = { root: null, modules: [], upstream: [], downstream: [], cables: [], summary: '' };
+  assert.deepEqual(computeSignalTrace('nope', BASE), empty);
+  assert.deepEqual(computeSignalTrace(undefined), empty);
+  assert.deepEqual(computeSignalTrace(null, BASE), empty);
+  assert.deepEqual(computeSignalTrace(42, BASE), empty);
+
+  const junk = computeSignalTrace('osc', [null, 7, {}, 'nonsense', 'osc.nope>filter.in', 'seq.pitch>osc.pitch']);
+  assert.deepEqual(junk.upstream, ['seq']);
+  assert.deepEqual(junk.cables, ['seq.pitch>osc.pitch']);
+  assert.deepEqual(computeSignalTrace('osc', 'not-an-array').modules, ['osc']);
+});
+
+test('computeSignalTrace is pure and deterministic', () => {
+  const cables = [...FX_BASE, 'lfo.out>osc.mod', 'seq.acc>filter.mod'];
+  const frozen = JSON.stringify(cables);
+  const a = computeSignalTrace('filter', cables);
+  const b = computeSignalTrace('filter', cables);
+  assert.deepEqual(a, b);
+  assert.notEqual(a, b, 'a fresh object every call');
+  assert.equal(JSON.stringify(cables), frozen, 'the input list is never mutated');
+  // Shuffling the input never changes the answer.
+  assert.deepEqual(computeSignalTrace('filter', [...cables].reverse()), a);
+});
+
+/* -------------------------------------------------------------------------- *
+ * Trace dimming inside the patch layout
+ * -------------------------------------------------------------------------- */
+
+test('computePatchLayout dims unrelated lines AND stations for highlights.cables', () => {
+  const trace = computeSignalTrace('osc', BASE);
+  const layout = computePatchLayout({
+    cables: BASE,
+    playing: true,
+    highlights: { cables: trace.cables, traceRoot: 'osc' },
+  });
+
+  // Traced lines stay bright.
+  for (const id of trace.cables) {
+    const cable = byId(layout, id);
+    assert.ok(cable.classes.includes('is-traced'), `${id} should be traced`);
+    assert.ok(!cable.classes.includes('is-receded'), `${id} should not be receded`);
+  }
+  // Everything off the route is pushed back.
+  const off = byId(layout, 'seq.gate>env.gate');
+  assert.ok(off.classes.includes('is-receded'));
+  assert.ok(!off.classes.includes('is-traced'));
+
+  // Stations recede too, so the Stage projector mirrors the Mac.
+  for (const id of trace.modules) {
+    const m = modById(layout, id);
+    assert.equal(m.traced, true, `${id} station should be traced`);
+    assert.equal(m.receded, false);
+    assert.ok(m.classes.includes('is-traced'));
+    assert.ok(!m.classes.includes('is-receded'));
+  }
+  for (const id of ['env', 'lfo', 'fx']) {
+    const m = modById(layout, id);
+    assert.equal(m.traced, false, `${id} station should not be traced`);
+    assert.equal(m.receded, true, `${id} station should be receded`);
+    assert.ok(m.classes.includes('is-receded'));
+  }
+
+  assert.equal(layout.trace.root, 'osc');
+  assert.equal(layout.trace.active, true);
+  assert.deepEqual(layout.trace.modules, ['seq', 'osc', 'filter', 'amp', 'out']);
+  assert.deepEqual([...layout.trace.cables].sort(), [...trace.cables].sort());
+  assert.equal(layout.stats.traced, trace.cables.length);
+  assert.equal(layout.stats.tracedModules, trace.modules.length);
+});
+
+test('computePatchLayout accepts highlights.cables as a Set with no modules', () => {
+  const layout = computePatchLayout({
+    cables: BASE,
+    highlights: { cables: new Set(['osc.out>filter.in']), modules: [] },
+  });
+  assert.ok(byId(layout, 'osc.out>filter.in').classes.includes('is-traced'));
+  assert.ok(byId(layout, 'amp.out>out.in').classes.includes('is-receded'));
+  assert.equal(modById(layout, 'osc').traced, true);
+  assert.equal(modById(layout, 'filter').traced, true);
+  assert.equal(modById(layout, 'amp').receded, true);
+  assert.deepEqual(layout.highlights, [], 'an empty module list adds no presence tags');
+  assert.equal(layout.trace.root, null);
+});
+
+test('computePatchLayout leaves everything bright when no trace is held', () => {
+  const layout = computePatchLayout({ cables: BASE, playing: true, highlights: { cables: [] } });
+  assert.equal(layout.trace.active, false);
+  for (const cable of layout.cables) {
+    assert.ok(!cable.classes.includes('is-receded'), `${cable.id} should not be receded`);
+    assert.ok(!cable.classes.includes('is-traced'));
+  }
+  for (const m of layout.modules) {
+    assert.equal(m.traced, false);
+    assert.equal(m.receded, false);
+  }
+  assert.equal(layout.stats.tracedModules, 0);
+  assert.equal(layout.stats.recededModules, 0);
+});
+
+test('computePatchLayout still reads highlights.modules as performer presence', () => {
+  const layout = computePatchLayout({
+    cables: BASE,
+    highlights: { modules: { osc: 'Mira' }, cables: ['osc.out>filter.in'] },
+  });
+  const osc = modById(layout, 'osc');
+  assert.equal(osc.highlight.label, 'Mira');
+  assert.ok(osc.classes.includes('is-highlit'));
+  assert.ok(osc.classes.includes('is-traced'));
+  // The bare legacy form keeps working untouched.
+  const legacy = computePatchLayout({ cables: BASE, highlights: { osc: 'Mira' } });
+  assert.equal(modById(legacy, 'osc').highlight.label, 'Mira');
+  assert.equal(legacy.trace.active, false);
+});
+
+/* -------------------------------------------------------------------------- *
+ * Compact block-signal junction strip
+ * -------------------------------------------------------------------------- */
+
+const cjBlock = (layout, letter) => layout.blocks.find(b => b.letter === letter);
+
+test('computeCompactJunctionLayout reads idle on a 420 x 40 mimic strip', () => {
+  const l = computeCompactJunctionLayout();
+  assert.equal(l.width, 420);
+  assert.equal(l.height, 40);
+  assert.equal(l.viewBox, '0 0 420 40');
+  assert.deepEqual(l.patterns, ['A', 'B', 'C', 'D']);
+  assert.equal(l.blocks.length, 4);
+  assert.equal(l.playing, false);
+  assert.equal(l.mode, 'loop');
+  assert.equal(l.current, 0);
+  assert.equal(l.queued, null);
+  assert.equal(l.queuedRoute, null);
+  assert.equal(l.editingSeparate, false);
+  assert.equal(l.fill, false);
+  assert.equal(l.fillSiding.active, false);
+  assert.equal(l.step, -1);
+  assert.equal(l.beat, -1);
+  assert.equal(l.progress, 0);
+  assert.equal(l.status.line1, 'STOP A');
+  assert.equal(l.status.line2, '');
+
+  // One continuous horizontal main rail with four evenly spaced stations on it.
+  assert.ok(l.rail.x2 > l.rail.x1);
+  const centres = l.blocks.map(b => b.cx);
+  const gaps = centres.slice(1).map((c, i) => c - centres[i]);
+  assert.ok(gaps.every(g => Math.abs(g - gaps[0]) < 1e-9), `stations unevenly spaced: ${centres}`);
+  for (const b of l.blocks) {
+    assert.equal(b.plate.y + b.plate.h / 2, l.rail.y, 'the block capsule straddles the main rail');
+    assert.equal(b.lamp.y, l.rail.y);
+    assert.equal(b.state, b.idx === 0 ? 'selected' : 'idle');
+    assert.equal(b.progressBar, null);
+    assert.equal(b.editRing, null);
+    assertCleanPath(b.spurUp, `block ${b.letter} up spur`);
+    assertCleanPath(b.spurDown, `block ${b.letter} down spur`);
+  }
+  assertCleanPath(l.fillSiding.path, 'fill siding');
+});
+
+test('computeCompactJunctionLayout illuminates the playing block with a 4-beat bar', () => {
+  const l = computeCompactJunctionLayout({ playing: true, current: 0, step: 5 });
+  const a = cjBlock(l, 'A');
+  assert.equal(a.state, 'playing');
+  assert.equal(a.lit, true);
+  assert.equal(a.lamp.lit, true);
+  assert.equal(a.aspect, TRACK_ASPECTS.time);
+  assert.equal(a.aspect, 'var(--time, #F4C83B)', 'the playing block is amber');
+  assert.equal(l.status.line1, 'PLAY A');
+
+  // Beat 2 of 4 (steps 4-7) is live, beat 1 has passed.
+  assert.equal(l.beat, 1);
+  assert.deepEqual(a.beatCells.map(c => c.now), [false, true, false, false]);
+  assert.deepEqual(a.beatCells.map(c => c.passed), [true, false, false, false]);
+
+  // The progress bar runs along the base of the capsule only.
+  assert.ok(a.progressBar);
+  assert.equal(a.progressBar.x, a.plate.x);
+  assert.ok(a.progressBar.y > a.plate.y + a.plate.h, 'the bar sits under the capsule');
+  assert.equal(a.progressBar.full, a.plate.w);
+  assert.ok(a.progressBar.w > 0 && a.progressBar.w <= a.progressBar.full);
+  for (const b of l.blocks.slice(1)) assert.equal(b.progressBar, null);
+
+  // Stopped, the capsule stays selected but the bar and the beats go out.
+  const stopped = computeCompactJunctionLayout({ playing: false, current: 0, step: 5 });
+  assert.equal(cjBlock(stopped, 'A').state, 'selected');
+  assert.equal(cjBlock(stopped, 'A').progressBar, null);
+  assert.deepEqual(cjBlock(stopped, 'A').beatCells.map(c => c.now), [false, false, false, false]);
+  assert.equal(stopped.status.line1, 'STOP A');
+});
+
+test('computeCompactJunctionLayout pre-lines a dashed 45 degree turnout into the queued block', () => {
+  const l = computeCompactJunctionLayout({ playing: true, current: 0, queued: 1, step: 2 });
+  const route = l.queuedRoute;
+  assert.ok(route, 'a queued block pre-lines a route');
+  assert.equal(route.idx, 1);
+  assert.equal(route.letter, 'B');
+  assert.equal(route.from, 0);
+  assert.equal(cjBlock(l, 'B').state, 'queued');
+  assert.equal(l.status.line1, 'A → B');
+
+  assertCleanPath(route.path, 'queued turnout');
+  const pts = pathPoints(route.path);
+  // It leaves the playing block's rail and lands on the queued block's rail,
+  // by way of a turnout lane clear of the main rail.
+  assert.equal(pts[0].y, l.rail.y);
+  assert.equal(pts[pts.length - 1].y, l.rail.y);
+  assert.ok(pts.some(pt => pt.y !== l.rail.y), 'the route visibly leaves the main rail');
+  assert.equal(route.lane, pts[1].y);
+  assert.ok(route.lane < l.rail.y, 'the turnout lane runs clear above the rail');
+  assert.ok(pts[0].x >= cjBlock(l, 'A').plate.x);
+  assert.ok(pts[pts.length - 1].x <= cjBlock(l, 'B').plate.x + cjBlock(l, 'B').plate.w);
+  // At least one segment is a true 45 degree blade.
+  const blades = pathSegments(route.path)
+    .filter(sg => Math.abs(Math.abs(sg.b.x - sg.a.x) - Math.abs(sg.b.y - sg.a.y)) < 1e-9
+      && Math.abs(sg.b.x - sg.a.x) > 0);
+  assert.equal(blades.length, 2, 'one blade off the rail and one back on');
+
+  // The NEXT tag rides above the lane, inside the strip.
+  assert.equal(route.tag.text, 'NEXT');
+  assert.ok(route.tag.y < route.lane);
+  assert.ok(route.tag.y > 0 && route.tag.y < l.height);
+
+  // A queue that points back at the playing block is no queue at all.
+  const same = computeCompactJunctionLayout({ playing: true, current: 2, queued: 2 });
+  assert.equal(same.queued, null);
+  assert.equal(same.queuedRoute, null);
+  assert.equal(same.status.line1, 'PLAY C');
+
+  // Queuing backwards mirrors the blade.
+  const back = computeCompactJunctionLayout({ playing: true, current: 3, queued: 0 });
+  assert.equal(back.queuedRoute.dir, -1);
+  assertCleanPath(back.queuedRoute.path, 'backward turnout');
+  assert.equal(back.status.line1, 'D → A');
+});
+
+test('computeCompactJunctionLayout rings the edited block apart from the playing one', () => {
+  const l = computeCompactJunctionLayout({ playing: true, current: 0, editing: 2, step: 0 });
+  assert.equal(l.editing, 2);
+  assert.equal(l.editingSeparate, true);
+  assert.equal(l.status.line1, 'PLAY A');
+  assert.equal(l.status.line2, 'EDIT C');
+  assert.equal(l.status.text, 'PLAY A · EDIT C');
+
+  const c = cjBlock(l, 'C');
+  assert.equal(c.state, 'editing');
+  assert.ok(c.editRing, 'the edited block wears a double ring');
+  assert.equal(c.editRing.tag.text, 'EDIT');
+  // A hollow double-ring frame: the outer ring strictly encloses the inner one,
+  // which in turn encloses the capsule.
+  const { outer, inner } = c.editRing;
+  assert.ok(outer.x < inner.x && outer.y < inner.y);
+  assert.ok(outer.x + outer.w > inner.x + inner.w);
+  assert.ok(outer.y + outer.h > inner.y + inner.h);
+  assert.ok(inner.x <= c.plate.x && inner.y <= c.plate.y);
+  assert.ok(inner.x + inner.w >= c.plate.x + c.plate.w);
+  assert.ok(outer.y >= 0 && outer.y + outer.h <= l.height, 'the ring stays inside the strip');
+
+  // What is playing is never confused with what is being edited.
+  assert.equal(cjBlock(l, 'A').state, 'playing');
+  assert.equal(cjBlock(l, 'A').editing, false);
+  assert.equal(cjBlock(l, 'C').current, false);
+  assert.equal(cjBlock(l, 'C').progressBar, null);
+
+  // Editing the playing block needs no ring at all.
+  const together = computeCompactJunctionLayout({ playing: true, current: 1, editing: 1 });
+  assert.equal(together.editingSeparate, false);
+  assert.equal(together.status.line2, '');
+  assert.ok(together.blocks.every(b => b.editRing === null));
+  assert.equal(cjBlock(together, 'B').state, 'playing');
+
+  // Playing A, queued B, editing C: all three read at once.
+  const all3 = computeCompactJunctionLayout({ playing: true, current: 0, queued: 1, editing: 2 });
+  assert.deepEqual(all3.blocks.map(b => b.state), ['playing', 'queued', 'editing', 'idle']);
+  assert.equal(all3.status.text, 'A → B · EDIT C');
+});
+
+test('computeCompactJunctionLayout lights the beat-4 fill siding in coral', () => {
+  const l = computeCompactJunctionLayout({ playing: true, current: 0, step: 12, fill: true });
+  assert.equal(l.fill, true);
+  assert.equal(l.beat, 3, 'step 12 is the fourth beat of the bar');
+  assert.equal(l.fillSiding.active, true);
+  assert.equal(l.fillSiding.label, 'FILL');
+  assert.equal(l.fillSiding.aspect, TRACK_ASPECTS.sound);
+  assert.equal(l.fillSiding.aspect, 'var(--sound, #FF6E50)');
+  assert.equal(l.fillSiding.lamp.lit, true);
+  assert.ok(l.fillSiding.y > l.rail.y, 'the fill spur hangs below the main rail');
+  assert.ok(l.fillSiding.y < l.height);
+  assertCleanPath(l.fillSiding.path, 'fill siding');
+  assert.equal(l.status.line2, 'FILL');
+  assert.deepEqual(cjBlock(l, 'A').beatCells.map(c => c.now), [false, false, false, true]);
+
+  const off = computeCompactJunctionLayout({ playing: true, current: 0, step: 12 });
+  assert.equal(off.fillSiding.active, false);
+  assert.equal(off.fillSiding.lamp.lit, false);
+  assert.equal(off.fillSiding.path, l.fillSiding.path, 'the siding is always drawn, only lit on demand');
+
+  // An EDIT readout outranks the FILL readout; the siding still lights.
+  const both = computeCompactJunctionLayout({ playing: true, current: 0, editing: 3, fill: true });
+  assert.equal(both.status.line2, 'EDIT D');
+  assert.equal(both.fillSiding.active, true);
+});
+
+test('computeCompactJunctionLayout clamps and normalises hostile input', () => {
+  const l = computeCompactJunctionLayout({
+    playing: 'yes', mode: 'nonsense', current: 99, queued: -4, editing: 7.5, step: -5, fill: 1,
+  });
+  assert.equal(l.playing, true);
+  assert.equal(l.mode, 'loop');
+  assert.equal(l.current, 3);
+  assert.equal(l.queued, 0);
+  assert.equal(l.editing, 3, 'a non-integer editing index falls back to the playing block');
+  assert.equal(l.editingSeparate, false);
+  assert.equal(l.step, 11, 'a negative step wraps into the 16-step bar');
+  assert.equal(l.beat, 2);
+  assert.equal(l.fill, true);
+  assert.ok(l.progress > 0 && l.progress <= 1);
+
+  // Strings, floats and nonsense never escape as indices or NaN.
+  for (const hostile of [
+    undefined, null, 'nope', 42, [],
+    { current: '2', queued: '1', editing: null, step: 'x' },
+    { current: NaN, queued: NaN, editing: NaN, step: NaN, playing: true },
+    { current: 1.5, queued: 2.5, editing: -0.5 },
+  ]) {
+    const out = computeCompactJunctionLayout(hostile);
+    assert.ok(Number.isInteger(out.current) && out.current >= 0 && out.current <= 3);
+    assert.ok(out.queued === null || (Number.isInteger(out.queued) && out.queued >= 0 && out.queued <= 3));
+    assert.ok(Number.isInteger(out.editing) && out.editing >= 0 && out.editing <= 3);
+    assert.equal(out.blocks.length, 4);
+    assert.equal(out.blocks.filter(b => b.current).length, 1, 'exactly one block plays');
+    assert.ok(out.blocks.filter(b => b.queued).length <= 1);
+    assert.ok(out.blocks.filter(b => b.editing).length <= 1);
+    for (const b of out.blocks) {
+      assertCleanPath(b.spurUp, `block ${b.letter} up spur`);
+      assertCleanPath(b.spurDown, `block ${b.letter} down spur`);
+    }
+    if (out.queuedRoute) assertCleanPath(out.queuedRoute.path, 'queued turnout');
+    assertCleanPath(out.fillSiding.path, 'fill siding');
+  }
+
+  // Song mode is carried through for the readout.
+  assert.equal(computeCompactJunctionLayout({ mode: 'song' }).mode, 'song');
+  assert.equal(computeCompactJunctionLayout({ mode: 'song', playing: true }).status.line2, 'SONG');
+});
+
+test('computeCompactJunctionLayout keeps the readout clear of the rail and is deterministic', () => {
+  const state = { playing: true, current: 1, queued: 3, editing: 0, step: 9, fill: true };
+  const a = computeCompactJunctionLayout(state);
+  const b = computeCompactJunctionLayout(state);
+  assert.deepEqual(a, b);
+  assert.notEqual(a, b);
+  assert.equal(JSON.stringify(state), JSON.stringify({
+    playing: true, current: 1, queued: 3, editing: 0, step: 9, fill: true,
+  }), 'the input state is never mutated');
+
+  // The right-hand readout sits beyond the end of the main rail.
+  assert.ok(a.divider.x >= a.rail.x2, 'the divider closes off the rail');
+  assert.ok(a.status.x > a.divider.x);
+  assert.ok(a.status.x < a.width);
+  assert.ok(a.status.y1 < a.status.y2);
+  assert.ok(a.status.y2 < a.height);
+  // Nothing drawn on the rail reaches into the readout.
+  for (const blk of a.blocks) {
+    assert.ok(blk.plate.x + blk.plate.w < a.divider.x, `${blk.letter} capsule fouls the readout`);
+    assert.ok(blk.hit.x + blk.hit.w <= a.divider.x, `${blk.letter} hit strip fouls the readout`);
+    assert.ok(blk.hit.x >= 0 && blk.hit.y >= 0 && blk.hit.y + blk.hit.h <= a.height);
+  }
+  // The hit strips tile the rail without overlapping one another.
+  const hits = a.blocks.map(blk => blk.hit).sort((p, q) => p.x - q.x);
+  for (let i = 1; i < hits.length; i++) {
+    assert.ok(hits[i].x >= hits[i - 1].x + hits[i - 1].w - 1e-9, 'adjacent hit strips overlap');
+  }
+});
+
+test('every geometric value in the compact strip is finite', () => {
+  const walk = (value, path) => {
+    if (typeof value === 'number') {
+      assert.ok(Number.isFinite(value), `${path} is not finite (${value})`);
+    } else if (typeof value === 'string') {
+      assert.ok(!/NaN|Infinity/.test(value), `${path} contains a non-finite token: ${value}`);
+    } else if (Array.isArray(value)) {
+      value.forEach((v, i) => walk(v, `${path}[${i}]`));
+    } else if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) if (typeof v !== 'function') walk(v, `${path}.${k}`);
+    }
+  };
+  for (let current = 0; current < 4; current++) {
+    for (let queued = 0; queued < 4; queued++) {
+      for (const step of [-1, 0, 7, 15]) {
+        walk(
+          computeCompactJunctionLayout({ playing: true, current, queued, editing: (current + 2) % 4, step, fill: true }),
+          `strip(${current},${queued},${step})`,
+        );
+      }
+    }
+  }
+  assert.equal(TRACK_GEOMETRY.CJ.width, 420);
+  assert.equal(TRACK_GEOMETRY.CJ.height, 40);
 });

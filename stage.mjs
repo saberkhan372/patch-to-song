@@ -164,7 +164,8 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
     });
 
     presetName.textContent = snap.preset || 'Custom patch';
-    const tags = Array.isArray(snap.tags) ? snap.tags : [];
+    const tags = Array.isArray(snap.tags) ? [...snap.tags] : [];
+    if (snap.trace?.summary) tags.push(`Tracing ${snap.trace.summary}`);
     synthTags.replaceChildren(...tags.map(t => el('span', { className: 'st-tag', textContent: t })));
 
     const cables = Array.isArray(snap.cables) ? snap.cables : [];
@@ -197,7 +198,7 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
       cables: cables.filter(c => typeof c.from === 'string' && typeof c.to === 'string'),
       fxActive: !!snap.fxActive,
       preset: presetName.textContent,
-      highlights: { modules },
+      highlights: { modules, cables: snap.trace?.cables || null, traceRoot: snap.trace?.root || null },
     });
     renderPlayers(players);
   }
@@ -219,7 +220,7 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
 
   const staleTimer = setInterval(() => {
     if (lastSnapshot && Date.now() - lastUpdate > 4000) {
-      render({ ...lastSnapshot, playing: false, queued: null, fill: false, players: [] });
+      render({ ...lastSnapshot, playing: false, queued: null, fill: false, trace: null, players: [] });
       lastSnapshot = null;
       statusPill.className = 'st-pill wait';
       statusTxt.textContent = 'Waiting for Mac session…';

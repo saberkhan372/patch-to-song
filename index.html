@@ -346,6 +346,19 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #wires .flow{stroke:#fff;stroke-width:2.2;stroke-dasharray:2 22;transition:opacity .35s ease}
 #wires .pulses{pointer-events:none}
 #wires.has-sel path.dim{opacity:.28}
+.mod h3{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#mods.tracing .mod.trace-on{outline:2px solid var(--time);outline-offset:-2px}
+#mods.tracing .mod.trace-on h3::before{background:var(--time);box-shadow:0 0 8px var(--time);filter:none}
+#mods.tracing .mod.trace-dim{opacity:.30;filter:saturate(.5)}
+#mods.tracing #patchBay span{display:block;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--time);border-color:var(--time);opacity:1}
+#wires.tracing path.trace-dim:not(.hit){opacity:.14}
+#wires.tracing path.flow.trace-dim{opacity:0!important}
+#wires.tracing path.trace-on:not(.hit,.flow){opacity:1}
+#mods.tracing #wires .cord-main.trace-on{filter:drop-shadow(0 0 3px var(--time))}
+@media(prefers-reduced-motion:no-preference){
+  #wires.tracing .cord-main.trace-on{animation:trace-glow .9s ease-in-out infinite alternate}
+  @keyframes trace-glow{to{filter:drop-shadow(0 0 6px var(--time))}}
+}
 /* Compact floating cable pill inside Patch Bay — never covers the Live Tape! */
 #cablePop,#wildPop{position:absolute;z-index:9;transform:translate(-50%,-50%);background:#1E1A22f5;color:var(--screen-ink);border:1.5px solid var(--screen-line);border-radius:var(--r-key);padding:4px 7px;display:flex;align-items:center;gap:6px;box-shadow:0 8px 22px #1E1A2255;font-size:var(--t4);font-weight:600;white-space:nowrap;pointer-events:auto}
 #cablePop[hidden],#wildPop[hidden],#wildBtn[hidden]{display:none!important}
@@ -422,6 +435,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 /* Playhead: blazing amber locomotive block with crisp dark ink rim */
 #grid button[data-s].now{background-color:var(--time);border-color:#14171A;--tie-rim:0 0 0 1.5px #14171A}
 #grid button[data-s].now[aria-pressed=true]{background-color:var(--sound);border-color:#14171A;--tie-rim:0 0 0 1.5px #14171A,inset 0 0 0 4px var(--time)}
+#patJunction{flex:none;height:38px;border-radius:var(--r-screen);background:var(--s-gauge);border:1.5px solid #0C0F12;box-shadow:inset 0 2px 6px rgba(0,0,0,.5);overflow:hidden}
+#patJunction[hidden]{display:none}
+#patJunction svg{display:block;width:100%;height:100%}
 #patTools{gap:5px;flex-wrap:wrap}
 #patTools .sw-num{flex:0 0 auto;min-width:56px;min-height:36px;padding:2px 6px}
 #accBrush,#fxStepBrush,#wanderBtn{min-height:36px;padding:0 9px;font-size:var(--t3);font-weight:700}
@@ -749,6 +765,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #dareBtn{display:none}
 }
 @media(max-height:756px){
+  #patJunction{height:32px}
   header{min-height:46px;padding-block:3px}
   header button,header select,details.more summary{min-height:36px;height:36px;line-height:34px}
   main{padding-block:2px} /* the two heavy datum rules (header, deck) are paid for here, not out of the rack */
@@ -814,7 +831,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #liveTape{height:54px}
 }
 @media (any-pointer:coarse) and (min-width:800px) and (max-width:1240px) and (min-height:1150px) and (orientation:portrait){
-  body[data-view=patch]:not(.wide-rack) main{grid-template-rows:minmax(0,1.24fr) minmax(0,1fr);row-gap:6px}
+  body[data-view=patch]:not(.wide-rack) main{grid-template-rows:minmax(0,1.06fr) minmax(0,1fr);row-gap:6px}
+  body[data-view=patch]:not(.wide-rack) #patJunction{height:30px}
   body[data-view=patch]:not(.wide-rack) #right{display:flex}
   body[data-view=patch]:not(.wide-rack) #tPads{display:none}
 }
@@ -1065,6 +1083,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  </div>
  <div id="right">
   <div id="edit"></div>
+  <div id="patJunction" aria-label="Pattern block junction" hidden></div>
   <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><button id="fxStepBrush" aria-pressed="false" title="Tap steps to throw just those hits into Pad FX (or Alt-click any step)">FX step</button><button id="wanderBtn" aria-pressed="false" title="Gently wander this pattern while protecting beats 1 and 3 (Keep or Go back without Undo spam)">Wander</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
   <div id="wanderBar" hidden role="region" aria-label="Pattern Wander"><span>Wander</span><input type="range" id="wanderAmt" min="0" max="100" step="5" value="35" aria-label="Wander amount"><output id="wanderO">35%</output><button id="wanderSeedBtn" type="button">Another</button><button id="wanderKeep" type="button" class="keep">Keep</button><button id="wanderBack" type="button">Go back</button></div>
   <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
