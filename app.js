@@ -997,6 +997,16 @@ function padParentAids(p) {
   for (const id of p.parents || []) { const owner = S.pads.find(q => q && q.sid === id); s.add(owner ? aidOf(owner) : id); }
   return [...s];
 }
+function padConnectionRole(parent, child) {
+  const p = child.patch?.p;
+  const matches = ref => {
+    const id = ref?.aid || ref?.sid;
+    return id === aidOf(parent) || id === parent.sid;
+  };
+  const osc = p?.oscWave === 5 && matches(p.oscSrc);
+  const lfo = p?.lfoShape === 4 && matches(p.lfoSrc);
+  return osc && lfo ? 'both' : osc ? 'osc' : 'lfo';
+}
 let ripplePrevSrc = null;
 function stopRipplePreview() {
   if (ripplePrevSrc) { try { ripplePrevSrc.stop(); } catch (e) {} ripplePrevSrc = null; }
@@ -1020,7 +1030,7 @@ async function startRipplePreview() {
   const previewSils = {};
   const makeTmpSil = (d, sr, p) => {
     const tmpPad = { ...p, sid: '__tmp' }; const old = smp.__tmp; smp.__tmp = { d, sr };
-    silCache.delete('__tmp'); const sil = silhouette(tmpPad);
+    const sil = silhouette(tmpPad);
     if (old) smp.__tmp = old; else delete smp.__tmp;
     return sil;
   };
@@ -1047,12 +1057,14 @@ async function startRipplePreview() {
     }
     if (!progress) break;
   }
-  ui.ripplePrev = { sils: previewSils };
+  const preview = ui.ripplePrev = { sils: previewSils };
   for (const [i, c] of padCanvases) if (previewSils[i]) drawPadWave(c, S.pads[i], null);
-  const lbl = $('rippleBar')?.querySelector('span');
+  const bar = $('rippleBar');
+  bar.classList.add('is-clearing');
+  const lbl = bar.querySelector('.anc-label');
   if (lbl) lbl.textContent = 'Auditioning Ripple — release to cancel, quick tap to keep.';
   await audio();
-  if (!ui.ripplePrev || !ctx) return;
+  if (ui.ripplePrev !== preview || !ctx) return;
   try {
     const buf = ctx.createBuffer(1, audRes.d.length, audRes.sr);
     buf.getChannelData(0).set(audRes.d);
@@ -1061,12 +1073,33 @@ async function startRipplePreview() {
   } catch (e) {}
 }
 function renderRippleBar() {
-  const anc = ui.editingAnc;
-  if (!anc || ui.view !== 'patch') { $('rippleBar').hidden = true; drawFamilyCords(); guide(); return; }
+  const anc = ui.editingAnc, bar = $('rippleBar');
+  bar.classList.toggle('is-clearing', !!ui.ripplePrev);
+  if (!anc || ui.view !== 'patch') { bar.hidden = true; drawFamilyCords(); guide(); return; }
   const p = S.pads.find(x => x && aidOf(x) === anc.aid);
-  if (!p || !p.recipe) { ui.editingAnc = null; $('rippleBar').hidden = true; drawFamilyCords(); guide(); return; }
+  if (!p || !p.recipe) { ui.editingAnc = null; bar.hidden = true; drawFamilyCords(); guide(); return; }
   const sibs = S.pads.filter(x => x && aidOf(x) === anc.aid && !x.frozen).length;
-  const kids = findDescendants(anc.aid).length;
+  const descendants = findDescendants(anc.aid), kids = descendants.length;
+  const ladder = el('div', { className: 'anc-ladder' });
+  ladder.setAttribute('aria-hidden', 'true');
+  const station = (i, name, order, role) => {
+    const pad = S.pads[i];
+    const pill = el('span', { textContent: name, title: `Pad ${i + 1} · ${pad.name}` });
+    pill.dataset.aid = aidOf(pad);
+    pill.dataset.pad = i;
+    pill.dataset.role = role;
+    pill.style.setProperty('--station-delay', `${order * 100}ms`);
+    return pill;
+  };
+  ladder.append(station(S.pads.indexOf(p), 'Origin', 0, 'origin'));
+  const routeParents = new Map([p, ...descendants.map(i => S.pads[i])].map(pad => [aidOf(pad), pad]));
+  descendants.forEach((i, k) => {
+    const child = S.pads[i];
+    const parents = padParentAids(child).map(aid => routeParents.get(aid)).filter(Boolean);
+    const roles = new Set(parents.map(parent => padConnectionRole(parent, child)));
+    const role = roles.size > 1 || roles.has('both') ? 'both' : roles.has('osc') ? 'osc' : 'lfo';
+    ladder.append(k ? '·' : '──▶', station(i, `Child ${k + 1}`, k + 1, role));
+  });
   const tot = sibs + kids;
   const rBtn = btn(tot > 1 ? `Ripple (${tot} pads)` : 'Update pad', () => {});
   rBtn.title = 'Tap to apply Ripple · Press & hold to audition the changed family first';
@@ -1076,12 +1109,16 @@ function renderRippleBar() {
     held = false; clearTimeout(holdT);
     holdT = setTimeout(() => { held = true; startRipplePreview(); }, 240);
   };
-  const endHold = () => { clearTimeout(holdT); if (held) { held = false; stopRipplePreview(); } };
-  rBtn.onpointerup = endHold; rBtn.onpointercancel = endHold;
-  rBtn.onclick = () => { if (held || ui.ripplePrev) { stopRipplePreview(); return; } clearTimeout(holdT); rippleAncestor(); };
-  $('rippleBar').hidden = false;
-  $('rippleBar').replaceChildren(
-    el('span', { textContent: `Editing "${p.name}"${kids ? ` (${kids} living descendant${kids > 1 ? 's' : ''})` : ''} — tweak knobs, hold Ripple to preview, or tap to apply.` }),
+  const endHold = () => { clearTimeout(holdT); if (held) stopRipplePreview(); };
+  rBtn.onpointerup = rBtn.onpointercancel = rBtn.onpointerleave = endHold;
+  rBtn.onclick = e => { clearTimeout(holdT); if ((held && e.detail) || ui.ripplePrev) { stopRipplePreview(); return; } rippleAncestor(); };
+  bar.hidden = false;
+  bar.replaceChildren(
+    el('div', { className: 'anc-status' },
+      el('span', { className: 'anc-label', textContent: ui.ripplePrev
+        ? 'Auditioning Ripple — release to cancel, quick tap to keep.'
+        : `Editing "${p.name}"${kids ? ` (${kids} living descendant${kids > 1 ? 's' : ''})` : ''} — tweak knobs, hold Ripple to preview, or tap to apply.` }),
+      ladder),
     el('div', { className: 'row' }, rBtn, btn('Done', () => { stopRipplePreview(); ui.editingAnc = null; renderRippleBar(); }))
   );
   drawFamilyCords();
@@ -1111,15 +1148,10 @@ function drawFamilyCords(pulseChildren = null) {
   const links = [];
   S.pads.forEach((child, ci) => {
     if (!child) return;
-    const oAid = child.patch?.p?.oscWave === 5 && (child.patch.p.oscSrc?.aid || child.patch.p.oscSrc?.sid);
-    const lAid = child.patch?.p?.lfoShape === 4 && (child.patch.p.lfoSrc?.aid || child.patch.p.lfoSrc?.sid);
     for (const pa of padParentAids(child)) {
       const pi = S.pads.findIndex(q => q && aidOf(q) === pa);
       if (pi < 0 || pi === ci) continue;
-      const isO = oAid === pa || (oAid && S.pads[pi]?.sid === oAid);
-      const isL = lAid === pa || (lAid && S.pads[pi]?.sid === lAid);
-      const role = isO && isL ? 'both' : isO ? 'osc' : 'lfo';
-      links.push({ pi, ci, role, frozen: !!child.frozen });
+      links.push({ pi, ci, role: padConnectionRole(S.pads[pi], child), frozen: !!child.frozen });
     }
   });
   // Active family focus for highlighting pads & cords
@@ -1147,12 +1179,15 @@ function drawFamilyCords(pulseChildren = null) {
     const bp = $('pad' + lk.pi), bc = $('pad' + lk.ci);
     if (!bp || !bc) return;
     const rp = bp.getBoundingClientRect(), rc = bc.getBoundingClientRect();
-    const x1 = rp.x + rp.width * .5 - wr.x, x2 = rc.x + rc.width * .5 - wr.x;
+    let x1 = rp.x + rp.width * .5 - wr.x, x2 = rc.x + rc.width * .5 - wr.x;
+    // On a wrapped deck two pads in the same column need separate junctions.
+    if (Math.abs(x2 - x1) < 1) { x1 -= 6; x2 += 6; }
     const yBase = 10;
-    const span = Math.abs(x2 - x1);
-    const arch = Math.min(18, 8 + Math.round(span / 160) * 3 + (k % 3) * 2.5);
-    const mx = (x1 + x2) / 2, my = yBase - arch;
-    const d = `M${x1.toFixed(1)} ${yBase}Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${yBase}`;
+    const railY = 4 - k % 3 * 2;
+    const bevel = Math.min(4, Math.abs(x2 - x1) / 2) * Math.sign(x2 - x1);
+    const points = [[x1, yBase], [x1, railY + Math.abs(bevel)], [x1 + bevel, railY],
+      [x2 - bevel, railY], [x2, railY + Math.abs(bevel)], [x2, yBase]];
+    const d = 'M' + points.map(([x, y]) => `${x.toFixed(1)} ${y}`).join('L');
     const col = lk.role === 'both' ? COL.ink : lk.role === 'osc' ? COL.sound : COL.mod;
     const pAid = aidOf(S.pads[lk.pi]), cAid = aidOf(S.pads[lk.ci]);
     const isHi = !focusAids || (focusAids.has(pAid) && focusAids.has(cAid));
@@ -1626,7 +1661,7 @@ function updateLoomFromPtrs(map, fresh, replaceBuf = false) {
     // Pressure above neutral closes the window. Light contact keeps normal Y control.
     const squeeze = pen ? Math.max(0, Math.min(1, (pen.pressure - .5) / .4)) : 0;
     const spanFrac = minFrac + Math.pow(y, 1.4) * Math.max(0, maxFrac - minFrac) * (1 - squeeze) ** 2;
-    if (pen) showTip(pen.x, pen.y, 'Loop · ' + Math.round(1000 * spanFrac * totalSec) + ' ms', squeeze > .5);
+    if (pen) showTip(pen.x, pen.y, 'Loop · ' + Math.round(1000 * spanFrac * totalSec) + ' ms', pen.pressure > .5, false, pen.pressure);
     const half = spanFrac / 2;
     loomA = Math.max(0, Math.min(1 - spanFrac, x - half));
     const a = hitNear(loomA, w); loomOnHit = a >= 0 && a + spanFrac <= 1; if (loomOnHit) loomA = a;
@@ -3283,15 +3318,44 @@ function drawSlicer() {
     for (let i = Math.floor(sl.from); i <= Math.ceil(sl.to) && i < n; i++) { const x = (i - sl.from) / per, y = mid - d[i] / sl.top * amp; i === Math.floor(sl.from) ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.stroke();
   }
-  for (const q of sl.hits) { const x = slX(q.at) * w; if (x >= 0 && x <= w) { g.globalAlpha = ui.snapOn ? 1 : .35; g.fillStyle = COL.time; g.fillRect(x - 1, 0, 2, 4 + q.s * 9); g.globalAlpha = 1; } }
+  const rulerHeight = 14;
+  for (const q of sl.hits) { const x = slX(q.at) * w; if (x >= 0 && x <= w) { g.globalAlpha = ui.snapOn ? 1 : .35; g.fillStyle = COL.time; g.fillRect(x - 1, rulerHeight, 2, 4 + q.s * 9); g.globalAlpha = 1; } }
   if (sl.cur >= 0) { g.fillStyle = tint(COL.ink, 53); g.fillRect(slX(sl.cur) * w, 0, 1, h); }
   if (preview?.k != null && ctx) { const done = (ctx.currentTime - preview.t0) * sl.sr * preview.speed, at = preview.back ? preview.z - done : preview.a + done; if (at >= preview.a && at <= preview.z) { g.fillStyle = COL.time; g.fillRect(slX(at) * w, 0, 2, h); } }
+  g.fillStyle = COL.gauge; g.fillRect(0, 0, w, rulerHeight);
+  g.fillStyle = COL.off; g.fillRect(0, rulerHeight - 1, w, 1);
+  g.font = `10px ${COL.fontMono}`;
+  const wanted = Math.max(.01, per * 52 / sl.sr);
+  const decade = 10 ** Math.floor(Math.log10(wanted));
+  const interval = [1, 2, 2.5, 5, 10].map(x => x * decade).find(x => x >= wanted);
+  const digits = Math.abs(interval * 100 - Math.round(interval * 100)) > 1e-8 ? 3 : 2;
+  const to = sl.to / sl.sr;
+  for (let tick = Math.ceil(sl.from / sl.sr / interval - 1e-8); tick * interval <= to + 1e-8; tick++) {
+    const time = tick * interval, x = Math.round(slX(time * sl.sr) * w);
+    g.fillStyle = COL.off; g.fillRect(Math.min(x, w - 1), rulerHeight - 5, 1, 5);
+    const label = time.toFixed(digits) + 's';
+    if (x + 4 + g.measureText(label).width <= w) { g.fillStyle = COL.ink; g.fillText(label, x + 4, 10); }
+  }
   g.font = `700 12px ${COL.fontUI}`;
   sl.m.forEach((q, k) => {
     const x = Math.max(1, Math.min(w - 2, slX(q.at) * w)); if (slX(q.at) < -.001 || slX(q.at) > 1.001) return;
-    const hot = q.kind === 'hit' ? COL.time : q.kind === 'quiet' ? COL.mod : COL.ink, held = slDrag?.k === k;
-    g.fillStyle = hot; g.fillRect(x - (held ? 2 : 1), 0, held ? 4 : 2, h); g.beginPath(); g.arc(Math.max(8, Math.min(w - 8, x)), h - 10, k === sl.sel || held ? 8 : 6, 0, 6.283); g.fill();
-    if (held) { const t = (q.kind === 'hit' ? 'Hit · ' : q.kind === 'quiet' ? 'Quiet · ' : '') + slTime(q.at), tw = g.measureText(t).width + 12, lx = x + tw + 8 < w ? x + 6 : x - tw - 6; g.fillStyle = tint(COL.lip, 93); g.fillRect(lx, 18, tw, 21); g.fillStyle = hot; g.fillText(t, lx + 6, 33); }
+    const hot = q.kind === 'hit' ? COL.time : q.kind === 'quiet' ? COL.mod : '#F7F2EB', held = slDrag?.k === k;
+    const hx = Math.max(8, Math.min(w - 8, x)), hy = h - 10, size = k === sl.sel || held ? 8 : 6;
+    g.fillStyle = hot; g.fillRect(Math.round(x) - (held ? 1 : 0), rulerHeight, held ? 3 : 1, h - rulerHeight);
+    g.beginPath(); g.moveTo(hx, hy - size); g.lineTo(hx + size, hy);
+    g.lineTo(hx, hy + size); g.lineTo(hx - size, hy); g.closePath(); g.fill();
+    g.fillStyle = COL.gauge; g.fillRect(Math.round(hx), hy - size + 3, 1, size * 2 - 6);
+    if (held) { const t = (q.kind === 'hit' ? 'Hit · ' : q.kind === 'quiet' ? 'Quiet · ' : '') + slTime(q.at), tw = g.measureText(t).width + 12, lx = x + tw + 8 < w ? x + 6 : x - tw - 6; g.fillStyle = tint(COL.lip, 93); g.fillRect(lx, 35, tw, 21); g.fillStyle = hot; g.fillText(t, lx + 6, 50); }
+  });
+  g.font = `700 10px ${COL.fontMono}`;
+  sl.m.slice(0, -1).forEach((q, k) => {
+    const left = Math.max(0, slX(q.at) * w), right = Math.min(w, slX(sl.m[k + 1].at) * w);
+    const label = String(k + 1).padStart(2, '0'), width = Math.ceil(g.measureText(label).width) + 8;
+    if (right - left < width + 4) return;
+    const x = Math.ceil(left) + 3;
+    g.fillStyle = COL.gauge; g.fillRect(x, 16, width, 14);
+    g.strokeStyle = COL.off; g.lineWidth = 1; g.strokeRect(x + .5, 16.5, width - 1, 13);
+    g.fillStyle = COL.ink; g.fillText(label, x + 4, 27);
   });
   const mc = $('slMap'), [q, mw, mh] = fit(mc); q.fillStyle = COL.off;
   for (let x = 0; x < mw; x += 3) { const y = Math.max(.5, loudest(d, Math.floor(x / mw * n), Math.floor((x + 3) / mw * n)) / sl.top * mh * .45); q.fillRect(x, mh / 2 - y, 2, y * 2); }
@@ -3393,10 +3457,12 @@ function fxStepNote() { // a mark nobody can hear needs a reason
 /* ---------- Pencil and trackpad ---------- */
 const penTip = $('penTip'), penAim = $('penAim');
 let aimOwner = null, aimTarget = null;
-function showTip(x, y, text, firm = false, aim = false) {
+function showTip(x, y, text, firm = false, aim = false, pressure = null) {
   penTip.hidden = false;
   penTip.textContent = text;
   penTip.classList.toggle('firm', firm);
+  penTip.style.setProperty('--pen-p', pressure == null ? '0' : String(Math.max(0, Math.min(1, pressure)).toFixed(3)));
+  penTip.dataset.pressure = pressure == null ? '' : '1';
   penTip.style.left = Math.max(85, Math.min(innerWidth - 85, x)) + 'px';
   penTip.style.top = (y < 58 ? y + 58 : y - 20) + 'px';
   penAim.hidden = !aim;
@@ -3405,6 +3471,9 @@ function showTip(x, y, text, firm = false, aim = false) {
 function clearAim() {
   aimOwner = aimTarget = null;
   penAim.hidden = penTip.hidden = true;
+  penTip.classList.remove('firm');
+  penTip.style.removeProperty('--pen-p');
+  delete penTip.dataset.pressure;
   for (const j of document.querySelectorAll('.jack.aim')) j.classList.remove('aim');
 }
 function hoverAim(e) {
@@ -3505,7 +3574,7 @@ function paintSteps(e, b, row, first) {
     }
     lastStep = s;
     const strong = !!(accents & 1 << s);
-    showTip(p.clientX, p.clientY, 'Step ' + (s + 1) + ' · ' + (fxOn ? throws & 1 << s ? 'FX' : 'FX off' : strong ? 'Accent' : hits & 1 << s ? 'Hit' : 'Off'), strong);
+    showTip(p.clientX, p.clientY, 'Step ' + (s + 1) + ' · ' + (fxOn ? throws & 1 << s ? 'FX' : 'FX off' : strong ? 'Accent' : hits & 1 << s ? 'Hit' : 'Off'), strong, false, p.pressure);
   };
   const move = p => { if (p.pointerId === e.pointerId) for (const point of samples(p)) sample(point); };
   const end = p => {
@@ -3994,6 +4063,7 @@ function applyEar() {
   const blind = !!(ui.ch && (ui.ch.step === 'predict' || ui.ch.blind));
   const hide = !!(ui.ch && ui.ch.hidevals);
   document.body.classList.toggle('ear', ui.ear || blind);
+  $('patJunction').style.opacity = ui.ear || blind ? '.28' : '';
   document.body.classList.toggle('hidevals', hide);
   $('earBtn').setAttribute('aria-pressed', ui.ear);
 }
@@ -4050,8 +4120,10 @@ function spotlight() {
   t.classList.remove('point'); void t.offsetWidth; t.classList.add('point'); setTimeout(() => t.classList.remove('point'), 4200);
 }
 function guide() {
-  const acts = $('gActs');
-  $('guide').classList.toggle('lesson', !ui.ch);
+  const acts = $('gActs'), strip = $('guide');
+  strip.classList.toggle('lesson', !ui.ch);
+  strip.classList.toggle('is-challenge', !!ui.ch);
+  strip.querySelector('.guide-rail')?.remove();
   $('replayG').textContent = S.done.guideStep > 0 && S.done.guideStep < STEPS.length ? 'Resume guide' : 'Show guide';
   applyEar();
   if (ui.ch) {
@@ -4168,6 +4240,13 @@ function guide() {
   if (g[0] === 'cable' && S.patch.cables.includes('lfo.out>filter.mod')) prompt = 'LFO Out already reaches Filter Sweep. Unplug and reconnect it to hear the difference, or skip.';
   $('gText').replaceChildren(el('b', { textContent: (index + 1) + '/' + STEPS.length + ' · ' + g[1] + ' ' }), prompt);
   acts.replaceChildren(btn('Show me', spotlight), btn('Skip', () => setGuideStep(index + 1)), ...(index ? [restart] : []), hide);
+  const stationCount = 9;
+  const currentStation = Math.round(index * (stationCount - 1) / (STEPS.length - 1));
+  const rail = el('div', { className: 'guide-rail' },
+    ...Array.from({ length: stationCount }, (_, i) =>
+      el('span', { className: i < currentStation ? 'done' : i === currentStation ? 'now' : 'next' })));
+  rail.setAttribute('aria-hidden', 'true');
+  strip.append(rail);
 }
 // Guide progress is independent of song milestones and musical undo history.
 function saveProgress() {
@@ -5030,6 +5109,13 @@ $('nudge').onclick = () => { closeMenu(); const a = [...outs].filter(([d]) => ![
   for (const [d, r] of a) S.patch.p[d[0]] = toVal(d, Math.max(0, Math.min(1000, +r.value + (Math.random() - .5) * 500))); const i = Math.floor(Math.random() * 8); S.patch.p.notes[i] = Math.floor(Math.random() * 11);
   sync('patch'); commit(); controls(); note(); flash('m-seq', ...a.map(x => x[1].closest('.mod').id)); say(`Changed ${a.map(x => x[0][1]).join(', ')} and note ${i + 1}.`); };
 $('tryCh').onclick = () => { closeMenu(); loadChallenge(ui.ch && ui.ch.i != null ? (ui.ch.i + 1) % CHALLENGES.length : 0); };
+$('nightBtn').onclick = () => {
+  const on = document.documentElement.dataset.theme !== 'night';
+  document.documentElement.dataset.theme = on ? 'night' : '';
+  $('nightBtn').setAttribute('aria-pressed', on);
+  refreshThemeTokens();
+  say(on ? 'Night signalbox theme on.' : 'Archival paper theme on.');
+};
 $('earBtn').onclick = () => { ui.ear = !ui.ear; applyEar(); say(ui.ear ? 'Ear view on — scopes and signal motion hidden so you can listen first.' : 'Ear view off.'); };
 $('wideBtn').onclick = () => {
   ui.wideRack = !ui.wideRack;
@@ -5040,6 +5126,7 @@ $('wideBtn').onclick = () => {
   else syncStudioDock();
   ui.dirty = 1; wires();
   requestAnimationFrame(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); });
+  say(ui.wideRack ? 'Wide patch rack on.' : 'Split rack and pattern view on.');
 };
 $('play').onclick = () => ui.playing ? stop() : play(ui.view === 'song' || (ui.view === 'perform' && ui.perfMode === 'song') ? 'song' : 'loop');
 $('fxBtn').onclick = openFxBay;
@@ -5809,7 +5896,7 @@ function stopDare() {
   document.body.classList.remove('dare-on', 'dare-solved');
   applyDareModuleFocus(null);
   document.documentElement.style.removeProperty('--warm');
-  $('dareBar').hidden = true;
+  renderDareBar();
   $('dareBtn').setAttribute('aria-pressed', 'false');
   ui.dirty = 1;
 }
@@ -5918,9 +6005,16 @@ function keepBothFromDare(confirmedSlots = null) {
 }
 function renderDareBar() {
   const d = ui.dare, box = $('dareBar'); if (!box) return;
-  if (!d) { box.hidden = true; return; }
+  if (!d) {
+    box.hidden = true;
+    box.style.removeProperty('--warmth');
+    delete box.dataset.aspect;
+    return;
+  }
   const info = DARES[d.kind];
   box.hidden = false;
+  box.style.setProperty('--warmth', String(Math.max(0, Math.min(1, d.warmth || 0))));
+  box.dataset.aspect = d.solved ? 'clear' : (d.warmth >= 0.45 ? 'caution' : 'danger');
   if (!$('dareTitle')) {
     const switcher = el('div', { className: 'seg', id: 'dareSeg', role: 'group' }, ...Object.keys(DARES).map(k => {
       const b = btn(DARES[k].label, () => startDare(k)); b.dataset.dk = k; return b;

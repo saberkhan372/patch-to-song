@@ -6,21 +6,21 @@
 <title>Pictures and Clips | Patch to Song Classroom</title>
 <link rel="stylesheet" href="styles.css">
 <style>
-.shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:10px;background:var(--chassis)}
+.shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:var(--r-panel);background:var(--chassis)}
 .panel p,.panel li{max-width:66ch}.watch{margin-top:10px;min-height:44px}.btns{display:flex;flex-wrap:wrap;gap:10px}
 .num{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--white);font-size:1rem}
 .snd{margin:0;max-width:300px}.snd figcaption{font-weight:700;font-size:.9rem;margin-bottom:4px}.snd audio{width:100%;height:36px;display:block}
 @media(max-width:760px){.topbar{position:static}.container{padding:14px 12px 48px}.panel{padding:18px 16px}}
 .head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}.head p{margin:0}.head h2{margin-bottom:4px}
 .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 26px;list-style:none;margin:18px 0 0;padding:0}.legend li{display:flex;gap:12px}.legend .num{background:#7a2cff}
-.key{list-style:none;padding:0;margin:0;display:grid;gap:14px}.key li{display:flex;align-items:center;gap:16px;font-size:1.15rem}.key i{flex:none;width:90px;height:16px;border-radius:16px;border:3px solid var(--ink)}
+.key{list-style:none;padding:0;margin:0;display:grid;gap:14px}.key li{display:flex;align-items:center;gap:16px;font-size:1.15rem}.key i{flex:none;width:90px;height:16px;border-radius:var(--r-panel);border:3px solid var(--ink)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;align-items:start}.two .panel{margin:0}.gap{margin-bottom:20px}
 .big{min-height:44px}dialog.show{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:12px;background:var(--oled)}dialog.show[open]{display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}dialog.show .btn{justify-self:end}dialog.show .shot{width:100%;height:100%;min-height:0;object-fit:contain;border:0;background:none}
 .story{list-style:none;margin:0;padding:0}.panel .story li{padding:34px 0 0;max-width:none}.story .cap{margin-bottom:12px}.story h3{font-size:1.3rem;margin-bottom:2px}.story .cap p{margin:0;font-size:1.06rem}.story picture img{width:100%}.story .cover{width:min(100%,620px)}
 </style>
 </head>
 <body>
-<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="ipad-lab.html">iPad + Pencil</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html" class="active" aria-current="page">Visuals &amp; Loops</a><a class="launch-btn" href="https://saberkhan372.github.io/patch-to-song/" target="patch-app">Open Synth App</a></nav></div></header>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="playful-patching-lessons.html">Playful Patching</a><a href="ipad-lab.html">iPad + Pencil</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html" class="active" aria-current="page">Visuals &amp; Loops</a><a class="launch-btn" href="../index.html" target="patch-app">Open Synth App</a></nav></div></header>
 <main class="container">
 <section class="panel"><h1>Pictures and clips to show in class</h1><p class="lead" style="margin:0">Each one shows a single idea, using the real app. At the end, <a href="#story">one sound becomes a song</a>.</p></section>
 <section class="panel card"><div class="head"><div><h2>Find your way around</h2><p>Show this before students start.</p></div><button type="button" class="btn big" data-of="map">Make it big</button></div><img class="shot" id="map" src="lab/map.png" alt="The app with four numbers on it: 1 on the cables, 2 on the grid, 3 on the pads, and 4 below the Patch, Song and Perform buttons" width="1366" height="768" loading="lazy"><ol class="legend"><li><span class="num">1</span><span><b>Patch</b><br>Build your sound here.</span></li><li><span class="num">2</span><span><b>Pattern</b><br>Choose when each sound plays.</span></li><li><span class="num">3</span><span><b>Pads and Catch</b><br>Keep the sounds you like.</span></li><li><span class="num">4</span><span><b>Patch, Song and Perform</b><br>Switch to your song, or play it on stage.</span></li></ol></section>

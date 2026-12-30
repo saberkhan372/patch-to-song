@@ -17,6 +17,7 @@ import {
   computeJunctionLayout,
   computeSignalTrace,
   computeCompactJunctionLayout,
+  TRACK_DIAGRAM_CSS,
 } from '../track-diagram.mjs';
 
 /* -------------------------------------------------------------------------- *
@@ -1382,4 +1383,126 @@ test('every geometric value in the compact strip is finite', () => {
   }
   assert.equal(TRACK_GEOMETRY.CJ.width, 420);
   assert.equal(TRACK_GEOMETRY.CJ.height, 40);
+});
+
+
+/* -------------------------------------------------------------------------- *
+ * Projector legibility (Stage View reads from the back of the classroom)
+ * -------------------------------------------------------------------------- */
+
+/** Pull `font-size:<n>px` out of the scoped stylesheet for one `.p2s-td` class. */
+function labelSize(cls) {
+  const re = new RegExp(`\\.p2s-td \\.${cls}\\{[^}]*?font-size:([0-9.]+)px`);
+  const m = TRACK_DIAGRAM_CSS.match(re);
+  assert.ok(m, `expected a font-size for .${cls} in the scoped stylesheet`);
+  return Number(m[1]);
+}
+
+test('the scoped stylesheet sizes patch station labels for a projector', () => {
+  // createPatchTrackDiagram: station codes, short codes and names.
+  assert.ok(labelSize('td-mod-short') >= 17, 'station short code reads from the back of the room');
+  assert.ok(labelSize('td-mod-code') >= 9, 'station number reads from the back of the room');
+  assert.ok(labelSize('td-mod-name') >= 9, 'station name reads from the back of the room');
+  assert.ok(labelSize('td-bus-label') >= 9, 'bus heads read from the back of the room');
+  assert.ok(labelSize('td-port-cap') >= 7, 'jack captions read from the back of the room');
+  assert.ok(labelSize('td-legend-label') >= 8, 'legend reads from the back of the room');
+
+  // The three station labels must still stack inside the 44px-tall station box:
+  // code and name sit on the top line (y + 12), the short code on the centre line.
+  const { BOARD } = TRACK_GEOMETRY;
+  const topLine = 12;
+  const centreLine = BOARD.boxH / 2 + 2;
+  const capHalf = px => px * 0.72 / 2;
+  assert.ok(
+    capHalf(labelSize('td-mod-code')) + capHalf(labelSize('td-mod-short')) < centreLine - topLine,
+    'the enlarged code and short code still clear each other inside the station box',
+  );
+  assert.ok(capHalf(labelSize('td-mod-short')) < BOARD.boxH / 2 - 2, 'the short code stays inside the box');
+});
+
+test('the scoped stylesheet sizes junction block letters and status labels for a projector', () => {
+  // createPatternJunctionDiagram: block plaque letters, status tags, beat rail, caption.
+  assert.ok(labelSize('td-plaque-letter') >= 18, 'block letters read from the back of the room');
+  assert.ok(labelSize('td-tag') >= 9, 'block status tags read from the back of the room');
+  assert.ok(labelSize('td-queued-tag') >= 9, 'the NEXT BAR tag reads from the back of the room');
+  assert.ok(labelSize('td-fill-label') >= 9, 'the fill siding label reads from the back of the room');
+  assert.ok(labelSize('td-beat-num') >= 8, 'milepost numbers read from the back of the room');
+  assert.ok(labelSize('td-beat-label') >= 8, 'the beat rail caption reads from the back of the room');
+  assert.ok(labelSize('td-caption') >= 9, 'the board caption reads from the back of the room');
+
+  // The 19px block letter still fits the 44 x 24 cast plaque.
+  const { YARD } = TRACK_GEOMETRY;
+  assert.ok(labelSize('td-plaque-letter') * 0.72 < YARD.plaqueH, 'the block letter fits its plaque');
+});
+
+test('junction status tag plates grow with the projector type scale and stay clear of the edit marker', () => {
+  const { YARD } = TRACK_GEOMETRY;
+  const widest = computeJunctionLayout({ playing: true, current: 1, queued: 2, editing: 3, step: 4 });
+  const plain = computeJunctionLayout({});
+
+  for (const b of plain.blocks) {
+    assert.equal(b.tagBox.h, YARD.tagH);
+    assert.equal(b.tagBox.x, YARD.tagX);
+    assert.equal(b.tagBox.textX, YARD.tagX + 6);
+  }
+  assert.deepEqual(plain.blocks.map(b => b.tag), ['SELECTED', 'IDLE', 'IDLE', 'IDLE']);
+  // 'SELECTED' is the longest tag word: round(8 * 6.9 + 12) = 67 at the enlarged 9px .td-tag size.
+  assert.equal(plain.blocks[0].tagBox.w, 67);
+  // 'IDLE' is 4 tracked caps: round(4 * 6.9 + 12) = 40.
+  assert.equal(plain.blocks[1].tagBox.w, 40);
+  assert.deepEqual(widest.blocks.map(b => b.tag), ['IDLE', 'PLAYING', 'NEXT BAR', 'EDITING']);
+  // 'NEXT BAR' is 8 characters including the space: round(8 * 6.9 + 12) = 67.
+  assert.equal(widest.blocks[2].tagBox.w, 67);
+
+  for (const b of [...widest.blocks, ...plain.blocks]) {
+    assert.ok(b.tagBox.w > b.tag.length * 6, `${b.tag} plate is wide enough for 9px tracked caps`);
+    assert.ok(
+      b.tagBox.x + b.tagBox.w <= YARD.markerX,
+      `${b.tag} plate stays clear of the edit marker at x=${YARD.markerX}`,
+    );
+    assert.ok(b.tagBox.x >= YARD.plaqueX + YARD.plaqueW, `${b.tag} plate stays clear of the block plaque`);
+  }
+});
+
+test('the junction beat rail is captioned 16 STEPS · 4 BEATS and fits the 720 x 210 board', () => {
+  const { YARD } = TRACK_GEOMETRY;
+  const layout = computeJunctionLayout({ playing: true, current: 0, step: 5, fill: true });
+
+  assert.equal(layout.beats.label, '16 STEPS · 4 BEATS');
+  assert.equal(layout.beats.count, 16);
+  assert.equal(layout.beats.cells.length, 16);
+  assert.equal(layout.beats.y, YARD.beatY);
+  assert.equal(layout.beats.x1, YARD.beatX1);
+  assert.equal(layout.beats.x2, YARD.beatX2);
+
+  // Four mileposts, one per beat, each on the enlarged label baseline inside the board.
+  assert.deepEqual(layout.beats.mileposts.map(m => m.beat), [1, 5, 9, 13]);
+  for (const m of layout.beats.mileposts) {
+    assert.equal(m.labelY, YARD.beatLabelY);
+    assert.ok(m.labelY <= layout.height, 'the milepost number stays on the board');
+    assert.ok(m.x >= YARD.beatX1 && m.x <= YARD.beatX2);
+  }
+  // Every cell is finite, in order and inside the rail.
+  let prev = -Infinity;
+  for (const c of layout.beats.cells) {
+    for (const v of [c.x, c.w, c.cx]) assert.ok(Number.isFinite(v), 'beat cell geometry is finite');
+    assert.ok(c.x >= prev, 'beat cells run left to right');
+    prev = c.x;
+    assert.ok(c.x + c.w <= YARD.beatX2 + 1e-6, 'beat cells stay inside the rail');
+  }
+  assert.equal(layout.beats.cells.filter(c => c.now).length, 1);
+  assert.equal(layout.beats.cells.filter(c => c.milepost).length, 4);
+  assert.equal(layout.beats.cells.filter(c => c.fill).length, 4, 'the fill lights beat 4');
+});
+
+test('the enlarged fill siding label still fits its plate inside the yard', () => {
+  const { YARD } = TRACK_GEOMETRY;
+  const layout = computeJunctionLayout({ fill: true });
+  assert.equal(layout.fillSiding.label, 'FILL SIDING · BEAT 4');
+  // The render sizes the plate as label.length * 6.9 + 12 at the enlarged 9px .td-fill-label size.
+  const plateW = layout.fillSiding.label.length * 6.9 + 12;
+  assert.ok(
+    layout.fillSiding.lamp.x + 8 + plateW <= YARD.fillRailX2,
+    'the fill siding plate stays inside the siding rail',
+  );
 });

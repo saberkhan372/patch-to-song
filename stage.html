@@ -41,14 +41,15 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:500 16
 .st-diagram{flex:1 1 0;min-height:0;min-width:0;position:relative;background:var(--s-gauge);border:1px solid var(--line);border-radius:6px;box-shadow:inset 0 2px 8px #0008}
 .st-diagram svg{display:block;width:100%;height:100%}
 
-.st-steps{padding:3px;background:var(--s-gauge);box-shadow:inset 0 0 0 var(--w-hair) var(--i-hair);display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px;flex:0 0 auto;height:clamp(24px,3.7vh,36px)}
-.st-step{display:grid;place-items:center;border-radius:3px;background:var(--well);border:1px solid var(--line);color:var(--soft);font:700 12px/1 var(--font-mono);transition:background .05s linear,border-color .05s linear}
-.st-step.beat{border-color:var(--soft);margin-left:3px}
-.st-step:first-child{margin-left:0}
-.st-step.is-now{background:var(--time);border-color:var(--ink);box-shadow:0 0 14px rgba(244,200,59,.65)}
-.st-step.is-fill{background:var(--sound-dim);border-color:var(--sound)}
-.st-step.is-now.is-fill{background:var(--sound);border-color:var(--ink);box-shadow:0 0 16px rgba(255,110,80,.75)}
-.st-step.is-now{color:var(--s-gauge)}
+/* Razor-thin 6px beat pulse strip: the interlocking junction diagram above already carries
+   the block letters, mileposts and status, so this is a pure synchronized pulse — no duplication.
+   Every [data-step] cell and the .is-now / .is-fill classes stay intact for the Stage spec. */
+.st-steps{padding:0;background:var(--s-gauge);box-shadow:inset 0 0 0 var(--w-hair) var(--i-hair);display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:1px;flex:0 0 auto;height:6px;min-height:6px;overflow:hidden;border-radius:2px}
+.st-step{min-width:0;overflow:hidden;font-size:0;line-height:0;color:transparent;background:var(--well);border:0;transition:background .05s linear,box-shadow .05s linear}
+.st-step.beat{background:color-mix(in srgb,var(--soft) 55%,var(--well))}
+.st-step.is-now{background:var(--time);box-shadow:0 0 10px rgba(244,200,59,.75)}
+.st-step.is-fill{background:var(--sound-dim)}
+.st-step.is-now.is-fill{background:var(--sound);box-shadow:0 0 12px rgba(255,110,80,.8)}
 
 /* Patch & Cables */
 .st-patch-card{grid-column:1;grid-row:2}

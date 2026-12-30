@@ -12,6 +12,7 @@ import {
   computeTimetableSpans,
   drawTimetableContinuity,
   drawRailwayScoreCover,
+  railWeight,
 } from '../marey-score.mjs';
 
 /* -------------------------------------------------------------------------- *
@@ -740,6 +741,141 @@ test('drawRailwayScoreCover: is deterministic across runs', () => {
   drawRailwayScoreCover(a, SCORE_OPTS);
   drawRailwayScoreCover(b, SCORE_OPTS);
   assert.deepEqual(a.calls, b.calls);
+});
+
+/* -------------------------------------------------------------------------- *
+ * 7b. Wall-print polish: density-weighted rails, dynamometer contour, bar counts
+ * -------------------------------------------------------------------------- */
+
+/** The `lineWidth` set immediately after a given `strokeStyle` (see `rule`). */
+function widthAfterStroke(g, color) {
+  const widths = [];
+  g.calls.forEach((call, i) => {
+    if (call.name !== 'set:strokeStyle' || call.args[0] !== color) return;
+    const next = g.calls[i + 1];
+    if (next && next.name === 'set:lineWidth') widths.push(next.args[0]);
+  });
+  return widths;
+}
+
+/** The `fillStyle` in force for each `fill()` call. */
+function fillStylesAtFill(g) {
+  const out = [];
+  let current = '';
+  for (const { name, args } of g.calls) {
+    if (name === 'set:fillStyle') current = args[0];
+    else if (name === 'fill') out.push(current);
+  }
+  return out;
+}
+
+test('railWeight: rhythmic density sets rail weight, 1.5 for sparse up to 4 for dense', () => {
+  // A silent mask draws no rail at all, so it has no weight.
+  assert.equal(railWeight(0), 0);
+  // 1-2 hits sit on the floor; 12-16 hits sit on the ceiling.
+  for (const sparse of [0x0001, 0x8000, 0x8080]) assert.equal(railWeight(sparse), 1.5, `mask ${sparse}`);
+  for (const dense of [0x0fff, 0x7fff, 0xffff]) assert.equal(railWeight(dense), 4, `mask ${dense}`);
+  // Four-on-the-floor lands squarely between the two.
+  assert.equal(railWeight(0x8888), 2);
+  // Strictly increasing in between, and finite everywhere.
+  let prev = -1;
+  for (let hits = 1; hits <= 16; hits++) {
+    const w = railWeight((1 << hits) - 1);
+    assert.ok(Number.isFinite(w) && w >= 1.5 && w <= 4, `${hits} hits -> ${w}`);
+    assert.ok(w >= prev, `${hits} hits must not be lighter than ${hits - 1}`);
+    prev = w;
+  }
+  // Total on junk: nothing throws, nothing goes non-finite.
+  for (const junk of [null, undefined, NaN, 'x', {}, -1, 1e30]) {
+    assert.ok(Number.isFinite(railWeight(junk)), `railWeight(${String(junk)})`);
+  }
+});
+
+test('drawRailwayScoreCover: presence rails are stroked in proportion to density', () => {
+  const plate = pats => {
+    const g = mockCtx();
+    drawRailwayScoreCover(g, {
+      ...SCORE_OPTS,
+      song: [{ name: 'Main', pat: 0, bars: 4, mute: 0, mv: null }],
+      pats, acc: [], meta: { ...SCORE_OPTS.meta, usedRows: [0] },
+    });
+    assertNoBadCoords(g);
+    // The brightened presence rail is the only stroke in this colour.
+    return widthAfterStroke(g, 'rgba(94,185,240,0.55)');
+  };
+
+  const sparse = plate([[0x0001, 0, 0, 0, 0, 0, 0, 0]]);
+  const dense = plate([[0xffff, 0, 0, 0, 0, 0, 0, 0]]);
+  const four = plate([[0x8888, 0, 0, 0, 0, 0, 0, 0]]);
+
+  assert.deepEqual(sparse, [1.5], 'a one-hit part draws the thinnest rail');
+  assert.deepEqual(dense, [4], 'a sixteenth part draws the heaviest rail');
+  assert.deepEqual(four, [2], 'four-on-the-floor sits in between');
+  assert.ok(sparse[0] < four[0] && four[0] < dense[0], 'weight rises with density');
+
+  // The full fixture carries both a 16-hit kick and a 4-hit hat, so one plate
+  // shows the whole range at once.
+  const g = mockCtx();
+  drawRailwayScoreCover(g, SCORE_OPTS);
+  const widths = new Set(widthAfterStroke(g, 'rgba(94,185,240,0.55)'));
+  assert.ok(widths.has(4), 'the 0xffff kick rail is heavy');
+  assert.ok(widths.has(2), 'the 0x8888 hat rail is light');
+});
+
+test('drawRailwayScoreCover: dynamometer curves sit on a translucent filled contour', () => {
+  const g = mockCtx();
+  drawRailwayScoreCover(g, SCORE_OPTS);
+  assertNoBadCoords(g);
+
+  // One contour per automated part: amber for a volume move, sky for a filter move.
+  const contours = fillStylesAtFill(g).filter(v => /,0\.16\)$/.test(v));
+  assert.deepEqual(contours.sort(), ['rgba(244,200,59,0.16)', 'rgba(94,185,240,0.16)'],
+    'both automation lanes are filled at 0.16 alpha');
+
+  // Each contour closes down to the dynamometer floor (plotBot + 54 at 1080px).
+  const dynBot = 1080 - 248 + 54;
+  assert.ok(callsTo(g, 'moveTo').some(c => c.args[1] === dynBot), 'contour starts on the lane floor');
+  assert.ok(callsTo(g, 'lineTo').some(c => c.args[1] === dynBot), 'contour returns to the lane floor');
+  // The curve is still stroked on top of its own fill.
+  assert.ok(g.calls.some(c => c.name === 'set:strokeStyle' && c.args[0] === COL.time));
+  assert.ok(g.calls.some(c => c.name === 'set:strokeStyle' && c.args[0] === COL.mod));
+
+  // A song with no automation at all draws no contour and still balances.
+  const bare = mockCtx();
+  drawRailwayScoreCover(bare, { ...SCORE_OPTS, evalMove: null });
+  assert.equal(fillStylesAtFill(bare).filter(v => /,0\.16\)$/.test(v)).length, 0);
+  assert.equal(callsTo(bare, 'save').length, callsTo(bare, 'restore').length);
+});
+
+test('drawRailwayScoreCover: section brackets carry a bar-count sub-caption when it fits', () => {
+  const g = mockCtx();
+  drawRailwayScoreCover(g, SCORE_OPTS);
+  const texts = callsTo(g, 'fillText').map(c => c.args[0]);
+  assert.equal(texts.filter(t => t === '4B').length, 4, 'all four 4-bar sections are captioned');
+  // The caption sits below its section word, inside the axis gutter.
+  const word = callsTo(g, 'fillText').find(c => c.args[0] === 'INTRO');
+  const cap = callsTo(g, 'fillText').find(c => c.args[0] === '4B');
+  assert.equal(cap.args[1], word.args[1], 'flush with the bracket label');
+  assert.equal(cap.args[2], word.args[2] + 12, 'one line under the bracket label');
+
+  // Mixed lengths print their own duration.
+  const mixed = mockCtx();
+  drawRailwayScoreCover(mixed, {
+    ...SCORE_OPTS,
+    song: [{ name: 'Intro', pat: 0, bars: 8 }, { name: 'Main', pat: 0, bars: 16 }],
+  });
+  const mixedTexts = callsTo(mixed, 'fillText').map(c => c.args[0]);
+  assert.ok(mixedTexts.includes('8B') && mixedTexts.includes('16B'));
+
+  // Too narrow to hold it: the caption is dropped, never crowded on top of the rule.
+  const tight = mockCtx();
+  drawRailwayScoreCover(tight, {
+    ...SCORE_OPTS,
+    song: Array.from({ length: 64 }, (_, i) => ({ name: `P${i}`, pat: 0, bars: 1 })),
+  });
+  assertNoBadCoords(tight);
+  assert.ok(!callsTo(tight, 'fillText').map(c => c.args[0]).includes('1B'),
+    'a 12px-wide bracket prints no sub-caption');
 });
 
 /* ========================================================================== *

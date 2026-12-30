@@ -52,11 +52,13 @@ export function mountStageView(root, { channelName = STAGE_CHANNEL } = {}) {
   // Patterns + 16-step beat bar
   const patMeta = el('span', { className: 'st-meta', textContent: 'Stopped' });
   const junctionBox = el('div', { className: 'st-diagram st-junction' });
+  // Razor-thin synchronized beat pulse strip. The junction diagram above already prints the
+  // block letters, mileposts and status, so these cells carry no text of their own — only the
+  // pulse. [data-step] and the .beat / .is-now / .is-fill classes are unchanged.
   const stepCells = Array.from({ length: 16 }, (_, i) =>
     el('div', {
       className: 'st-step' + (i % 4 === 0 ? ' beat' : ''),
       'data-step': i,
-      textContent: i % 4 === 0 ? i / 4 + 1 : '',
     }),
   );
   const grooveCard = el(

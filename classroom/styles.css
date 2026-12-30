@@ -87,7 +87,7 @@ a:hover { text-decoration: underline; }
 }
 .nav a {
   padding: 6px 12px;
-  border-radius: 5px;
+  border-radius: var(--r-key);
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--s-bench-soft, #B5BFC7);
@@ -152,7 +152,7 @@ a:hover { text-decoration: underline; }
   font-size: 0.78rem;
   font-weight: 800;
   padding: 2px 8px;
-  border-radius: 7px;
+  border-radius: var(--r-key);
   border: 1.5px solid var(--ink);
   letter-spacing: 0.02em;
   vertical-align: middle;
@@ -187,7 +187,7 @@ h3 { font-size: 1.05rem; margin: 0 0 8px; }
   align-items: center;
   gap: 6px;
   padding: 9px 15px;
-  border-radius: 10px;
+  border-radius: var(--r-key);
   border: 2px solid var(--ink);
   background: var(--white);
   color: var(--ink);
@@ -234,7 +234,7 @@ table {
   width: 100%;
   border-collapse: collapse;
   background: var(--white);
-  border-radius: 10px;
+  border-radius: var(--r-panel);
   overflow: hidden;
   border: 1.5px solid var(--border);
   font-size: 0.92rem;
@@ -256,7 +256,7 @@ tr:last-child td { border-bottom: none; }
 
 /* Callout Boxes */
 .callout {
-  border-radius: 11px;
+  border-radius: var(--r-panel);
   padding: 14px 16px;
   border: 2px solid var(--border);
   margin: 14px 0;
@@ -284,7 +284,7 @@ tr:last-child td { border-bottom: none; }
 .choice-btn {
   text-align: left;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--r-key);
   border: 2px solid var(--border);
   background: var(--faceplate);
   color: var(--ink);
@@ -309,7 +309,7 @@ tr:last-child td { border-bottom: none; }
   align-items: flex-start;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-key);
   background: var(--white);
   border: 1.5px solid var(--border);
   margin-bottom: 8px;
@@ -328,7 +328,7 @@ tr:last-child td { border-bottom: none; }
   background: var(--oled);
   color: var(--white);
   padding: 14px 18px;
-  border-radius: 12px;
+  border-radius: var(--r-panel);
   margin-bottom: 18px;
 }
 .timer-readout {
@@ -353,7 +353,7 @@ tr:last-child td { border-bottom: none; }
 .lightbox img {
   max-width: 95vw;
   max-height: 82vh;
-  border-radius: 12px;
+  border-radius: var(--r-panel);
   border: 2px solid var(--border);
   background: var(--chassis);
 }
@@ -371,7 +371,7 @@ tr:last-child td { border-bottom: none; }
   background: var(--coral);
   color: var(--i-full);
   border: 2px solid var(--white);
-  border-radius: 10px;
+  border-radius: var(--r-key);
   padding: 7px 14px;
   font-weight: 800;
   cursor: pointer;
@@ -473,7 +473,7 @@ footer {
   width: 100%;
   height: auto;
   aspect-ratio: 640 / 176;
-  border-radius: 2px;
+  border-radius: var(--r-screen);
 }
 
 /* Tactile brass-era controls on the iron apron. */
@@ -493,7 +493,7 @@ footer {
 .sig-demo .sig-btn {
   min-height: 40px;
   padding: 8px 13px;
-  border-radius: 6px;
+  border-radius: var(--r-key);
   border: 1.5px solid #566069;
   background: #2A3238;
   color: var(--sig-ink);
