@@ -148,7 +148,7 @@ body:not(.alive) .mod.modu .jack[data-d=out] i{border-color:#9FB9CC}
 /* Idle: quiet iron plates; Alive: energized signal accents without losing dark-switchyard clarity */
 body:not(.alive) .mod h3::before{filter:saturate(.5) brightness(.9);box-shadow:none}
 body:not(.alive) #wires .flow{opacity:0!important}
-body:not(.alive) #wires .cord-main:not(.sound){filter:saturate(.55) brightness(.94)}
+body:not(.alive) #wires .cord-main:not(.sound,[data-c="lfo.out>fx.mod"],[data-trace-c="lfo.out>fx.mod"]){filter:saturate(.55) brightness(.94)}
 body:not(.alive) #patchBay{background-color:#192026;border-color:#0D1115}
 body:not(.alive) #patchBay span{opacity:.78}
 body.alive .mod.sound:not(.down){border-top-color:var(--voice)}
@@ -227,8 +227,11 @@ body.dare-solved #dareBar{border-top-color:#F4C83B;box-shadow:0 -8px 26px #14101
 #mods{position:relative;flex:1;min-width:680px;display:flex;flex-direction:column;gap:0;justify-content:space-between}
 #rowTop{flex:0 1 208px;min-height:180px;display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:minmax(0,1fr);gap:10px}
 /* Recessed dark-slate interlocking switchyard: cables glow like real signalbox routes */
-#patchBay{flex:1 1 78px;min-height:46px;margin:2px 2px;border-radius:var(--r-screen);background-color:#1A2127;background-image:linear-gradient(to bottom,transparent calc(50% - 1px),rgba(244,200,59,.42) calc(50% - 1px),rgba(244,200,59,.42) calc(50% + 1px),transparent calc(50% + 1px)),repeating-linear-gradient(to bottom,rgba(165,185,200,.18) 0,rgba(165,185,200,.18) 1px,transparent 1px,transparent 12px);background-repeat:no-repeat,repeat;border:1.5px solid #0D1115;box-shadow:inset 0 3px 10px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;pointer-events:none;position:relative;z-index:1;transition:background-color .45s ease,border-color .45s ease}
+#patchBay{flex:1 1 78px;min-height:46px;margin:2px 2px;border-radius:var(--r-screen);background-color:#1A2127;background-image:linear-gradient(to bottom,transparent calc(50% - 1px),rgba(244,200,59,.42) calc(50% - 1px),rgba(244,200,59,.42) calc(50% + 1px),transparent calc(50% + 1px)),repeating-linear-gradient(to bottom,rgba(165,185,200,.18) 0,rgba(165,185,200,.18) 1px,transparent 1px,transparent 12px);background-repeat:no-repeat,repeat;border:1.5px solid #0D1115;box-shadow:inset 0 3px 10px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;pointer-events:none;position:relative;transition:background-color .45s ease,border-color .45s ease}
 #patchBay span{font:700 var(--t4)/1 var(--font-mono);letter-spacing:.2em;text-transform:uppercase;color:#E2DDD0;opacity:.92;background:#11161A;padding:3px 10px;border:1px solid #52606C;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+#wireModeBtn{position:absolute;left:8px;z-index:5;pointer-events:auto;min-height:32px;padding:0 9px;font-size:var(--t4);font-weight:700}
+#wireModeBtn[aria-pressed=true]{background:var(--mod);color:var(--ink)}
+#mods.track-mode #patchBay{background-image:linear-gradient(#5EB9F022 1px,transparent 1px),linear-gradient(90deg,#5EB9F022 1px,transparent 1px);background-size:12px 12px;background-repeat:repeat}
 #rowBot{position:relative;flex:0 1 218px;min-height:192px;display:grid;grid-template-columns:1.34fr 1.34fr 1.34fr .86fr .56fr;grid-template-rows:minmax(0,1fr);gap:8px}
 /* Heavy machined audio bus bar threading Osc -> Filter -> Space -> Amp -> Out */
 #rowBot::before{content:"";position:absolute;left:3px;right:3px;top:0;height:3px;background:var(--i-full);z-index:1;pointer-events:none}
@@ -335,6 +338,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 /* Patch cables SVG (draped hardware cords over open Patch Bay) */
 #wires{position:absolute;inset:0;width:100%;height:100%;z-index:4;overflow:visible;pointer-events:none}
 #wires path{fill:none;stroke-linecap:round;transition:opacity .12s ease}
+#mods.track-mode #wires path{stroke-linejoin:miter;stroke-linecap:butt}
+#wires .track-node{pointer-events:none}
 #wires .hit{stroke:transparent;stroke-width:24;stroke-linecap:butt;pointer-events:stroke;cursor:pointer;touch-action:pan-x}
 #wires .hit:focus-visible{stroke:#201F1D38;outline:none}
 #wires .shd{stroke:#1E1A2228;stroke-width:11;transform:translateY(3px)}
@@ -345,13 +350,13 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #wires .muted{stroke-dasharray:6 6;opacity:.34}
 #wires .flow{stroke:#fff;stroke-width:2.2;stroke-dasharray:2 22;transition:opacity .35s ease}
 #wires .pulses{pointer-events:none}
-#wires.has-sel path.dim{opacity:.28}
+#wires.has-sel .dim{opacity:.28}
 .mod h3{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #mods.tracing .mod.trace-on{outline:2px solid var(--time);outline-offset:-2px}
 #mods.tracing .mod.trace-on h3::before{background:var(--time);box-shadow:0 0 8px var(--time);filter:none}
 #mods.tracing .mod.trace-dim{opacity:.30;filter:saturate(.5)}
-#mods.tracing #patchBay span{display:block;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--time);border-color:var(--time);opacity:1}
-#wires.tracing path.trace-dim:not(.hit){opacity:.14}
+#mods.tracing #patchBay span{display:block;max-width:calc(100% - 240px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--time);border-color:var(--time);opacity:1}
+#wires.tracing .trace-dim:not(.hit){opacity:.14}
 #wires.tracing path.flow.trace-dim{opacity:0!important}
 #wires.tracing path.trace-on:not(.hit,.flow){opacity:1}
 #mods.tracing #wires .cord-main.trace-on{filter:drop-shadow(0 0 3px var(--time))}
@@ -900,6 +905,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #perfBar button{padding:0 10px}
 #perfCue button{min-width:38px}
 #perfBar #perfFill{touch-action:none;min-width:56px}#perfFill[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
+#perfBrake,#perfWash{touch-action:none;white-space:nowrap}
+#perfBrake[aria-pressed=true]{background:var(--sound);color:var(--ink);border-color:var(--sound-edge)}
+#perfWash[aria-pressed=true]{background:var(--time);color:var(--ink);border-color:var(--time-edge)}
 #perfBar #perfCatch{background:var(--sound);color:var(--ink);border-color:var(--sound-edge)}
 @media(max-width:1000px){
  #perfBar{padding:4px;gap:4px}#perfBar button,.perfHead button{padding:0 7px;font-size:13px}
@@ -924,6 +932,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  #perfBar{justify-content:space-between}#perfBar #perfNext{display:none}
  #perfBar #perfCue{flex:1}#perfCue button{min-width:26px;flex:1}
  #perfBar #perfFill{min-width:44px;flex:1 0 44px}#perfCover span{display:none}
+ #perfBrake,#perfWash{flex:1 0 auto}
  #perfBar #perfCatch{order:1}#perfFx,#perfCover,#perfRec,#perfCatch{flex:auto}
  #perfBar #perfMode{min-width:37%}#perfMode button{flex:1}
  #perfBar #perfCue:not([hidden]){min-width:52%}
@@ -1060,6 +1069,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     <div class="seg" id="perfMode" role="group" aria-label="Performance playback mode"><button id="pmLoop" aria-pressed="true">Loop</button><button id="pmSong" aria-pressed="false">Song</button></div>
     <div id="perfCue" role="group" aria-label="Launch pattern"></div>
     <button id="perfFill" aria-pressed="false" disabled title="Hold through beat 4 for a fill. Let go to return to your pattern.">Fill</button>
+    <button id="perfBrake" aria-pressed="false" title="Hold for an air-brake low-pass choke on the whole mix. Let go to release.">Brake</button>
+    <button id="perfWash" aria-pressed="false" title="Hold for a bright resonant steam-wash sweep on the whole mix. Let go to release.">Wash</button>
     <span id="perfNext" class="grow"></span>
     <button id="perfCatch">Catch</button>
     <button id="perfFx" aria-controls="fxBay" aria-expanded="false">Pad FX</button>

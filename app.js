@@ -572,7 +572,7 @@ function loadDemo() {
   note('Loaded "Ratchet Teeth" (144 BPM · 1:00). Press Play song to watch and hear it, or Undo to return to your own song.');
 }
 let S = fresh(), last = JSON.stringify(S), past = [], future = [];
-const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, fxBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0, dare: null, nudgeDismissed: false, nudgeBars: 0, ripplePrev: null, perfMode: 'loop', perfHold: false, snapOn: true };
+const ui = { mode: 'loop', view: 'patch', hand: 'keys', playing: false, playPat: 0, editPat: 0, editLock: false, stepPress: 0, accBrush: false, fxBrush: false, capLen: 4, capSrc: 'patch', rewindSrc: 'patch', rewind: false, loomActive: false, tapeReady: false, placing: null, editingAnc: null, sharedSnap: null, showGuide: false, peelPreview: null, pad: 0, live: true, ear: false, armed: null, cable: null, wireMode: 'cables', listen: null, probing: null, rec: null, take: null, snap: null, run: 0, ch: null, chSnap: null, capRetried: false, tapeAutoRef: 0, dare: null, nudgeDismissed: false, nudgeBars: 0, ripplePrev: null, perfMode: 'loop', perfHold: false, snapOn: true };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /* ---------- saving on this device ---------- */
@@ -1912,7 +1912,7 @@ function fallbackSignalTrace(root, cables) {
 function renderTraceWires() {
   const svg = $('wires'), cables = new Set(activeTrace?.cables);
   svg.classList.toggle('tracing', !!activeTrace);
-  svg.querySelectorAll('path[data-c], path[data-trace-c]').forEach(p => {
+  svg.querySelectorAll('[data-c], [data-trace-c]').forEach(p => {
     const on = cables.has(p.dataset.c ?? p.dataset.traceC);
     p.classList.toggle('trace-on', on);
     p.classList.toggle('trace-dim', !!activeTrace && !on);
@@ -1957,6 +1957,19 @@ addEventListener('keydown', e => {
 
 function buildMods() {
   const rowTop = el('div', { id: 'rowTop' }), bay = el('div', { id: 'patchBay' }, el('span', { textContent: 'Patch bay' })), rowBot = el('div', { id: 'rowBot' });
+  const wireModeBtn = el('button', {
+    id: 'wireModeBtn', type: 'button', textContent: 'Track',
+    title: 'Switch between draping patch cables and 45° railway track schematic',
+    onclick: () => {
+      const track = ui.wireMode !== 'track';
+      ui.wireMode = track ? 'track' : 'cables';
+      $('mods').classList.toggle('track-mode', track);
+      wireModeBtn.setAttribute('aria-pressed', String(track));
+      wires();
+    },
+  });
+  wireModeBtn.setAttribute('aria-pressed', 'false');
+  bay.append(wireModeBtn);
   $('mods').append(rowTop, bay, rowBot);
   for (const m of MODS) {
     const badge = (m.id === 'osc' || m.id === 'lfo') ? el('span', { className: 'srcbadge', id: 'src-' + m.id })
@@ -2290,6 +2303,11 @@ function route(a, b, y, sameRow, trim = 0) {
   const sa = Math.sign(y - a.y) || 1, sb = Math.sign(y - b.y) || 1;
   const ay = trim ? a.y + sa * Math.min(trim, Math.max(0, Math.abs(y - a.y) - 1)) : a.y;
   const by = trim ? b.y + sb * Math.min(trim, Math.max(0, Math.abs(y - b.y) - 1)) : b.y;
+  if (ui.wireMode === 'track') {
+    if (aw < 2) return `M${a.x} ${ay}L${b.x} ${by}`;
+    const ch = Math.min(18, aw * 0.4, Math.abs(y - ay), Math.abs(y - by));
+    return `M${a.x} ${ay}L${a.x} ${y - sa * ch}L${a.x + k * ch} ${y}L${b.x - k * ch} ${y}L${b.x} ${y - sb * ch}L${b.x} ${by}`;
+  }
   if (sameRow && aw < 170) {
     const cy = y + (y > a.y ? 6 : -6);
     return `M${a.x} ${ay}C${a.x} ${cy} ${b.x} ${cy} ${b.x} ${by}`;
@@ -2316,7 +2334,7 @@ function wires(ghost) {
   const svg = $('wires');
   syncSpaceState();
   const ls = lanes();
-  const sig = ghost ? '' : `${ui.cable || ''}|${mutedCable || ''}|${wildCable?.c || ''}|${ls.map(x => x.c + ':' + x.d).join(';')}|${heardCables([]).join()}`;
+  const sig = ghost ? '' : `${ui.wireMode}|${ui.cable || ''}|${mutedCable || ''}|${wildCable?.c || ''}|${ls.map(x => x.c + ':' + x.d).join(';')}|${heardCables([]).join()}`;
   if (!ghost && sig && sig === wires.lastSig && svg.childNodes.length) {
     if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
     renderWildUI();
@@ -2327,16 +2345,31 @@ function wires(ghost) {
   svg.classList.toggle('has-sel', !!ui.cable);
   const alive = vis.wasAlive;
   const add = (d, c, s, key) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); if (s) p.setAttribute('stroke', s), p.setAttribute('stroke-width', 6); if (key) p.dataset.c = key; svg.append(p); return p; };
-  for (const { c, d, hd } of ls) {
+  const addNodes = (a, b, color, c, cls = '') => {
+    if (ui.wireMode !== 'track') return;
+    for (const { x, y } of [a, b]) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      node.setAttribute('class', 'track-node' + cls);
+      node.setAttribute('cx', x);
+      node.setAttribute('cy', y);
+      node.setAttribute('r', '3.5');
+      node.setAttribute('fill', color);
+      node.dataset.traceC = c;
+      svg.append(node);
+    }
+  };
+  for (const { c, d, hd, a: start, b: end } of ls) {
     const [a, b] = c.split('>'), isSel = ui.cable === c, isMuted = mutedCable === c, dimCls = ui.cable && !isSel ? ' dim' : '';
     const role = modOf(a).role;
     add(d, 'shd' + dimCls, null, c);
     add(d, 'back' + (isSel ? ' sel' : '') + dimCls, null, c);
-    const main = add(d, 'cord-main ' + role + (isMuted ? ' muted' : '') + dimCls, COL[role === 'modu' ? 'mod' : role], c);
+    const color = COL[role === 'modu' ? 'mod' : role];
+    const main = add(d, 'cord-main ' + role + (isMuted ? ' muted' : '') + dimCls, color, c);
     cableMainMap.set(c, main);
     const fl = add(d, 'flow' + dimCls, null, c);
     if (!alive || isMuted) fl.style.opacity = '0';
     flows.push([fl, OUTS.indexOf(a), 0, 0, main]);
+    addNodes(start, end, color, c, (isMuted ? ' muted' : '') + dimCls);
     const selectCable = () => {
       const hadWild = !!wildCable;
       if (hadWild) wildCable = null;
@@ -2345,6 +2378,7 @@ function wires(ghost) {
       if (hadWild) { hearTaps(); return; }
       svg.classList.add('has-sel');
       svg.querySelectorAll('path[data-c]').forEach(q => { const on = q.dataset.c === c; q.classList.toggle('dim', !on && !q.classList.contains('hit')); if (q.classList.contains('back')) q.classList.toggle('sel', on); });
+      svg.querySelectorAll('.track-node').forEach(node => node.classList.toggle('dim', node.dataset.traceC !== c));
       cableNote();
     };
     const h = add(hd, 'hit', null, c);
@@ -2375,14 +2409,22 @@ function wires(ghost) {
   }
   for (const c of heardCables([])) { // straight over the top, so the other cables keep their lanes
     const [a, b] = c.split('>'), p = centre(a), q = centre(b), role = modOf(a).role;
-    const d = `M${p.x} ${p.y}Q${(p.x + q.x) / 2} ${Math.max(p.y, q.y) + 18} ${q.x} ${q.y}`;
+    const bay = $('patchBay');
+    const d = ui.wireMode === 'track' ? route(p, q, bay.offsetTop + bay.offsetHeight / 2, false)
+      : `M${p.x} ${p.y}Q${(p.x + q.x) / 2} ${Math.max(p.y, q.y) + 18} ${q.x} ${q.y}`;
     const isWild = wildCable?.c === c;
     add(d, 'back').dataset.traceC = c;
-    const main = add(d, 'cord-main ' + (isWild ? 'wild ' : 'tap ') + role, COL[role === 'modu' ? 'mod' : role]);
+    const color = COL[role === 'modu' ? 'mod' : role];
+    const main = add(d, 'cord-main ' + (isWild ? 'wild ' : 'tap ') + role, color);
     main.dataset.traceC = c;
     cableMainMap.set(c, main);
+    addNodes(p, q, color, c);
   }
-  if (ghost) add(`M${ghost[0].x} ${ghost[0].y}Q${(ghost[0].x + ghost[1].x) / 2} ${Math.max(ghost[0].y, ghost[1].y) + 18} ${ghost[1].x} ${ghost[1].y}`, '', COL.ink);
+  if (ghost) {
+    const [a, b] = ghost;
+    add(ui.wireMode === 'track' ? route(a, b, (a.y + b.y) / 2, false)
+      : `M${a.x} ${a.y}Q${(a.x + b.x) / 2} ${Math.max(a.y, b.y) + 18} ${b.x} ${b.y}`, '', COL.ink);
+  }
   pulseGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   pulseGroup.setAttribute('class', 'pulses');
   pulseGroup.setAttribute('pointer-events', 'none');
@@ -2594,7 +2636,7 @@ function dragJacks() {
       if (id && from && !moved && e.pointerId !== cablePointer && fits(from, id)) { tapped = true; quiet.add(from).add(id); startTap(e.pointerId, from, id, cablePointer); }
       return;
     }
-    if (e.target.closest('#cablePop,#wildPop,#wildBtn')) return;
+    if (e.target.closest('#cablePop,#wildPop,#wildBtn,#wireModeBtn')) return;
     if (id) quiet.delete(id);
     if (id && e.shiftKey && e.button === 0 && ui.armed && fits(ui.armed, id)) { quiet.add(id); bgDown = null; startTap(e.pointerId, ui.armed, id); return; }
     if (!j) {
@@ -2613,7 +2655,7 @@ function dragJacks() {
     lift(e);
     if (bgDown) {
       bgDown = null;
-      if (!e.target.closest('.jack,.hit,#cablePop,#wildPop,#wildBtn')) {
+      if (!e.target.closest('.jack,.hit,#cablePop,#wildPop,#wildBtn,#wireModeBtn')) {
         if (ui.armed) { arm(null); note(); }
         if (ui.cable) { clearMutedCable(); ui.cable = null; stopProbe(); wires(); }
       }
@@ -5903,6 +5945,9 @@ function renderDareBar() {
 /* ---------- Perform Stage & Reversible Live Master XY Filter ---------- */
 let perfXYDown = false, perfX = 0.72, perfY = 0.25, perfFilterOn = false;
 const wholeMix = (x, y) => ({ cut: 60 * 200 ** x, res: .08 + .82 * y });
+const cabPresets = { brake: { cut: 220, res: 0.42 }, wash: { cut: 4800, res: 0.78 } };
+let activeCabLever = null;
+const mixReadout = ({ cut, res }) => hz(cut) + ' · Peak ' + pct(res);
 const perfSlices = [], perfGhosts = []; // 3D perspective receding acoustic strata + fading filter sculpture traces
 let perfLastSlice = 0, perfLastGhost = 0;
 function syncPerfUI() {
@@ -5928,7 +5973,10 @@ function syncPerfUI() {
 function drawXY(c) {
   if (!c.clientWidth) return;
   const [g, w, h] = fit(c);
-  const x = 12 + perfX * (w - 24), y = h - 12 - perfY * (h - 24);
+  const cab = cabPresets[activeCabLever];
+  const nx = cab ? Math.log(cab.cut / 60) / Math.log(200) : perfX;
+  const ny = cab ? (cab.res - .08) / .82 : perfY;
+  const x = 12 + nx * (w - 24), y = h - 12 - ny * (h - 24);
   g.strokeStyle = tint(COL.mod, 60);
   g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
   g.beginPath(); g.arc(x, y, 11, 0, 2 * Math.PI); g.fillStyle = perfFilterOn ? COL.time : COL.mod; g.fill();
@@ -5936,8 +5984,7 @@ function drawXY(c) {
 }
 function drawPerfXY() { drawXY($('perfXY')); }
 function drawDeskXY() {
-  const { cut, res } = wholeMix(perfX, perfY);
-  $('deskMixVal').textContent = perfFilterOn ? hz(cut) + ' · Peak ' + pct(res) : 'Bypassed';
+  $('deskMixVal').textContent = perfFilterOn ? mixReadout(cabPresets[activeCabLever] || wholeMix(perfX, perfY)) : 'Bypassed';
   drawXY($('deskXY'));
 }
 // One performance surface at every screen size. Drafts exist only in the
@@ -6008,9 +6055,10 @@ performSurface = (() => {
     }
   }
   function values() {
+    if (activeCabLever) return 'Mix ' + mixReadout(cabPresets[activeCabLever]);
     const p = pad(), v = draft?.params || map(perfX, perfY);
     switch (instrument()) {
-      case 'mix': return perfFilterOn ? 'Mix ' + hz(v.cut) + ' · Peak ' + pct(v.res) : 'Whole mix · Bypassed';
+      case 'mix': return perfFilterOn ? 'Mix ' + mixReadout(v) : 'Whole mix · Bypassed';
       case 'drum': return 'Tone ' + hz(v.tone) + ' · Decay ' + v.decay.toFixed(2) + ' s';
       case 'trim': {
         if (!p || !smp[p.sid]) return 'Select a pad';
@@ -6108,6 +6156,7 @@ performSurface = (() => {
     if (!ui.playing && d.kind !== 'patch') send({ t: 'pad', i: d.index });
   }
   function discard(restore = true) {
+    releaseCabLever();
     clearTimeout(timer);
     const source = xySource, captured = pointer;
     xySource = null;
@@ -6158,6 +6207,7 @@ performSurface = (() => {
   function move(x, y, source) {
     const desk = source === deskCanvas;
     if (desk ? !studioDocked() : !active() || (padsMode && !pad() && target.value !== 'mix')) return;
+    releaseCabLever();
     xySource = source;
     perfX = clip(x); perfY = clip(y);
     const kind = desk ? 'mix' : instrument();
@@ -6166,7 +6216,7 @@ performSurface = (() => {
       remoteHost?.localMix();
       perfFilterOn = true;
       audio().then(() => {
-        if (perfFilterOn) send({ t: 'perf', on: true, ...params });
+        if (perfFilterOn && !activeCabLever) send({ t: 'perf', on: true, ...params });
       });
     } else {
       if (kind === 'patch' && !draft) bumpPatchGen();
@@ -6194,6 +6244,7 @@ performSurface = (() => {
     };
     surface.onpointerdown = e => {
       if (pointer !== null || e.button > 0 || (surface === deskCanvas && !studioDocked())) return;
+      releaseCabLever();
       e.preventDefault(); pointer = e.pointerId; xySource = surface; surface.setPointerCapture(pointer);
       startX = perfX; perfXYDown = true; audio(); drag(e);
     };
@@ -6214,6 +6265,57 @@ performSurface = (() => {
     };
     surface.onkeyup = e => {
       if (xySource === surface && e.key.startsWith('Arrow') && perfFilterOn && !ui.perfHold) { discard(); syncPerfUI(); }
+    };
+  }
+  const cabButtons = { brake: $('perfBrake'), wash: $('perfWash') };
+  let cabInput = null;
+  function releaseCabLever() {
+    if (!activeCabLever) return;
+    const button = cabButtons[activeCabLever], input = cabInput;
+    activeCabLever = cabInput = null;
+    button.setAttribute('aria-pressed', 'false');
+    if (typeof input === 'number' && button.hasPointerCapture?.(input)) button.releasePointerCapture(input);
+    if (!perfXYDown) {
+      perfFilterOn = false;
+      send({ t: 'perf', on: false });
+    }
+    readout();
+  }
+  function engageCabLever(kind, input) {
+    if (!active() || perfXYDown) return false;
+    if (activeCabLever !== kind || cabInput !== input) releaseCabLever();
+    activeCabLever = kind; cabInput = input;
+    cabButtons[kind].setAttribute('aria-pressed', 'true');
+    perfFilterOn = true;
+    remoteHost?.localMix();
+    audio().then(() => {
+      if (activeCabLever === kind && cabInput === input) send({ t: 'perf', on: true, ...cabPresets[kind] });
+    });
+    readout();
+    return true;
+  }
+  const cabKey = e => e.key === ' ' || e.key === 'Enter';
+  for (const [kind, button] of Object.entries(cabButtons)) {
+    button.onpointerdown = e => {
+      if (e.button === 0 && engageCabLever(kind, e.pointerId)) button.setPointerCapture?.(e.pointerId);
+    };
+    button.onpointerup = button.onpointercancel = button.onlostpointercapture = e => {
+      if (activeCabLever === kind && cabInput === e.pointerId) releaseCabLever();
+    };
+    button.oncontextmenu = e => e.preventDefault();
+    button.onkeydown = e => {
+      if (!cabKey(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) engageCabLever(kind, e.key);
+    };
+    button.onkeyup = e => {
+      if (!cabKey(e)) return;
+      e.preventDefault();
+      if (activeCabLever === kind && cabInput === e.key) releaseCabLever();
+    };
+    button.onblur = () => {
+      if (activeCabLever === kind && typeof cabInput === 'string') releaseCabLever();
     };
   }
   function releaseNotes() {
@@ -6375,6 +6477,7 @@ performSurface = (() => {
   addEventListener('blur', () => { releaseDesk(); if (active()) { releaseNotes(); endFill(); if (perfFilterOn) discard(); render(); } });
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    releaseCabLever();
     releaseDesk();
     if (active() && !ui.fxOpen && !projectDialog.open) { leave(); render(); }
   });

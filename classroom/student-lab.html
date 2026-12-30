@@ -67,7 +67,7 @@
 <div class="pic"><img class="shot " src="lab/06-filter.png" alt="The Filter screen. The dot has moved right, so more bright sound gets through" width="336" height="357" loading="lazy"></div></li><li class="step" id="step7">
 <div class="words"><h3><span class="num" aria-hidden="true">7</span>Give it its own pattern</h3><ol><li>Press <b>Patch on</b> so it changes to <b>Patch off</b>.</li><li>If the grid is hidden, press <b>Pattern</b>. Next to <b>Edit</b>, press <b>B</b>.</li><li>Press the first box in the <b>Sound 2</b> row.</li><li>Press <b>Play B</b> to hear it.</li></ol><p class="listen"><b>Listen for</b> busier drums with your bright sound.</p>
 <label class="did"><input type="checkbox" data-step="7"> Step 7 done</label></div>
-<div class="pic"><img class="shot " src="lab/07-patB.png" alt="Edit B and the first box of the Sound 2 row, both circled" width="467" height="282" loading="lazy"></div></li></ol></section>
+<div class="pic"><img class="shot " src="lab/07-patB.png" alt="Edit B and the first box of the Sound 2 row, both circled" width="467" height="282" loading="lazy"></div></li><li class="step strip" id="step7-junction"><div class="words"><h3>Playing, queued, editing</h3><p>Editing <b>B</b> never stops <b>A</b>. Cue a pattern below and it waits politely for the bar line, just like a railway switch waits for the train to clear.</p><div data-signal-demo="junction"></div></div></li></ol></section>
 <section class="panel part" id="song"><h2>Part 3: Make the song</h2><p class="lead">Steps 8 to 12. By the end you will have a one-minute sound file.</p><ol class="steps"><li class="step" id="step8">
 <div class="words"><h3><span class="num" aria-hidden="true">8</span>Open your song</h3><p>Press <b>Song</b> at the top.</p><p class="listen"><b>Look for</b> four parts. <b>Build</b> plays Pattern A and <b>Main</b> plays Pattern B, so both of your sounds are already in.</p>
 <label class="did"><input type="checkbox" data-step="8"> Step 8 done</label></div>
@@ -102,5 +102,6 @@ document.querySelectorAll('.puz').forEach(p=>p.querySelectorAll('.choice-btn').f
 document.querySelectorAll('.watch').forEach(b=>{const v=b.previousElementSibling;b.addEventListener('click',()=>{v.currentTime=0;v.play()});v.addEventListener('ended',()=>b.textContent='↻ Watch again')});
 document.querySelectorAll('video').forEach(v=>{v.addEventListener('play',()=>v.controls=true);v.addEventListener('ended',()=>v.controls=false)});const media=[...document.querySelectorAll('audio,video')];media.forEach(m=>m.addEventListener('play',()=>media.forEach(o=>o!==m&&o.pause())));
 </script>
+<script type="module" src="signal-diagrams.mjs"></script>
 </body>
 </html>
