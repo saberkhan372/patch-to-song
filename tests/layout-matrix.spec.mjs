@@ -275,7 +275,7 @@ for (const [width, height] of [
       await scan('30s');
       await p.tap('#back');
       if (width === 820 && height === 1180) {
-        await expect(p.locator('#tPads')).toBeHidden();
+        await expect(p.locator('#tPads')).toBeVisible();
         await expect(p.locator('#grid')).toBeVisible();
       } else if (width <= 1240) await p.tap('#tPads');
       await p.tap('#mSteps');
