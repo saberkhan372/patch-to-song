@@ -23,6 +23,18 @@ Remote controls one Mac engine. The speaker trial plays distinct clicks on separ
 
 Next, run [the two-speaker check](evaluation/remote-team/codex/SPEAKERS.md) on a Mac and iPad with an equidistant recorder. Measure the WAV locally. Record offset, drift, residual p95 and gaps before integrating instrument sync. For iPhone control only, follow [the wireless checklist](evaluation/remote-team/codex/WIRELESS.md).
 
+## Phase 5 interface review
+
+The route below the transport keeps Patch, Pattern, Song and Perform available at every width. On larger screens, hold a module heading to see its neighbours. Select a Song lane by name to follow that pad silently into Pattern or Perform. In Loop mode the large Perform display shows the programmed steps. In Song mode it uses the same part-relative playhead as the timetable.
+
+The visual pass covered Patch, Pattern, Song and Perform in Chrome at 1366×768, 820×1180 and 390×844. All 12 viewport checks and 335 Node tests passed. On portrait phones, Pattern starts with the step grid. Sound scrolls to the pad editor and tapping Pattern returns to the grid. The patch rack still pans horizontally.
+
+Double-click `Review instrument.command` on Mac to repeat the viewport checks with Chrome, Node and the installed Playwright dependencies. It uses isolated profiles and temporary local servers. Screenshots and diagnostic JSON go in a new timestamped folder under `review/`. Run `node --test tests/*.test.*` for the Node suite. The next check is physical iPad and phone Safari, especially touch gestures, browser chrome and audio recovery. The full browser regression suite was not run in this pass.
+
+## Drum Maker and musical diagrams
+
+The Drums button beside the keys opens 16 blendable drum voices with eight shaping settings. A drum can be sent to a pad, reopened, or used to fill the empty pads. The railway diagrams show pad hits, notes and control signals from the live music. The drums have been measured and tested but still need a listening pass, and the Stage diagrams need checking on a projector.
+
 ## Personal music
 
 A clone contains code and synthetic tests. Songs, recordings and browser storage stay on the original computer. Export each important project through My projects → Export file, transfer the .patchsong file privately, and import it on the new device. Song links omit full-mix audio. See [handoff checklist](evaluation/device-readiness/README.md).

@@ -57,12 +57,7 @@ button:disabled{opacity:.38;cursor:default;filter:none;box-shadow:none}
 
 /* Top single-row locomotive-iron hardware transport masthead */
 header{position:relative;background:var(--s-bench);color:var(--s-bench-ink);padding:5px max(12px,1.2vw);border-bottom:var(--w-datum) solid #0D1013;box-shadow:inset 0 -1px 0 rgba(244,200,59,.36);flex:none;flex-wrap:nowrap!important;gap:6px!important;min-height:52px}
-/* Two-line AAR running head: tracked ivory title over a warm brass italic serif view subtitle */
-header h1{margin-right:2px;white-space:nowrap;display:flex;flex-direction:column;justify-content:center;line-height:1.02;letter-spacing:.01em;color:var(--s-bench-ink)}
-header h1::after{content:"Modular Rack";display:block;font:600 10.5px/1.15 var(--font-manual);font-style:italic;letter-spacing:.05em;color:#F0CA5E;white-space:nowrap}
-body[data-view=pads] header h1::after{content:"Pattern Schedule"}
-body[data-view=song] header h1::after{content:"Song Timetable"}
-body[data-view=perform] header h1::after{content:"Perform Stage"}
+header h1{white-space:nowrap;color:var(--s-bench-ink);letter-spacing:-.025em;margin-right:6px}
 header button,header select{min-height:40px;padding:0 10px;white-space:nowrap;font-weight:600;background:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line);box-shadow:0 2px 0 #0D1013}
 /* Phase 5 subtraction: quiet secondary masthead tools so Play, Views, and Presets command the eye */
 header #dareBtn,header #wideBtn,header #undo,header #earBtn,header details.more summary{background:transparent;color:var(--s-bench-soft);border-color:rgba(181,191,199,.22);box-shadow:none}
@@ -102,7 +97,7 @@ header .tempo input::-webkit-slider-thumb{background:var(--time);border-color:#1
 #preset{max-width:118px;font-size:var(--t2)}
 #cue{display:flex}#cue button{padding:0 8px;min-width:32px}
 [data-view=song] #cue,[data-view=song] #preset,[data-view=perform] #cue,[data-view=perform] #preset{display:none}
-#tPads{display:none}
+
 .seg button.queued{box-shadow:inset 0 0 0 2px var(--time-edge);animation:queued .6s steps(2,jump-none) infinite alternate}@keyframes queued{to{background:var(--time)}}
 
 /* Dropdown hardware menus */
@@ -147,7 +142,7 @@ body.hidevals #scaleSel{visibility:hidden}
 /* Main musical workspace */
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.92fr) minmax(0,1fr);gap:0 16px;padding:5px max(12px,1.2vw) 4px;background:var(--s-field)}
 body.wide-rack main{grid-template-columns:minmax(0,1fr)}
-body.wide-rack #tPads{display:block}
+
 body.wide-rack:not([data-view=pads]) #right{display:none}
 body.wide-rack[data-view=pads] #stage{display:none}
 main>div{overflow:auto;padding:2px 2px 3px;display:flex;flex-direction:column;gap:7px;min-height:0}
@@ -828,8 +823,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 }
 @media(max-width:1240px){
   main{grid-template-columns:minmax(0,1fr)}
-  header h1,#wideBtn{display:none} /* keep outranking the two-line running head's own display */
-  #tPads{display:block}
+  header h1,#wideBtn{display:none}
+
   [data-view=pads] #stage>section{display:none}
   [data-view=pads] #stage{flex:none;overflow:visible;padding-bottom:0;display:none}
   body:not([data-view=pads]) #right{display:none}
@@ -843,7 +838,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #preset{max-width:96px}
   #dareBtn{display:none}
 }
-@media(max-height:756px){
+@media(max-height:800px){
   #patJunction{height:32px}
   header{min-height:46px;padding-block:3px}
   header button,header select,details.more summary{min-height:36px;height:36px;line-height:34px}
@@ -873,7 +868,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #play{min-width:78px}#live{min-width:60px}#dareBtn{display:none}
   .tempo input{width:34px}#cue .patlbl{display:none}
   #cue button{min-width:24px;padding:0 5px}
-  #viewSeg button{padding:0 6px}
   #rowTop{flex:0 1 196px;min-height:172px;grid-template-columns:1.5fr 1.25fr .95fr}
   #rowBot{flex:0 1 224px;min-height:204px}
   #patchBay{flex:1 1 56px;min-height:40px}
@@ -914,7 +908,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   body[data-view=patch]:not(.wide-rack) main{grid-template-rows:minmax(0,1.06fr) minmax(0,1fr);row-gap:6px}
   body[data-view=patch]:not(.wide-rack) #patJunction{height:30px}
   body[data-view=patch]:not(.wide-rack) #right{display:flex}
-  body[data-view=patch]:not(.wide-rack) #tPads{display:none}
+
 }
 @media(prefers-reduced-motion:reduce){.mod,.mod canvas,.mod h3::before,#wires .cord-main,#wires .flow,#dareBar,#dareOrb{transition:none!important}.mod.landed{animation:none}.seg button.queued{animation:none;background:var(--time)}#capture.fading::after{animation-timing-function:steps(4)}.point,.pad.caught,.pad.preserved,.pad.shiver,.pad.rippled,#keepArcOverlay path{animation:none!important}.pad.shiver,.pad.rippled,.pad.preserved{filter:brightness(1.22)}.point{outline:3px solid var(--ink)}}
 @media(min-width:760px) and (min-height:757px) and (max-height:808px){
@@ -971,7 +965,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #axisLeft,#axisRight{top:50%;transform:translateY(-50%)}#axisLeft{left:4px}#axisRight{right:4px}
 #perfInfo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;min-height:44px}
 #perfHint{margin:0;font-weight:600}#shapeValues{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:650;color:#234a63}
-#perfNext{font-size:var(--t3);font-weight:650}
 #perfBar{flex-wrap:nowrap}
 #perfBar button{padding:0 10px}
 #perfCue button{min-width:38px}
@@ -984,7 +977,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  #perfBar{padding:4px;gap:4px}#perfBar button,.perfHead button{padding:0 5px;font-size:12px}
  #perfCue button{min-width:30px}#perfBar #perfFill{min-width:44px}#perfCover span{display:none}
  .perfHead{gap:4px}.perfHead h2{font-size:16px}.perfHead select{font-size:14px}
- .perfPanel{padding:7px}#performHands{gap:8px}#perfNext{font-size:0}
+ .perfPanel{padding:7px}#performHands{gap:8px}
 }
 @media(max-width:760px),(max-height:520px){
  [data-view=perform] #dareBtn,[data-view=perform] #earBtn,[data-view=perform] header h1,[data-view=perform] #takePill,[data-view=perform] .tempo{display:none}
@@ -1001,7 +994,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 }
 @media(max-width:650px) and (orientation:portrait){
  #performHands{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr 1fr;flex:3 0 363px}
- #perfBar{justify-content:space-between}#perfBar #perfNext{display:none}
+ #perfBar{justify-content:space-between}#perfBar>.grow{display:none}
  #perfBar #perfCue{flex:1}#perfCue button{min-width:26px;flex:1}
  #perfBar #perfFill{min-width:44px;flex:1 0 44px}#perfCover span{display:none}
  #perfBrake,#perfWash{flex:1 0 auto}
@@ -1031,8 +1024,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #playGrid button span{max-width:100%}
 #shapeTarget{flex-shrink:1}
 @media (max-width:540px){
- [data-view=perform] #viewSeg{order:3;flex:auto}
- [data-view=perform] #viewSeg button{flex:1}
  #perfBar button{font-size:12px;padding:0 5px}
  #perfBar{gap:4px}
  #perfBar #perfMode{min-width:38%}
@@ -1066,6 +1057,188 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  #perfBar{gap:3px}
  #perfInfo{min-height:42px}
 }
+
+/* A single route across the four workspaces. Keep timing gold and sound coral. */
+#rail{display:flex;flex:none;align-items:center;gap:clamp(12px,2vw,36px);padding:0 max(12px,1.2vw);background:var(--s-bench);color:var(--s-bench-ink);border-bottom:2px solid #0c1115}
+header.row{border-bottom:1px solid var(--s-bench-line);box-shadow:none}
+header.row>button:not(#play):not(#takePill):not([aria-pressed=true]),header.row select{border-color:transparent;box-shadow:none}
+header.row #cue{background:var(--s-gauge);border:none}
+header.row #cue .queued{color:var(--time);outline:1px dashed currentColor;outline-offset:-2px;box-shadow:none;animation:none}
+header.row #play{background:var(--s-bench-ink);color:var(--s-gauge);border-color:transparent}
+header.row #play[aria-pressed=true]{background:var(--time)}
+header.row #play::before{border-left-color:var(--s-gauge)}
+header.row #play[aria-pressed=true]::before{background:var(--s-gauge)}
+header.row :focus-visible,#rail :focus-visible{outline:2px solid var(--time);outline-offset:-2px}
+#viewSeg{display:flex;flex:0 1 450px}
+#viewSeg button{flex:1;position:relative;height:43px;min-height:0;padding:0 2px 12px;border:0;box-shadow:none;border-radius:0;background:none;color:var(--s-bench-soft);font-size:14px;font-weight:650;transform:none}
+#viewSeg button::before,#viewSeg button::after{content:"";position:absolute;bottom:9px;left:0;width:100%;height:2px;background:#84919b}
+#viewSeg button:first-child::before{left:50%;width:50%}
+#viewSeg button:last-child::before{width:50%}
+#viewSeg button::after{width:7px;height:7px;bottom:5px;left:50%;transform:translateX(-50%);border:2px solid #b7c3ca;border-radius:50%;background:var(--s-bench)}
+#viewSeg button:is(:hover,[aria-pressed=true]){color:var(--s-bench-ink)}
+#viewSeg button[aria-pressed=true]::after{background:var(--sound);border-color:var(--s-bench-ink);box-shadow:0 0 0 2px var(--s-bench)}
+#railPad,#railClock{display:flex;align-items:center;gap:10px;white-space:nowrap;font:600 13px var(--font-mono)}
+#railPad{flex:auto;overflow:hidden}
+#railNumber,.rname::before,.lanePad::before,.pad .pbot small,#playGrid.padMode small{font:700 11px var(--font-mono);letter-spacing:.03em}
+#railNumber{color:var(--sound);border-left:3px solid;padding-left:9px}
+#railName{font:600 14px var(--font-ui);overflow:hidden;text-overflow:ellipsis}
+#railClock{margin-left:auto;flex:none}
+#railNext{color:var(--time);border-bottom:1px dashed}
+#railEdit{color:var(--s-bench-soft)}
+#railBar{color:var(--s-bench-soft);min-width:7ch;text-align:right}
+#railBeats{display:flex;gap:3px}
+#railBeats i{width:16px;height:6px;background:#56646f}
+#railBeats i.lit{background:var(--time)}
+#railTrace{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 13px var(--font-mono);color:var(--s-bench-ink)}
+#railTrace:not([hidden]) + #railPad{display:none}
+#railTrace strong{color:var(--sound)}
+body.ear #railBeats{visibility:hidden}
+#wideBtn{flex:none}
+body[data-view=pads] #wideBtn{display:none}
+body[data-view=pads] main{grid-template-columns:minmax(0,1fr)}
+body[data-view=pads] #stage{display:none}
+#beatRuler{display:none}
+body[data-view=pads] .scroll.fill{grid-template-rows:auto 1fr}
+body[data-view=pads] #beatRuler{display:grid;grid-template-columns:var(--track-label) repeat(16,minmax(14px,1fr));gap:3px;color:var(--s-bench-soft);font:700 11px/21px var(--font-mono);min-width:340px;text-transform:uppercase;letter-spacing:.08em}
+#beatRuler span:not(:first-child){grid-column:span 4}
+#beatRuler span{border-left:2px solid var(--time);padding-left:7px}
+#beatRuler span:first-child{border:none}
+body[data-view=pads] #right{--track-label:clamp(78px,13vw,175px)}
+body[data-view=pads] #grid{grid-template-columns:var(--track-label) repeat(16,minmax(14px,1fr))}
+body[data-view=pads] #grid .rname::before,.lanePad::before{content:attr(data-track);margin-right:6px;color:var(--sound)}
+body[data-view=pads] #grid .rname.sel::before,.lanePad[aria-pressed=true]::before{color:inherit}
+#lanes .names{flex-basis:clamp(104px,9vw,145px)}
+.lanePad{padding:0 5px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t3);border:0;box-shadow:none;border-radius:3px;min-height:0;background:transparent}
+.lanePad::before{color:inherit}
+.lanePad:is(:hover,[aria-pressed=true]){box-shadow:inset 3px 0 var(--sound);background:var(--s-gauge);color:var(--s-bench-ink)}
+.cell.tracked{border-block:1px solid color-mix(in srgb,var(--sound) 60%,transparent);border-radius:0}
+.pad .pbot small,#playGrid.padMode small{font-variant-numeric:tabular-nums}
+#playGrid.padMode button.selected{outline-color:var(--sound)}
+#perfBar,#song>.row{border:0;border-radius:0;box-shadow:none;background:transparent}
+#song>.row>button:not([aria-pressed=true]):not(#addB),#perfBar>button:is(#perfFx,#perfCover):not([aria-pressed=true]){background:none;border-color:transparent;box-shadow:none}
+#song>.row>button:hover,#perfBar>button:hover{outline:1px solid var(--i-rule)}
+#rule:not(.drawing){border:0;border-left:3px solid var(--sound);border-radius:0;box-shadow:none}
+#patTools>button:not([aria-pressed=true]){box-shadow:none;background:transparent;border-color:var(--i-hair)}
+@media(min-width:1050px) and (min-height:630px){
+ body[data-view=pads] #right{display:grid;grid-template-columns:clamp(320px,29vw,480px) minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(210px,1fr);gap:6px 16px}
+ body[data-view=pads] #edit{grid-column:1;grid-row:1/-1;align-self:start}
+ body[data-view=pads] #edit canvas{height:clamp(96px,19vh,240px)}
+ body[data-view=pads] #right>:not(#edit){grid-column:2}
+ body[data-view=pads] #patJunction{grid-row:1;height:48px}
+ body[data-view=pads] #patTools{grid-row:2}
+ body[data-view=pads] #wanderBar{grid-row:3}
+ body[data-view=pads] #patStatus{grid-row:4}
+ body[data-view=pads] .scroll.fill{grid-row:5}
+}
+@media(max-width:980px){#railPad,#railTrace{display:none}#rail{justify-content:space-between}#railClock{font-size:12px;gap:7px}}
+@media(max-width:700px){#rail{gap:6px;padding-inline:5px}#railBeats,#railBar,#railEdit{display:none}#viewSeg button{font-size:12px}#railClock{font-size:11px;gap:4px}}
+@media(max-width:480px){#railClock{flex-direction:column;gap:1px;min-width:65px}#viewSeg button{font-size:11px}}
+@media(max-height:760px) and (pointer:fine){#viewSeg button{height:33px;font-size:12px}}
+@media(max-height:520px){#viewSeg button{height:30px;font-size:12px}#rail{border-bottom:0}}
+
+/* Fit a complete eight-track block beside the rack. */
+#soundJump{display:none}
+#m-osc:not(:has(#fmKnobs:not([hidden]))) .params.compact label.p>span:first-child{flex-direction:column;gap:0;align-items:center}
+#m-osc .params.compact label.p output{font-size:11px}
+#song .scroll.tall{scroll-padding-left:clamp(108px,9vw + 4px,149px)}
+@media(min-width:1241px) and (max-height:840px){
+ body:not([data-view=pads]) #right{gap:4px}
+ body:not([data-view=pads]) #edit{gap:4px;padding-block:5px}
+ body:not([data-view=pads]) #edit canvas{height:30px}
+ body:not([data-view=pads]) #grid{grid-auto-rows:minmax(18px,1fr);row-gap:2px}
+ body:not([data-view=pads]) #patTools{gap:3px}
+ body:not([data-view=pads]) #patTools>button{min-height:32px}
+}
+@media(min-width:1050px) and (min-height:630px){
+ body[data-view=pads] #edit .row{display:grid;grid-template-columns:repeat(3,1fr) auto}
+ body[data-view=pads] #pname{grid-column:span 2;width:100%}
+ body[data-view=pads] #edit .row>button:first-of-type{grid-column:span 2}
+ body[data-view=pads] #patJunction{height:clamp(54px,8vh,76px)}
+}
+@media(min-width:761px) and (min-height:700px){
+ #stageWrap{flex-basis:clamp(140px,22vh,310px)}
+}
+@media (any-pointer:coarse) and (min-width:800px) and (max-width:1240px) and (min-height:1150px) and (orientation:portrait){
+ body[data-view=patch]:not(.wide-rack) main{grid-template-rows:minmax(492px,1.21fr) minmax(370px,1fr)}
+ body[data-view=patch]:not(.wide-rack) #right{display:grid;grid-template-columns:minmax(290px,38%) minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(196px,1fr);gap:4px 10px}
+ body[data-view=patch] #edit{grid-column:1;grid-row:1/-1;align-self:start}
+ body[data-view=patch] #edit .params{grid-template-columns:repeat(3,minmax(0,1fr))}
+ body[data-view=patch] #drumSculpt{flex-wrap:wrap}
+ body[data-view=patch] #right>:not(#edit){grid-column:2}
+ body[data-view=patch]:not(.wide-rack) #patJunction{grid-row:1;height:40px}
+ body[data-view=patch] #patTools{grid-row:2}
+ body[data-view=patch] #wanderBar{grid-row:3}
+ body[data-view=patch] #patStatus{grid-row:4}
+ body[data-view=patch] .scroll.fill{grid-row:5}
+ body[data-view=patch] #grid{row-gap:2px;grid-auto-rows:minmax(21px,1fr)}
+ body[data-view=pads] #patJunction{height:66px}
+}
+@media(max-width:600px) and (orientation:portrait){
+ header.row{padding-inline:6px}
+ header.row .tempo{gap:3px}
+ body:is([data-view=patch],[data-view=pads]) header.row{display:grid;grid-template-columns:auto auto 1fr auto auto}
+ body:is([data-view=patch],[data-view=pads]) .tempo{grid-column:3/5}
+ body:is([data-view=patch],[data-view=pads]) #appMenu{grid-column:5;grid-row:1}
+ header.row .tempo{flex:1;min-width:92px}
+ header.row .tempo input{flex:1;min-width:32px}
+ header.row #cue{grid-column:1/3}
+ header.row #cue button{flex:1;min-width:28px}
+ header.row #preset{max-width:100%;width:100%}
+ body[data-view=pads] #undo{grid-column:4}
+ header.row #takePill{grid-column:1/-1;grid-row:3}
+ header.row>.grow{display:none}
+ body[data-view=perform] header.row #undo{margin-left:auto}
+ body[data-view=song] header.row #undo,body[data-view=song] header.row #earBtn{padding-inline:3px}
+ #rail #viewSeg button{font-size:12px}
+ /* Share one row with Keys / Steps and FX, retaining the full pad widths. */
+ body:not([data-view=perform]) #deck{position:relative}
+ body:not([data-view=perform]) #capture{position:absolute;top:calc(100% + 1px);left:139px;right:128px;z-index:1;min-height:44px;height:44px;min-width:0;padding:0 2px;font-size:13px;line-height:1.05}
+ #capture small{font-size:10px}
+ #tapeBar{min-height:42px;padding-block:2px}
+ #liveTape{height:34px}
+ body[data-view=patch] #patch,body[data-view=patch] .pan{flex:1 0 428px}
+ #rowTop{flex-basis:176px}
+ #rowBot{flex-basis:206px}
+ #patchBay{flex-basis:40px}
+ #patchBay>span{display:none}
+ #m-filter canvas,#m-env canvas,#m-fx canvas{min-height:28px}
+ .mod{padding-inline:6px}
+ .mod:not(.strip) .jacks{margin-inline:-8px}
+ .waves button{min-height:24px}
+ body[data-view=pads] #edit{order:1;flex:none}
+ body[data-view=pads] #edit details.more .menu{bottom:calc(100% + 5px);top:auto}
+ body[data-view=pads] #right{gap:4px;--track-label:72px}
+ body[data-view=pads] #soundJump{display:block;flex:none;min-height:28px;font-size:12px;padding-inline:8px}
+ body[data-view=pads] .scroll.fill{flex:1 0 258px}
+ body[data-view=pads] #edit{margin-top:18px}
+ body[data-view=pads] #grid .rname{padding-inline:4px;font-size:12px}
+ body[data-view=pads] #grid .rname::before{display:none}
+ body[data-view=pads] #patTools{gap:4px}
+ body[data-view=pads] #patTools>button{padding-inline:7px;font-size:12px;min-height:36px}
+ #song{gap:4px}
+ #song>.row{gap:2px}
+ #song>.row button{padding-inline:5px;min-height:30px}
+ #song #rule{font-size:11px;line-height:1.2;padding-block:3px}
+ #song .tall{min-height:338px}
+ #perfBar #perfBrake,#perfBar #perfWash{min-width:44px}
+}
+@media(min-width:375px) and (max-width:600px) and (orientation:portrait){
+ body[data-view=song] header.row{display:grid;grid-template-columns:90px 64px minmax(0,1fr) 40px 32px 38px;gap:2px!important}
+ body[data-view=song] header.row .tempo{min-width:0}
+ body[data-view=song] header.row .tempo input{min-width:24px}
+ body[data-view=song] header.row>button{padding-inline:2px}
+ body[data-view=song] header.row #takePill{grid-row:2}
+}
+@media(max-width:380px) and (orientation:portrait){
+ #perfBar{gap:2px}
+ #perfBar button{padding-inline:1px}
+ #perfBar #perfBrake,#perfBar #perfWash{min-width:38px}
+}
+@media(max-width:360px){
+ #handMode button{padding-inline:5px}
+ body:not([data-view=perform]) #capture{left:111px;font-size:12px}
+ header.row #appMenu{min-width:40px}
+}
 </style></head><body>
 <div id="penTip" aria-hidden="true" hidden></div><div id="penAim" aria-hidden="true" hidden></div>
 <header class="row">
@@ -1074,7 +1247,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  <button id="live" title="Hear the patch along with the pads">Patch on</button>
  <label class="tempo">BPM <input type="range" id="bpm" min="60" max="160"><output id="bpmO"></output></label>
  <div class="seg" id="cue" role="group" aria-label="Play or queue pattern"></div>
- <div class="seg" id="viewSeg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button><button id="tPerform">Perform</button></div>
  <select id="preset" aria-label="Load a patch"></select>
  <span class="grow"></span>
  <button id="takePill" hidden aria-label="Stop recording live take">● Stop 0:00</button>
@@ -1101,6 +1273,15 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <button id="reset">Start over</button>
  </div></details>
 </header>
+<div id="rail" aria-label="Instrument route" role="region">
+ <div class="stations" id="viewSeg" role="group" aria-label="View"><button id="tPatch">Patch</button><button id="tPads">Pattern</button><button id="tSong">Song</button><button id="tPerform">Perform</button></div>
+ <div id="railTrace" hidden></div>
+ <div id="railPad"><span id="railNumber"></span><span id="railName"></span></div>
+ <div id="railClock" role="group" aria-label="Transport position">
+  <span id="railPattern"></span><span id="railNext" title="Starts on the next bar" hidden></span><span id="railEdit" hidden></span>
+  <span id="railBar"></span><span id="railBeats" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+ </div>
+</div>
 <dialog id="projects" aria-labelledby="projectsTitle">
  <div class="row"><h2 id="projectsTitle">My projects</h2><span class="grow"></span><button id="closeProjects" aria-label="Close projects">Done</button></div>
  <p id="projectStatus" role="status"></p>
@@ -1151,7 +1332,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     <button id="perfFill" aria-pressed="false" disabled title="Hold through beat 4 for a fill. Let go to return to your pattern.">Fill</button>
     <button id="perfBrake" aria-pressed="false" title="Hold for an air-brake low-pass choke on the whole mix. Let go to release.">Brake</button>
     <button id="perfWash" aria-pressed="false" title="Hold for a bright resonant steam-wash sweep on the whole mix. Let go to release.">Wash</button>
-    <span id="perfNext" class="grow"></span>
+    <span class="grow"></span>
     <button id="perfCatch">Catch</button>
     <button id="perfFx" aria-controls="fxBay" aria-expanded="false">Pad FX</button>
     <button id="perfRec" aria-pressed="false">Record audio</button>
@@ -1186,8 +1367,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <div id="patJunction" aria-label="Pattern block junction" hidden></div>
   <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><button id="fxStepBrush" aria-pressed="false" title="Tap steps to throw just those hits into Pad FX (or Alt-click any step)">FX step</button><button id="wanderBtn" aria-pressed="false" title="Gently wander this pattern while protecting beats 1 and 3 (Keep or Go back without Undo spam)">Wander</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
   <div id="wanderBar" hidden role="region" aria-label="Pattern Wander"><span>Wander</span><input type="range" id="wanderAmt" min="0" max="100" step="5" value="35" aria-label="Wander amount"><output id="wanderO">35%</output><button id="wanderSeedBtn" type="button">Another</button><button id="wanderKeep" type="button" class="keep">Keep</button><button id="wanderBack" type="button">Go back</button></div>
-  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button></div>
-  <div class="scroll fill"><div id="grid"></div></div>
+  <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button><button id="soundJump" aria-controls="edit">Sound ↓</button></div>
+  <div class="scroll fill"><div id="beatRuler" aria-hidden="true"><span>Track</span><span>1</span><span>2</span><span>3</span><span>4</span></div><div id="grid"></div></div>
  </div>
  <div id="studioDesk" aria-label="Studio desk">
   <div id="studioFxSlot"></div>

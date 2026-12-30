@@ -959,6 +959,10 @@ function stop(capped) {
   transport(); pattern();
 }
 function view(v) {
+  if (v !== ui.view) {
+    $('stage').scrollTop = 0;
+    $('right').scrollTop = 0;
+  }
   if (v !== ui.view) traceModule(null);
   endTaps();
   if (ui.view === 'perform' && v !== ui.view) performSurface.leave();
@@ -974,6 +978,32 @@ function transport() {
   $('live').textContent = ui.live ? 'Patch on' : 'Patch off'; $('live').setAttribute('aria-pressed', ui.live);
   $('bpm').value = S.bpm; $('bpmO').textContent = S.bpm;
   renderCatch(); syncPerfUI();
+  syncRail();
+}
+
+// The route follows the running transport even when the player changes views.
+const trackNumber = i => String(i + 1).padStart(2, '0');
+function syncRailPad() {
+  $('railNumber').textContent = 'PAD ' + trackNumber(ui.pad);
+  $('railName').textContent = S.pads[ui.pad]?.name || 'Empty';
+  document.querySelectorAll('.lanePad').forEach((b, i) => b.setAttribute('aria-pressed', i === ui.pad));
+  document.querySelectorAll('#lanes .cell').forEach(c => c.classList.toggle('tracked', +c.dataset.r === ui.pad));
+}
+function syncRail() {
+  const { playing, mode, playPat, queued, snap } = ui;
+  const live = playing && snap?.playing && snap.mode === mode && snap.step >= 0;
+  const song = playing ? mode === 'song' : ui.view === 'song' || (ui.view === 'perform' && ui.perfMode === 'song');
+  const current = song && !playing ? S.song[0]?.pat ?? playPat : playPat;
+  $('railPattern').textContent = (playing ? 'Now ' : 'Ready ') + 'ABCD'[current];
+  const next = playing && !song ? queued : null;
+  $('railNext').hidden = next == null;
+  $('railNext').textContent = next == null ? '' : 'Next ' + 'ABCD'[next];
+  const separateEdit = playing && ui.editPat != null && ui.editPat !== current;
+  $('railEdit').hidden = !separateEdit;
+  $('railEdit').textContent = separateEdit ? 'Editing ' + 'ABCD'[ui.editPat] : '';
+  $('railBar').textContent = live ? 'Bar ' + trackNumber(snap.bar) : song ? 'Song' : 'Loop';
+  const beat = live && !ui.ear ? Math.floor(snap.step % 16 / 4) : -1;
+  Array.from($('railBeats').children).forEach((mark, i) => mark.classList.toggle('lit', i === beat));
 }
 
 /* ---------- capture & inline rewind ---------- */
@@ -1610,7 +1640,8 @@ function drawLiveTape(snap) {
   const peaks = snap && snap.tape;
   if (!peaks || !snap.tapeHas) {
     g.font = `600 11px ${COL.fontUI}`;
-    g.fillStyle = COL.hair; g.fillText('Press Play. The last 8 seconds roll past here. Grab them.', 8, h / 2 + 4);
+    const hint = w < 340 ? 'Press Play. Drag to loop the last 8s.' : 'Press Play. The last 8 seconds roll past here. Grab them.';
+    g.fillStyle = COL.hair; g.fillText(hint, 8, h / 2 + 4, Math.max(1, w - 16));
     return;
   }
   const n = peaks.length;
@@ -1953,6 +1984,23 @@ function renderTraceWires() {
     p.classList.toggle('trace-dim', !!activeTrace && !on);
   });
 }
+// Only label direct neighbours. A graph can fan out or feed back into itself.
+function showTraceStops(root, cables) {
+  const strip = $('railTrace');
+  strip.hidden = !root;
+  if (!root) return;
+  const name = id => MODS.find(m => m.id === id)?.name || id;
+  const from = new Set(), to = new Set();
+  for (const wire of cables) {
+    const [a, b] = wire.split('>').map(port => port.split('.')[0]);
+    if (a === root) to.add(name(b));
+    if (b === root) from.add(name(a));
+  }
+  strip.replaceChildren(from.size ? [...from].join(' + ') + ' → ' : '',
+    el('strong', { textContent: name(root) }),
+    to.size ? ' → ' + [...to].join(' + ') : '');
+  strip.title = strip.textContent;
+}
 function traceModule(root) {
   if (root != null && !MODS.some(m => m.id === root)) return;
   clearTimeout(traceTimer);
@@ -1966,6 +2014,7 @@ function traceModule(root) {
     $('m-' + id).classList.toggle('trace-dim', !!activeTrace && !on);
   }
   renderTraceWires();
+  showTraceStops(root, activeTrace?.cables);
   $('patchBay').firstElementChild.textContent = activeTrace ? `TRACE · ${activeTrace.summary}` : 'Patch bay';
   if (activeTrace) say(`Tracing ${activeTrace.summary}`);
   pushStage(true);
@@ -2975,6 +3024,7 @@ function padStatusBadge(p) {
   return el('span', { className: 'pbadge sock', title: 'Living sound — remembers its patch and can Ripple' });
 }
 function pads() {
+  syncRailPad();
   const t = target();
   renderCatch();
   padCanvases.length = 0;
@@ -3660,7 +3710,6 @@ function musicFeed(n = ui.snap) {
 }
 let lastJunctionMusic = 0;
 function syncPatJunction() {
-  if (!patJunction) return;
   const { playing, mode, playPat: current, queued, editPat: editing, snap } = ui;
   const step = playing && snap?.playing ? snap.step % 16 : -1;
   const fill = playing && $('deskFill').getAttribute('aria-pressed') === 'true';
@@ -3670,7 +3719,8 @@ function syncPatJunction() {
       old.editing === editing && old.step === step && old.fill === fill) return;
   junctionState = { playing, mode, current, queued: queued ?? null, editing, step, fill };
   if (live) lastJunctionMusic = now;
-  patJunction.update({ ...junctionState, music: playing ? musicFeed() : null });
+  syncRail();
+  patJunction?.update({ ...junctionState, music: playing ? musicFeed() : null });
 }
 function patternChrome() {
   syncGrooveUI();
@@ -3699,7 +3749,7 @@ function patternChrome() {
       $('editLock').onclick = () => { ui.editLock = !ui.editLock; patternChrome(); say(ui.editLock ? `Locked editor on Pattern ${patL}.` : `Editor now follows the playing pattern.`); };
     }
     if (mismatch) $('patWarn').replaceChildren(`Hearing ${playL}`, btn(`Play ${patL}`, () => launchPat(ui.editPat)), btn(`Follow ${playL}`, () => { ui.editLock = false; ui.editPat = ui.playPat; pattern(); }));
-    else if ($('patHint')) $('patHint').textContent = ui.editLock ? `Locked on Pattern ${patL}` : (ui.playing && ui.mode === 'loop' ? `Pattern ${patL} · follows Play` : `Pattern ${patL} · tap steps or drag up for accent`);
+    else if ($('patHint')) $('patHint').textContent = ui.editLock ? `Locked on Pattern ${patL}` : (ui.playing && ui.mode === 'loop' ? `Pattern ${patL} · follows Play` : `${patL} · Tap a step or drag up to accent`);
     $('copyP').textContent = 'Copy to ' + 'ABCD'[(ui.editPat + 1) % 4];
     const hsSync = $('handPatSync');
     if (hsSync) {
@@ -3715,6 +3765,7 @@ function drawPattern() {
   const k = [];
   for (let r = 0; r < 8; r++) {
     const rn = el('button', { textContent: S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1), className: 'rname' + (S.pads[r] ? '' : ' dim') + (r === ui.pad ? ' sel' : ''), title: `Select pad ${r + 1}` });
+    rn.dataset.track = trackNumber(r);
     rn.onclick = () => hit(r);
     k.push(rn);
     for (let s = 0; s < 16; s++) {
@@ -3879,17 +3930,21 @@ function drawSong() {
   S.song.forEach((_, i) => drawPart(i, timetable?.parts[i]));
 }
 let songAt = -1;
+function partProgress(snap, index) {
+  let bar = snap.bar;
+  for (let k = 0; k < index; k++) bar -= S.song[k].bars;
+  return Math.max(0, Math.min(1, (bar + snap.step % 16 / 16) / S.song[index].bars));
+}
 function songHead(n) { // the playhead crosses the part that is playing
   const i = n.playing && n.mode === 'song' ? n.block : -1, b = S.song[i], was = songAt; songAt = b ? i : -1;
   if (was >= 0 && was !== songAt) { const old = $('blk' + was)?.querySelector('.phead'); if (old) old.hidden = true; }
   if (!b || ui.view !== 'song') return;
   const box = $('blk' + i), head = box?.querySelector('.phead'); if (!head) return;
-  let before = 0; for (let k = 0; k < i; k++) before += S.song[k].bars;
   head.hidden = false;
-  head.style.left = Math.max(0, Math.min(1, (n.bar - before + n.step % 16 / 16) / b.bars)) * 100 + '%';
+  head.style.left = partProgress(n, i) * 100 + '%';
   if (was === songAt || paint) return;
   // follow the song only if the part that just ended was on screen, so scrolling away to edit stays put
-  const view = $('lanes').parentElement, v = view.getBoundingClientRect(), left = v.left + 84, on = e => { const r = e?.getBoundingClientRect(); return !!r && r.right > left + 8 && r.left < v.right - 8; };
+  const view = $('lanes').parentElement, v = view.getBoundingClientRect(), left = $('lanes').firstElementChild.getBoundingClientRect().right + 3, on = e => { const r = e?.getBoundingClientRect(); return !!r && r.right > left + 8 && r.left < v.right - 8; };
   const r = box.getBoundingClientRect(); if ((was < 0 || on($('blk' + was))) && (r.right > v.right || r.left < left)) view.scrollBy({ left: r.left - left, behavior: calm ? 'auto' : 'smooth' });
 }
 function keyNote() { // say plainly what a key change leaves alone
@@ -3903,7 +3958,19 @@ function drawParts() {
   const mine = S.pads.some(p => p && !isKitDrumPad(p));
   $('rule').replaceChildren('The song plays only your pads. ', mine ? keyNote() || 'Each strip shows every hit. Tap or drag across a row to mute it.' : el('b', { textContent: 'Your patch is not on a pad yet, so catch it first or it will be missing here.' }));
   if (ui.draw) $('rule').replaceChildren(...drawBar()); $('rule').classList.toggle('drawing', !!ui.draw);
-  const names = el('div', { className: 'names' }, el('span'), ...S.pads.map((p, i) => el('span', { textContent: p ? p.name : 'Pad ' + (i + 1), className: p ? '' : 'dim' })));
+  const names = el('div', { className: 'names' }, el('span'), ...S.pads.map((p, i) => {
+    const label = p?.name || 'Empty';
+    const b = btn(label, () => {
+      // Follow an instrument without auditioning it or changing the mix.
+      ui.pad = i;
+      pads(); edit();
+    });
+    b.className = 'lanePad';
+    b.dataset.track = trackNumber(i);
+    b.title = 'Select pad ' + (i + 1) + ' · ' + label;
+    b.setAttribute('aria-label', b.title);
+    return b;
+  }));
   $('lanes').replaceChildren(names, ...S.song.map((b, i) => {
     const ch = f => () => { f(); sync('all'); commit(); song(); };
     const keyed = !!b.tr || S.pads.some((p, r) => S.pats[b.pat][r] && SongEngine.follows(p));
@@ -3930,7 +3997,7 @@ function drawParts() {
       box.append(c);
     }
     return box; }));
-  drawSong();
+  syncRailPad(); syncRail(); drawSong();
 }
 
 /* ---------- guide & predict-then-repair challenges ---------- */
@@ -5155,7 +5222,16 @@ $('fxBtn').onclick = openFxBay;
 $('pfxClose').onclick = () => closeFxBay(true);
 $('pfxOn').onclick = () => { dispatchFxAction({ type: 'toggleFx' }); say(S.fx.on ? `Pad FX on (${PAD_FX_META[S.fx.type].name}).` : 'Pad FX bypassed.'); };
 for (let t = 0; t < 4; t++) $('pfxT' + t).onclick = () => { dispatchFxAction({ type: 'setFxType', fxType: t }); say(`${PAD_FX_META[t].name} — ${PAD_FX_META[t].why}`); };
-$('tPatch').onclick = () => view('patch'); $('tPads').onclick = () => view('pads'); $('tSong').onclick = () => view('song'); $('tPerform').onclick = () => view('perform');
+$('tPatch').onclick = () => view('patch');
+$('tPads').onclick = () => {
+  if (ui.view !== 'pads') view('pads');
+  $('right').scrollTop = 0;
+};
+$('soundJump').onclick = () => {
+  $('edit').scrollIntoView({ block: 'end', behavior: calm ? 'instant' : 'smooth' });
+};
+$('tSong').onclick = () => view('song');
+$('tPerform').onclick = () => view('perform');
 $('dareBtn').onclick = () => ui.dare ? stopDare() : startDare('nervous');
 $('tryDare').onclick = () => { closeMenu(); startDare(ui.dare ? ui.dare.kind : 'nervous'); };
 $('coverBtn').onclick = exportCoverArt;
@@ -6238,7 +6314,6 @@ performSurface = (() => {
     $('perfHold').hidden = !mixMode;
     $('shapeKeep').hidden = $('shapeReset').hidden = mixMode;
     $('perfHold').setAttribute('aria-pressed', ui.perfHold);
-    $('perfNext').textContent = ui.queued != null ? 'Next bar · ' + 'ABCD'[ui.queued] : '';
     const full = useMix();
     $('perfCatch').textContent = full ? 'Catch mix' : 'Catch patch';
     $('perfCatch').disabled = !!ui.placing;
@@ -6507,7 +6582,10 @@ performSurface = (() => {
     if (padsMode === on) return;
     leave(true); // the other hand may be holding Fill
     padsMode = on;
-    if (on && !pad()) ui.pad = Math.max(0, S.pads.findIndex(Boolean));
+    if (on && !pad()) {
+      ui.pad = Math.max(0, S.pads.findIndex(Boolean));
+      pads(); edit();
+    }
     if (target.value !== 'mix') target.value = 'sound';
     render();
   }
@@ -6747,6 +6825,28 @@ function sampleTerrainSlice(snap, playing) {
   }
   return { pts, warmth: vis.warmth, edge: vis.edge, space: vis.space, lv, bass: vis.bass, bright: vis.bright, hit, lfo: playing && rackAudible ? (snap.v[2] || 0) : 0 };
 }
+// One bar of programmed hits, with the selected pad picked out on its own rail.
+function drawLoopRoute(g, w, snap) {
+  const rows = S.pats[ui.playPat], start = 20, stepWidth = (w - 40) / 16;
+  const now = snap?.playing && snap.mode === 'loop' ? snap.step % 16 : -1;
+  g.save();
+  for (let row = 0; row < 8; row++) {
+    if (!S.pads[row]) continue;
+    const y = 33 + row * 3;
+    g.fillStyle = row === ui.pad ? '#52606c' : '#28333b';
+    g.fillRect(start, y, w - 40, 1);
+    for (let s = 0; s < 16; s++) {
+      if (!(rows[row] >> s & 1)) continue;
+      g.fillStyle = row === ui.pad ? COL.sound : '#bdc9d1';
+      g.fillRect(start + s * stepWidth, y, stepWidth * .74, 2);
+    }
+  }
+  for (let s = 0; s < 16; s++) {
+    g.fillStyle = s === now ? COL.time : '#84919b';
+    g.fillRect(start + s * stepWidth, 29, s === now ? 3 : 1, s === now ? 29 : s % 4 ? 2 : 6);
+  }
+  g.restore();
+}
 function drawPerformStage(snap) {
   const c = $('stageCanvas'); if (!c || !c.clientWidth) return;
   const [g, w, h] = fit(c), now = performance.now();
@@ -6819,7 +6919,9 @@ function drawPerformStage(snap) {
     }
     return;
   }
-  if (S.song.length) {
+  if (ui.perfMode === 'loop') {
+    drawLoopRoute(g, w, snap);
+  } else if (S.song.length) {
     const tot = Math.max(1, bars()), py = 32, ph = 18;
     let x0 = 16, fullW = w - 32;
     S.song.forEach((b, idx) => {
@@ -6838,7 +6940,7 @@ function drawPerformStage(snap) {
         g.strokeStyle = b.mv[0] === 'v' ? COL.time : COL.mod; g.lineWidth = 1.6; g.stroke();
       }
       if (isNow && snap.bar != null) {
-        const bx = x0 + ((snap.bar + (snap.step % 16) / 16) / Math.max(1, b.bars)) * Math.max(2, bw - 3);
+        const bx = x0 + partProgress(snap, idx) * Math.max(2, bw - 3);
         g.strokeStyle = COL.time; g.lineWidth = 2;
         g.beginPath(); g.moveTo(bx, py - 2); g.lineTo(bx, py + ph + 2); g.stroke();
       }
@@ -7510,6 +7612,7 @@ import('./track-diagram.mjs').then(mod => {
   trackDiagramMod = mod;
   const container = $('patJunction');
   patJunction = mod.createCompactJunctionStrip(container, { interactive: true, onCue: i => launchPat(i), onEdit: editPattern });
+  junctionState = null;
   syncPatJunction();
   container.hidden = false;
 }).catch(() => {

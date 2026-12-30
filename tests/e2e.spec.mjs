@@ -728,14 +728,14 @@ test.describe('keyboard only and accessibility', () => {
       await expect(p.locator(':focus')).toHaveAccessibleName('Play or queue pattern ' + 'ABCD'[i]);
       await expect(p.locator(':focus')).toHaveAttribute('aria-pressed', String(i === 0));
     }
-    await tabSequence(p, ['#tPatch', '#tSong', '#tPerform', '#preset', '#dareBtn', '#wideBtn', '#earBtn', '#appMenu summary']);
+    await tabSequence(p, ['#preset', '#dareBtn', '#wideBtn', '#earBtn', '#appMenu summary']);
     await expect(p.locator(':focus')).toHaveAccessibleName('More tools and menu');
     await p.keyboard.press('Enter');
     await tabSequence(p, ['#myProjects', '#take', '#nudge', '#tryDare', '#tryCh']);
     await p.keyboard.press('Escape');
     await expect(p.locator('#tryCh')).toBeHidden();
-    await tabSequence(p, ['#seqMode', '#scaleSel', '#n0']);
-    await tabSequence(p, ['#scaleSel', '#seqMode', '#appMenu summary'], true);
+    await tabSequence(p, ['#tPatch', '#tPads', '#tSong', '#tPerform', '#seqMode', '#scaleSel', '#n0']);
+    await tabSequence(p, ['#scaleSel', '#seqMode', '#tPerform', '#tSong', '#tPads', '#tPatch', '#appMenu summary'], true);
   });
 
   test('all numeric scrubbers, Swing and Accent keep keyboard focus', async ({ page: p }) => {
@@ -1334,7 +1334,7 @@ test.describe('iPad rack and grid', () => {
   test('Portrait keeps the grid in reach and Shift-hover previews without editing', async ({page:p}) => {
     await expect(p.locator('#grid')).toBeInViewport({ratio:.99});
     await expect(p.locator('#mods')).toBeInViewport({ratio:.99});
-    await expect(p.locator('#tPads')).toBeHidden();
+    await expect(p.locator('#tPads')).toBeVisible();
     await p.tap('#tSong');
     await p.tap('#tPads');
     await expect(p.locator('#grid')).toBeVisible();
