@@ -46,6 +46,16 @@ Sound now moves through a diagram in every view.
 
 Held tracks and jumps are live controls. They are not saved with the song and do not change a catch of the patch. On screens narrower than 1050 px the Pattern grid has no signal buttons, and in a phone's Perform view they are small. Reduced motion keeps the diagrams still. Still to do: watch it on a real phone, iPad and projector.
 
+## Apple Pencil
+
+The Pencil guide is `classroom/ipad-lab.html`: five animated drawings of the moves (`classroom/ipad/gestures/`), six tutorials and clips recorded from the running app. The clips loop silently on screen, play with sound on request and can all be paused.
+
+Hovering now names the drum under the tip on the Drum Maker map and previews the desk mix pad. A resting palm is ignored on both while the tip is down. A palm that lands before the tip still counts as a touch on the map, unless iPadOS filters it first. Pads and keys always accept touches, so the other hand can play.
+
+Safari does not pass a squeeze or barrel roll to web pages. All Pencil tests use simulated pen input. Still to do: try the guide with a real Pencil, above all the palm and how hard students need to press.
+
+The Student Lab pictures and clips match the current design. The story pictures in `classroom/story/` still show the earlier one.
+
 ## Personal music
 
 A clone contains code and synthetic tests. Songs, recordings and browser storage stay on the original computer. Export each important project through My projects → Export file, transfer the .patchsong file privately, and import it on the new device. Song links omit full-mix audio. See [handoff checklist](evaluation/device-readiness/README.md).
