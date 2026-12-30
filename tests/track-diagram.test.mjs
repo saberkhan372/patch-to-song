@@ -17,6 +17,10 @@ import {
   computeJunctionLayout,
   computeSignalTrace,
   computeCompactJunctionLayout,
+  normalizeMusic,
+  createPatchMotion,
+  createJunctionMotion,
+  MUSIC_PAD_COUNT,
   TRACK_DIAGRAM_CSS,
 } from '../track-diagram.mjs';
 
@@ -1505,4 +1509,209 @@ test('the enlarged fill siding label still fits its plate inside the yard', () =
     layout.fillSiding.lamp.x + 8 + plateW <= YARD.fillRailX2,
     'the fill siding plate stays inside the siding rail',
   );
+});
+
+/* ========================================================================== *
+ * 11. Music in motion — pure model unit tests
+ * ========================================================================== */
+
+test('normalizeMusic returns null for missing or non-object input and sanitises malformed fields', () => {
+  assert.equal(normalizeMusic(undefined), null);
+  assert.equal(normalizeMusic(null), null);
+  assert.equal(normalizeMusic(42), null);
+  assert.equal(normalizeMusic('loud'), null);
+  assert.equal(normalizeMusic([]), null);
+
+  const m = normalizeMusic({
+    bpm: NaN,
+    step: 99,
+    bar: -3,
+    level: 5,
+    signals: {
+      'osc.out': 1.8,
+      'filter.out': -0.5,
+      'filter.in': 0.9,         // input port — ignored
+      'bogus.out': 0.7,         // unknown port — ignored
+      'amp.out': Infinity,      // non-finite — ignored
+    },
+    swing: {
+      'lfo.out': -2.5,
+      'osc.pitch': 0.5,         // input port — ignored
+      'env.out': 'nope',        // non-number — ignored
+    },
+    hits: [0, 2, 2, -1, 8, 1.5, '3', null],
+    pads: [
+      { name: 'Kick', bright: -1, length: 2 },
+      'bad',
+      { bright: NaN, length: 0.1 },
+    ],
+  });
+
+  assert.equal(m.bpm, null);
+  assert.equal(m.step, -1);
+  assert.equal(m.bar, null);
+  assert.equal(m.level, 1);
+  assert.deepEqual(m.signals, { 'osc.out': 1, 'filter.out': 0 });
+  assert.deepEqual(m.swing, { 'lfo.out': -1 });
+  assert.deepEqual(m.hits, [0, 2]);
+  assert.equal(m.pads.length, MUSIC_PAD_COUNT);
+  assert.deepEqual(m.pads[0], { name: 'Kick', bright: 0, length: 1 });
+  assert.equal(m.pads[1], null);
+  assert.deepEqual(m.pads[2], { name: '', bright: 0.5, length: 0.1 });
+  assert.equal(m.pads[7], null);
+});
+
+test('createPatchMotion launches staggered trains only for real signals and moves control beads', () => {
+  const layout = computePatchLayout({
+    playing: true,
+    cables: [
+      'seq.gate>env.gate',
+      'osc.out>filter.in',
+      'filter.out>amp.in',
+      'lfo.out>filter.mod',
+      'env.out>amp.mod',
+    ],
+  });
+  const motion = createPatchMotion();
+  motion.ingest({
+    cables: layout.cables,
+    playing: true,
+    music: {
+      bpm: 120,
+      step: 0,
+      signals: { 'seq.gate': 1, 'osc.out': 0.9, 'filter.out': 0, 'env.out': 0.7 },
+      swing: { 'lfo.out': -0.8 },
+    },
+  }, 0);
+
+  // At t=125ms, the hop-0 seq.gate train is halfway; filter.out had 0 signal so never spawns.
+  const f1 = motion.frame(125);
+  assert.equal(f1.present, true);
+  assert.equal(f1.active, true);
+  assert.equal(f1.cables.get('seq.gate>env.gate').trains.length, 1);
+  assert.equal(f1.cables.get('filter.out>amp.in').trains.length, 0, 'no train without a real signal');
+
+  // Control bead moves toward the LFO swing (-0.8 -> pos 0.1) and env signal (0.7 -> pos 0.7).
+  const f2 = motion.frame(400);
+  assert.ok(f2.cables.get('lfo.out>filter.mod').bead.pos < 0.25);
+  assert.ok(f2.cables.get('env.out>amp.mod').bead.pos > 0.6);
+});
+
+test('createPatchMotion settles and becomes idle when stopped or when music is removed', () => {
+  const layout = computePatchLayout({
+    playing: true,
+    cables: ['seq.gate>env.gate', 'osc.out>filter.in', 'lfo.out>filter.mod'],
+  });
+  const motion = createPatchMotion();
+  motion.ingest({
+    cables: layout.cables,
+    playing: true,
+    music: { bpm: 120, step: 0, signals: { 'seq.gate': 1, 'osc.out': 0.8 }, swing: { 'lfo.out': 0.9 } },
+  }, 0);
+  motion.frame(100);
+
+  // Stop playback
+  motion.ingest({
+    cables: layout.cables,
+    playing: false,
+    music: { bpm: 120, step: -1, signals: { 'seq.gate': 0, 'osc.out': 0 }, swing: { 'lfo.out': 0 } },
+  }, 100);
+
+  // Advance time until trains finish and weights/beads settle
+  let settled = null;
+  for (let t = 200; t <= 2000; t += 100) settled = motion.frame(t);
+  assert.equal(settled.playing, false);
+  assert.equal(settled.active, false, 'patch motion sleeps once settled after stop');
+  for (const line of settled.cables.values()) {
+    assert.equal(line.trains.length, 0);
+    assert.equal(line.weight, 0);
+  }
+
+  // Removing music clears immediately
+  motion.ingest({ cables: layout.cables, playing: false, music: null }, 2100);
+  const none = motion.frame(2116);
+  assert.equal(none.present, false);
+  assert.equal(none.active, false);
+});
+
+test('createPatchMotion honours reducedMotion with steady weights and no travelling trains', () => {
+  const layout = computePatchLayout({
+    playing: true,
+    cables: ['seq.gate>env.gate', 'osc.out>filter.in', 'lfo.out>filter.mod'],
+  });
+  const motion = createPatchMotion({ reducedMotion: true });
+  motion.ingest({
+    cables: layout.cables,
+    playing: true,
+    music: { bpm: 120, step: 0, signals: { 'seq.gate': 1, 'osc.out': 0.75 }, swing: { 'lfo.out': -0.9 } },
+  }, 0);
+  const f = motion.frame(100);
+  assert.equal(f.cables.get('seq.gate>env.gate').trains.length, 0);
+  assert.equal(f.cables.get('osc.out>filter.in').trains.length, 0);
+  assert.equal(f.cables.get('osc.out>filter.in').weight, 0.75);
+  assert.equal(f.cables.get('lfo.out>filter.mod').bead.pos, 0.5, 'control bead does not travel in reduced motion');
+  assert.equal(f.cables.get('lfo.out>filter.mod').weight, 0.9);
+  assert.equal(f.active, false, 'reduced motion settles in one frame without continuous animation');
+});
+
+test('createJunctionMotion spawns distinct pad wagons, travels queued points across beat 4, and sleeps when stopped', () => {
+  const pads = [
+    { name: 'Kick', bright: 0.1, length: 0.7 },
+    null,
+    { name: 'Hat', bright: 0.95, length: 0.05 },
+  ];
+  const motion = createJunctionMotion();
+  motion.ingest({
+    playing: true, current: 0, queued: 2,
+    music: { bpm: 120, step: 12, hits: [0, 2], pads },
+  }, 0);
+  // Duplicate hit within 110ms should not spawn a second wagon
+  motion.ingest({
+    playing: true, current: 0, queued: 2,
+    music: { bpm: 120, step: 12, hits: [0], pads },
+  }, 60);
+
+  const mid = motion.frame(250);
+  assert.equal(mid.wagons.length, 2);
+  assert.ok(mid.wagons[0].length > mid.wagons[1].length, 'kick is longer than hat');
+  assert.ok(mid.wagons[1].bright > mid.wagons[0].bright, 'hat is brighter than kick');
+  assert.ok(mid.wagons[0].x > 0 && mid.wagons[0].x < 1, 'wagons travel along the rail');
+  assert.ok(mid.points.phase > 0 && mid.points.phase < 1, 'queued points travel across beat 4');
+
+  // Step 15 near end of bar approaches lock
+  motion.ingest({
+    playing: true, current: 0, queued: 2,
+    music: { bpm: 120, step: 15, hits: [], pads },
+  }, 400);
+  const late = motion.frame(520);
+  assert.ok(late.points.phase > 0.9);
+
+  // Stop playback: wagons fade and loop becomes inactive
+  motion.ingest({
+    playing: false, current: 0, queued: null,
+    music: { bpm: 120, step: -1, hits: [], pads },
+  }, 600);
+  const stopped = motion.frame(900);
+  assert.equal(stopped.wagons.length, 0);
+  assert.equal(stopped.active, false);
+});
+
+test('createJunctionMotion honours reducedMotion by parking wagons and snapping points', () => {
+  const pads = [{ name: 'Kick', bright: 0.2, length: 0.8 }];
+  const motion = createJunctionMotion({ reducedMotion: true });
+  motion.ingest({
+    playing: true, current: 0, queued: 1,
+    music: { bpm: 120, step: 11, hits: [0], pads },
+  }, 0);
+  const beforeBeat4 = motion.frame(50);
+  assert.equal(beforeBeat4.wagons[0].x, null, 'wagons do not travel in reduced motion');
+  assert.equal(beforeBeat4.points.phase, 0, 'points stay at 0 before beat 4');
+  assert.equal(beforeBeat4.progress, null, 'no continuous progress interpolation');
+
+  motion.ingest({
+    playing: true, current: 0, queued: 1,
+    music: { bpm: 120, step: 12, hits: [], pads },
+  }, 200);
+  const onBeat4 = motion.frame(210);
+  assert.equal(onBeat4.points.phase, 1, 'points snap to locked on beat 4 in reduced motion');
 });

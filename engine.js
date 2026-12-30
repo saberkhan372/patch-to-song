@@ -184,6 +184,13 @@ class SongEngine {
         this.logEv({ t: 'key', deg: m.deg });
         break;
       case 'pad': this.hit(m.i); break;
+      case 'strike': { // a drum from Drum Maker that is not on a pad. Its place is below zero, so it can never be mistaken for one
+        if (!m.d?.length) break;
+        const pad = -1 - (m.slot | 0);
+        for (const v of this.voices) if (v.pad === pad) v.fade = v.fade || 1;
+        this.voices.push({ pad, d: m.d, pos: 0, a: 0, b: m.d.length, rate: (m.sr || this.sr) / this.sr, gain: m.gain ?? .9, send: 0, stepFx: false, fade: 0, age: 0, bus: null });
+        break;
+      }
       case 'fill': this.fillOn = !!m.on; break;
       case 'probe': this.probe = m.out == null ? -1 : OUTS.indexOf(m.out); break;
       case 'perf':
@@ -1024,8 +1031,8 @@ class SongEngine {
       this.sinceSnap = 0;
       const roll = (r, k) => { const o = new Float32Array(r.length); o.set(r.subarray(k)); o.set(r.subarray(0, k), r.length - k); return o; };
       this.emit({ t: 'snap', playing: this.playing, quiet: this.quiet > this.sr / 10, mode: this.mode, step: this.step, bar: this.bar, block: this.block, cur: this.cur, queued: this.queued,
-        v: Array.from(v), hits: this.voices.filter(q => q.age < sr / 10).map(q => q.pad),
-        padPos: this.voices.reduce((m, q) => { const sl = Math.max(1, q.b - q.a); m[q.pad] = Math.max(0, Math.min(1, (q.pos - q.a) / sl)); return m; }, {}),
+        v: Array.from(v), hits: this.voices.filter(q => q.pad >= 0 && q.age < sr / 10).map(q => q.pad),
+        padPos: this.voices.reduce((m, q) => { if (q.pad < 0) return m; const sl = Math.max(1, q.b - q.a); m[q.pad] = Math.max(0, Math.min(1, (q.pos - q.a) / sl)); return m; }, {}),
         loomPos: this.loom ? this.loom.pos / Math.max(1, this.loom.d.length) : -1,
         mixMeter: this.mixMeter,
         tape: roll(this.tapePeaks, this.tapeIdx), tapeSpin: this.tapeSpin, tapeHas: this.total > 1024,

@@ -14,3 +14,7 @@ See [remote design decisions](evaluation/remote-team/codex/DECISIONS.md). Earlie
 2026-12-28 — Use a shared Perform and Pocket surface with the existing engine. Evaluate real-time controls on current sounds first, then add two-operator FM inside the oscillator so a caught sound can still be reopened and rebuilt. Defer a separate phone app and additional engines.
 
 Keep the integrated prototype and both agent snapshots side by side on dev/remote-sync. A shared evaluation/package-lock.json replaces the original machine-specific dependency symlinks. The release files at the repository root stay independent of the trials.
+
+2026-12-29 — Build new drums from one shared recipe of eight settings instead of separate engines, so any drum can blend into any other and a song link carries only numbers. Changing how drum-voices.js sounds changes the drums in links already shared: raise its VERSION and keep the old version playable.
+
+2026-12-29 — Feed the railway diagrams from one `musicFeed()` in app.js, limited to about 15 updates a second and empty when nothing is sounding.

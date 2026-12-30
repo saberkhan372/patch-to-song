@@ -592,6 +592,30 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #pfxSends .num span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pfxSends .num.empty{opacity:.42;cursor:default}
 #pfxSends .num.hot{border-color:var(--sound);background:#FFF5F2}
+/* Drum Maker: 16 drums as stations, with every point between them playable */
+#drumBay{position:absolute;left:max(12px,1.2vw);right:max(12px,1.2vw);bottom:calc(100% + 6px);z-index:34;border-radius:var(--r-panel);background:var(--s-plate);color:var(--i-full);padding:10px 12px;box-shadow:0 -12px 36px rgba(20,25,30,.28),var(--plate-rule);border:2px solid var(--i-full);display:grid;gap:8px;overflow-y:auto;overscroll-behavior:contain;align-content:start}
+#drumBay[hidden]{display:none!important}
+#drumBay h2{text-transform:uppercase;letter-spacing:.11em;padding-bottom:2px;border-bottom:1.5px solid var(--i-full)}
+#dmHit{min-width:128px;font-weight:700;background:var(--s-gauge);color:var(--s-bench-ink);border-color:var(--s-gauge)}
+#dmWave{flex:1 1 90px;min-width:60px;height:36px;background:var(--s-gauge);border-radius:var(--r-screen)}
+#dmMap{position:relative;height:clamp(196px,30vh,290px);background:var(--s-gauge);border-radius:var(--r-screen);touch-action:none;cursor:crosshair;overflow:hidden;user-select:none;-webkit-user-select:none}
+#dmMap svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#dmMap path{fill:none;stroke:var(--sound);stroke-width:4;vector-effect:non-scaling-stroke;opacity:.62;stroke-linejoin:round}
+#dmMap path.noise{stroke-dasharray:2 6}#dmMap path.metal{stroke-dasharray:14 5}
+#dmMap .dmStop{position:absolute;transform:translate(-50%,-50%);width:14%;max-width:104px;min-height:48px;height:48px;padding:0;background:none;border:0;box-shadow:none;color:var(--s-bench-ink);touch-action:none;display:block}
+#dmMap .dmStop i{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:var(--s-gauge);border:4px solid var(--s-bench-ink)}
+#dmMap .dmStop[aria-pressed=true] i{background:var(--sound)}
+#dmMap .dmStop span{position:absolute;left:50%;top:calc(50% + 15px);transform:translateX(-50%);font-size:12px;line-height:1.05;font-weight:650;white-space:nowrap;background:var(--s-gauge);padding:0 3px;border-radius:2px}
+#dmPuck{position:absolute;width:28px;height:28px;margin:-14px;border-radius:50%;border:3px solid var(--sound);pointer-events:none;z-index:2}
+#dmKnobs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+#dmKnobs .num{min-height:40px;padding:3px 7px;min-width:0}
+#dmSay{flex:1;margin:0;font-size:var(--t3);font-weight:600;color:var(--soft)}
+#dmCatch{background:var(--sound);border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip);font-weight:700}
+#drumBtn{flex:0 0 auto;min-height:42px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--plate);color:var(--ink)}
+#drumBtn[aria-expanded=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+@media(pointer:coarse){#drumBay button:not(.dmStop){min-height:44px}}
+@media(max-width:760px){#drumBay{padding:7px 9px;gap:6px}#dmKnobs{grid-template-columns:repeat(4,minmax(0,1fr))}#dmWave{display:none}#dmMap{height:190px}#dmHit{flex:1 1 130px;min-width:0}#drumBay .row{gap:5px;flex-wrap:wrap}#drumBay .row button{padding:0 8px}#drumBay>.row:last-child{position:sticky;bottom:-7px;background:var(--s-plate);padding:4px 0 7px;margin-bottom:-7px;z-index:3}#dmSay{display:none}#dmCatch{flex:1}#drumBay h2{flex:1 1 calc(100% - 60px)}#dmClose{order:-1}#drumBay h2{order:-2}#dmMap .dmStop span{white-space:normal;text-align:center;font-size:11px}}
+@media(max-height:480px){#drumBay{position:fixed;inset:4px;bottom:4px;z-index:60;gap:4px;padding:5px 9px;grid-template-rows:auto minmax(170px,1fr) auto auto}#dmMap{height:auto}#dmKnobs{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}#dmKnobs .num{padding:2px 5px}#drumBay h2{flex:0 1 auto;order:0}#dmClose{order:0}#drumBay>.row{flex-wrap:nowrap}#handBar{gap:4px!important;padding-inline:8px!important}#handBar #drumBtn{padding:0 4px;font-size:12px}}
 #fxBtn{flex:0 0 auto;min-height:42px;min-width:46px;padding:0 10px;font-size:var(--t3);font-weight:700;background:var(--plate);color:var(--ink)}
 #fxBtn[aria-expanded=true]{background:var(--ink);color:var(--plate);border-color:var(--ink)}
 #fxBtn.hot:not([aria-expanded=true]){border-color:var(--sound-edge);box-shadow:0 2px 0 var(--sound-lip),inset 0 0 0 1px var(--sound)}
@@ -682,8 +706,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #handMode{flex:0 0 auto;background:#0F1316;border-color:var(--s-bench-line)}
 #handMode button{color:var(--s-bench-soft)}
 #handMode [aria-pressed=true]{background:var(--s-plate);color:var(--i-full)}
-#handBar #fxBtn{background:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line);box-shadow:0 2px 0 #0B0E11}
-#handBar #fxBtn[aria-expanded=true]{background:var(--s-plate);color:var(--i-full);border-color:var(--s-plate)}
+#handBar #drumBtn,#handBar #fxBtn{background:var(--s-bench-2);color:var(--s-bench-ink);border-color:var(--s-bench-line);box-shadow:0 2px 0 #0B0E11}
+#handBar #drumBtn[aria-expanded=true],#handBar #fxBtn[aria-expanded=true]{background:var(--s-plate);color:var(--i-full);border-color:var(--s-plate)}
 #keys{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
 #keys[hidden]{display:none!important}
 #keys button{background:var(--s-stock);color:var(--i-full);border:1.5px solid #0E1114;box-shadow:0 3px 0 #0B0E11,inset 0 1px 0 #fff;min-height:42px;padding:0;font-weight:700;line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -871,8 +895,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 @media(max-width:600px){
   #deck .pad{height:44px}
   #handBar{gap:4px 8px;padding:4px 8px 5px}
-  #handBar #fxBtn{margin-left:auto}
-  #handMode button,#handBar #fxBtn{min-height:30px;height:30px}
+  #handBar #drumBtn{margin-left:auto}
+  #handMode button,#handBar #drumBtn,#handBar #fxBtn{min-height:30px;height:30px}
   #keys,#handSteps{flex:1 0 100%;order:2;gap:3px}
   #keys button{min-height:44px}
   #handSteps button[data-hs]{min-height:32px}
@@ -1210,6 +1234,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <p id="pfxSay" aria-live="polite"></p>
   <div id="pfxSends" role="group" aria-label="Per-pad FX sends"></div>
  </div>
+ <div id="drumBay" hidden role="region" aria-labelledby="dmTitle">
+  <div class="row"><h2 id="dmTitle" tabindex="-1">Drum Maker</h2><button id="dmHit" title="Hear this drum again"><span id="dmName">Kick</span></button><canvas id="dmWave" aria-hidden="true"></canvas><button id="dmNew" title="Make a variation of this drum">Surprise</button><button id="dmBack" title="Return to the drum before this one">Back</button><button id="dmClose" aria-label="Close Drum Maker">×</button></div>
+  <div id="dmMap" role="group" aria-label="Drum map. Play a drum, or drag between drums to blend them."></div>
+  <div id="dmKnobs" role="group" aria-label="Drum settings"></div>
+  <div class="row"><p id="dmSay">Tap a drum. Drag between drums to blend them.</p><button id="dmKit" title="Fill the empty pads with drums in this style">Fill empty pads</button><button id="dmUpdate" hidden>Update pad</button><button id="dmCatch" title="Put this drum on the next empty pad">Drum</button></div>
+ </div>
  <div id="tapeSlot">
   <div id="placeBar" hidden class="row" aria-live="polite"></div>
   <div id="rippleBar" hidden class="row" aria-live="polite"></div>
@@ -1237,6 +1267,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   <div class="seg" id="handMode" role="group" aria-label="Performance bar mode"><button id="mKeys" aria-pressed="true">Keys</button><button id="mSteps" aria-pressed="false">Steps</button></div>
   <div id="keys" role="group" aria-label="Play the patch by hand"></div>
   <div id="handSteps" hidden role="group" aria-label="Selected pad 16 steps"></div>
+  <button id="drumBtn" aria-expanded="false" aria-controls="drumBay" title="Make and catch your own drums">Drums</button>
   <button id="fxBtn" aria-expanded="false" aria-controls="fxBay" title="Open collapsible Pad FX send bus (Sync Delay, Chorus, Phaser, Bitcrusher)">FX</button>
  </div>
 </div>
@@ -1246,5 +1277,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 </div>
 <script src="engine.js"></script>
 <script src="project-file.js"></script>
+<script src="drum-voices.js"></script>
 <script src="app.js"></script>
 </body></html>

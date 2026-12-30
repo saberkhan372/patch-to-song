@@ -325,3 +325,12 @@ test('FM sounds round-trip bit for bit in a version 2 file; everything else stay
   for (const [k, v] of [['ph', 2], ['env', 'x'], ['amt', null], ['up', 3]]) rejects(edit(file, (m) => { m.song.pads[3].recipe.st.fm[k] = v; }), 'invalid', /fm/, k);
   delete box.smp['fm-one'];
 });
+
+test('a drum from Drum Maker is checked before it is saved or opened', async () => {
+  const Voices = (await import('../drum-voices.js')).default, data = starter(), p = [...Voices.VOICES[0].p];
+  const using = (hit) => { const t = clone(data.s); t.pads[0] = { ...t.pads[0], patch: null, recipe: null, hit }; return { s: t, smp: data.smp }; };
+  const { data: { s: back } } = await decodeProject(await encodeProject(using({ v: 1, p, seed: 1 })));
+  assert.deepEqual(back.pads[0].hit, { v: 1, p, seed: 1 });
+  for (const hit of [{ v: 1, p: [0, 1], seed: 1 }, { v: 1, p: Array(8).fill(2), seed: 1 }, { v: 1, p: Array(8).fill(0.5), seed: -1 }, 'kick'])
+    await assert.rejects(async () => encodeProject(using(hit)), ProjectError);
+});

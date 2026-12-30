@@ -88,6 +88,10 @@ function sound(p, at, seen, found = {}) { // what a pad and a kept ancestor have
   obj(p, at); text(p.name, at + '.name'); seen.add(id(p.sid, at + '.sid')); maybe(p.aid, id, at + '.aid');
   maybe(p.patch, patch, at + '.patch', seen, found); maybe(p.recipe, recipe, at + '.recipe', seen, found); flag(p.changed, at + '.changed');
   if (p.drum != null) { int(obj(p.drum, at + '.drum').kit, at + '.drum.kit', 0, 99); int(p.drum.role, at + '.drum.role', 0, 2); }
+  if (p.hit != null) { // made in Drum Maker: eight settings and a seed rebuild it
+    int(obj(p.hit, at + '.hit').v, at + '.hit.v', 1, 99); int(p.hit.seed, at + '.hit.seed', 0, 2147483647);
+    list(p.hit.p, at + '.hit.p', 8, 8).forEach(x => num(x, at + '.hit.p', 0, 1));
+  }
 }
 function plain(v, at, depth = 0) { // nothing but ordinary JSON, all the way down, including parts this version does not know
   if (typeof v === 'number') { if (!Number.isFinite(v)) bad(at, 'is not a finite number'); return; }
