@@ -958,6 +958,7 @@ function stop(capped) {
   transport(); pattern();
 }
 function view(v) {
+  if (v !== ui.view) traceModule(null);
   endTaps();
   if (ui.view === 'perform' && v !== ui.view) performSurface.leave();
   if (v === 'perform' && v !== ui.view) performSurface.enter(ui.view);
@@ -1856,8 +1857,75 @@ function syncSpaceState() {
   if (mod) mod.classList.toggle('bypassed', !on);
   if (b) { b.textContent = on ? 'Bypass' : '+ Insert'; b.setAttribute('aria-pressed', on); b.title = on ? 'Remove Space from the audio path (1 Undo)' : 'Insert Space into the audio path (1 Undo)'; }
 }
+let trackDiagramMod, activeTrace, tracePointer, traceTimer;
+
+function fallbackSignalTrace(root, cables) {
+  const edges = cables.map(c => [c, ...c.split('>').map(port => port.split('.')[0])]);
+  const traced = new Set();
+  function walk(from, to) {
+    const seen = new Set([root]), queue = [root];
+    for (const mod of queue) {
+      for (const edge of edges) {
+        if (edge[from] !== mod) continue;
+        traced.add(edge[0]);
+        if (!seen.has(edge[to])) { seen.add(edge[to]); queue.push(edge[to]); }
+      }
+    }
+    return queue.slice(1);
+  }
+  const upstream = walk(2, 1), downstream = walk(1, 2);
+  const modules = [...new Set([root, ...upstream, ...downstream])];
+  const name = MODS.find(m => m.id === root).name;
+  return { root, modules, upstream, downstream, cables: [...traced], summary: `${name} · ${traced.size} ${traced.size === 1 ? 'cable' : 'cables'}` };
+}
+function renderTraceWires() {
+  const svg = $('wires'), cables = new Set(activeTrace?.cables);
+  svg.classList.toggle('tracing', !!activeTrace);
+  svg.querySelectorAll('path[data-c], path[data-trace-c]').forEach(p => {
+    const on = cables.has(p.dataset.c ?? p.dataset.traceC);
+    p.classList.toggle('trace-on', on);
+    p.classList.toggle('trace-dim', !!activeTrace && !on);
+  });
+}
+function traceModule(root) {
+  if (root != null && !MODS.some(m => m.id === root)) return;
+  clearTimeout(traceTimer);
+  if (root == null) tracePointer = null;
+  if (root == null && !activeTrace) return;
+  activeTrace = root == null ? null : (trackDiagramMod?.computeSignalTrace || fallbackSignalTrace)(root, heardCables());
+  $('mods').classList.toggle('tracing', !!activeTrace);
+  for (const { id } of MODS) {
+    const on = activeTrace?.modules.includes(id) ?? false;
+    $('m-' + id).classList.toggle('trace-on', on);
+    $('m-' + id).classList.toggle('trace-dim', !!activeTrace && !on);
+  }
+  renderTraceWires();
+  $('patchBay').firstElementChild.textContent = activeTrace ? `TRACE · ${activeTrace.summary}` : 'Patch bay';
+  if (activeTrace) say(`Tracing ${activeTrace.summary}`);
+  pushStage(true);
+}
+function startTraceHold(e) {
+  if (e.button !== 0 || tracePointer != null || e.target.closest('button, select, input, .seq-tools, .fx-btn, .srcbadge')) return;
+  const id = e.currentTarget.closest('.mod').id.slice(2);
+  tracePointer = e.pointerId;
+  if (e.shiftKey) traceModule(id);
+  else traceTimer = setTimeout(() => traceModule(id), 180);
+}
+function endTraceHold(e) {
+  if (tracePointer === e.pointerId) traceModule(null);
+}
+addEventListener('pointerup', endTraceHold, true);
+addEventListener('pointercancel', endTraceHold, true);
+addEventListener('blur', () => traceModule(null));
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || (!activeTrace && tracePointer == null)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  traceModule(null);
+}, true);
+
 function buildMods() {
-  const rowTop = el('div', { id: 'rowTop' }), bay = el('div', { id: 'patchBay' }, el('span', { textContent: 'Patch Bay' })), rowBot = el('div', { id: 'rowBot' });
+  const rowTop = el('div', { id: 'rowTop' }), bay = el('div', { id: 'patchBay' }, el('span', { textContent: 'Patch bay' })), rowBot = el('div', { id: 'rowBot' });
   $('mods').append(rowTop, bay, rowBot);
   for (const m of MODS) {
     const badge = (m.id === 'osc' || m.id === 'lfo') ? el('span', { className: 'srcbadge', id: 'src-' + m.id })
@@ -1868,6 +1936,7 @@ function buildMods() {
         ) : null;
     if (m.id === 'seq') { badge.querySelector('#scaleSel').setAttribute('aria-label', 'Scale'); badge.querySelector('#seqMode').setAttribute('aria-pressed', 'false'); }
     const h3 = badge ? el('h3', {}, m.name, badge) : el('h3', { textContent: m.name });
+    h3.onpointerdown = startTraceHold;
     const box = el('div', { className: `mod ${m.role} ${m.up ? 'up' : 'down'}${m.strip ? ' strip' : ''}`, id: 'm-' + m.id }, el('div', {}, h3, el('p', { textContent: m.say })));
     if (m.id === 'seq') { const st = el('div', { className: 'steps', id: 'steps' });
       for (let i = 0; i < 8; i++) { const r = el('input', { type: 'range', min: 0, max: 10, id: 'n' + i }); r.setAttribute('aria-label', `Note ${i + 1}`);
@@ -2272,8 +2341,10 @@ function wires(ghost) {
     const [a, b] = c.split('>'), p = centre(a), q = centre(b), role = modOf(a).role;
     const d = `M${p.x} ${p.y}Q${(p.x + q.x) / 2} ${Math.max(p.y, q.y) + 18} ${q.x} ${q.y}`;
     const isWild = wildCable?.c === c;
-    add(d, 'back');
-    cableMainMap.set(c, add(d, 'cord-main ' + (isWild ? 'wild ' : 'tap ') + role, COL[role === 'modu' ? 'mod' : role]));
+    add(d, 'back').dataset.traceC = c;
+    const main = add(d, 'cord-main ' + (isWild ? 'wild ' : 'tap ') + role, COL[role === 'modu' ? 'mod' : role]);
+    main.dataset.traceC = c;
+    cableMainMap.set(c, main);
   }
   if (ghost) add(`M${ghost[0].x} ${ghost[0].y}Q${(ghost[0].x + ghost[1].x) / 2} ${Math.max(ghost[0].y, ghost[1].y) + 18} ${ghost[1].x} ${ghost[1].y}`, '', COL.ink);
   pulseGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -2289,6 +2360,7 @@ function wires(ghost) {
     pulsePool.push([halo, core]);
   }
   svg.append(pulseGroup);
+  if (activeTrace) renderTraceWires();
   if (ui.cable) cableNote(); else if ($('cablePop')) $('cablePop').hidden = true;
   renderWildUI();
 }
@@ -3398,17 +3470,31 @@ function keepFocus(rebuild) { // rebuilding a list of controls must not drop a k
   if (!was || was.isConnected || !at || !at.id || (!kb && was.tagName === 'SELECT')) return;
   path.reduce((n, i) => n && n.children[i], $(at.id))?.focus?.({ preventScroll: true }); kbFocus = kb;
 }
+function editPattern(i) {
+  if (wander && wander.pat !== i) cancelWander();
+  ui.editPat = i;
+  if (!ui.playing) { ui.playPat = i; ui.editLock = false; }
+  else if (ui.mode === 'loop') ui.editLock = i !== ui.playPat;
+  pattern();
+}
+let patJunction, junctionState;
+function syncPatJunction() {
+  if (!patJunction) return;
+  const { playing, mode, playPat: current, queued, editPat: editing, snap } = ui;
+  const step = playing && snap?.playing ? snap.step % 16 : -1;
+  const fill = playing && $('deskFill').getAttribute('aria-pressed') === 'true';
+  const old = junctionState;
+  if (old && old.playing === playing && old.mode === mode && old.current === current && old.queued === (queued ?? null) &&
+      old.editing === editing && old.step === step && old.fill === fill) return;
+  junctionState = { playing, mode, current, queued: queued ?? null, editing, step, fill };
+  patJunction.update(junctionState);
+}
 function patternChrome() {
   syncGrooveUI();
+  syncPatJunction();
   keepFocus(() => {
     $('tabs').replaceChildren(el('span', { className: 'patlbl', textContent: 'Edit' }), ...'ABCD'.split('').map((n, i) => {
-      const b = btn(n, () => {
-        if (wander && wander.pat !== i) cancelWander();
-        ui.editPat = i;
-        if (!ui.playing) { ui.playPat = i; ui.editLock = false; }
-        else if (ui.mode === 'loop') ui.editLock = i !== ui.playPat;
-        pattern();
-      });
+      const b = btn(n, () => editPattern(i));
       b.id = 'tab' + i; b.setAttribute('aria-pressed', i === ui.editPat); b.setAttribute('aria-label', `Edit pattern ${n}`); return b;
     }));
     $('launch').replaceChildren(...'ABCD'.split('').map((n, i) => {
@@ -4441,7 +4527,7 @@ function renderCablePulses(now) {
     for (let i = cablePulses.length - 1; i >= 0; i--) {
       const p = cablePulses[i];
       if (now > p.t0 + p.dur) { cablePulses.splice(i, 1); continue; }
-      if (now >= p.t0 && active.length < pulsePool.length) active.push(p);
+      if (now >= p.t0 && active.length < pulsePool.length && (!activeTrace || activeTrace.cables.includes(p.cable))) active.push(p);
     }
   } else cablePulses.length = 0;
   for (let i = 0; i < pulsePool.length; i++) {
@@ -4466,6 +4552,8 @@ function renderCablePulses(now) {
 let lastStep = -2, lastBlk = -2, lastHits = '';
 function frame() {
   requestAnimationFrame(frame); const n = ui.snap, now = performance.now();
+  syncPatJunction();
+  if (activeTrace && now - lastStagePush > 1000) pushStage();
   renderCablePulses(now);
   if (!n) {
     updateAcousticIdentity(null);
@@ -6783,6 +6871,7 @@ function stageSnapshot() {
     fxType: PAD_FX_META[(S.fx || defaultPadFx()).type]?.name || 'FX',
     tags: [STAGE_WAVES[p.oscWave || 0] || 'Saw', STAGE_FILT[p.filtMode || 0] || 'Lowpass', fxPatched() ? STAGE_FX[p.fxMode || 0] : 'Dry'],
     cables,
+    trace: activeTrace ? { root: activeTrace.root, modules: activeTrace.modules, cables: activeTrace.cables, summary: activeTrace.summary } : null,
     players,
   };
 }
@@ -6902,10 +6991,19 @@ function refreshThemeTokens() {
   if (sl) drawSlicer();
   for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], ui.snap?.padPos?.[i] ?? null);
 }
-window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay, refreshThemeTokens };
+window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay, refreshThemeTokens, traceModule };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes'));
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(refreshThemeTokens);
+import('./track-diagram.mjs').then(mod => {
+  trackDiagramMod = mod;
+  const container = $('patJunction');
+  patJunction = mod.createCompactJunctionStrip(container, { interactive: true, onCue: i => launchPat(i), onEdit: editPattern });
+  syncPatJunction();
+  container.hidden = false;
+}).catch(() => {
+  patJunction = null;
+});
 all(); syncStudioDock(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   ui.ready = true;
   const sh = decodeSongUrl(location.hash), pz = !sh && decodePuzzle(location.hash);

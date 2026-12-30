@@ -209,11 +209,18 @@ const CSS = `
 
 /* Left thumb: Patterns A-D + momentary Fill */
 .p2s-remote .rm-cues{
+  position:relative;
   flex:1 1 0;min-height:0;
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   grid-template-rows:repeat(2,minmax(0,1fr));
   gap:8px;
+}
+.p2s-remote .rm-cues::before{
+  content:"";position:absolute;inset-inline:0;top:50%;height:8px;transform:translateY(-50%);
+  border-radius:4px;pointer-events:none;
+  background:linear-gradient(to bottom,#1E1A2250 0 1px,#1E1A2217 1px 7px,#1E1A2250 7px);
+  box-shadow:inset 0 1px 3px #1E1A2226,0 1px 0 #ffffffa0;
 }
 .p2s-remote .rm-cue{
   position:relative;
@@ -247,7 +254,7 @@ const CSS = `
 .p2s-remote .rm-cue.is-current .rm-cue-tag{color:var(--rm-time)}
 .p2s-remote .rm-cue.is-queued{
   background:#FFF7DA;color:var(--rm-ink);
-  border-color:var(--rm-time-edge);
+  border-style:dashed;border-color:var(--rm-time-edge);
   box-shadow:0 0 0 2px var(--rm-time),0 3px 0 var(--rm-time-edge);
   animation:p2s-rm-pulse 1.05s ease-in-out infinite;
 }
