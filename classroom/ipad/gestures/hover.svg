@@ -1,0 +1,54 @@
+<svg id="still" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img">
+  <title>An Apple Pencil tip stops just above the glass without touching while a dashed ring appears below it.</title>
+  <style>
+    .pencil {
+      animation: hover-poise 3.6s ease-in-out infinite;
+    }
+    .ring {
+      animation: hover-ring 3.6s ease-in-out infinite;
+    }
+    @keyframes hover-poise {
+      0%, 100% { transform: translate(0px, -10px); }
+      30%, 72% { transform: translate(0px, 0px); }
+      50% { transform: translate(0px, -2px); }
+    }
+    @keyframes hover-ring {
+      0%, 14% { transform: scale(0.75); opacity: 0; }
+      32%, 72% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.06); opacity: 1; }
+      90%, 100% { transform: scale(0.8); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pencil { animation: none; transform: translate(0px, 0px); }
+      .ring { animation: none; transform: scale(1); opacity: 1; }
+    }
+    /* the guide shows name.svg#still when its pictures are paused */    #still:target .pencil { animation: none; transform: translate(0px, 0px); }
+    #still:target .ring { animation: none; transform: scale(1); opacity: 1; }
+  </style>
+
+  <!-- Background plate and desk bench -->
+  <rect width="320" height="200" fill="#F6F2E7"/>
+  <rect x="0" y="148" width="320" height="52" fill="#E4DDCB"/>
+  <line x1="0" y1="148" x2="320" y2="148" stroke="#1E1B1A" stroke-width="3"/>
+
+  <!-- Tablet body and glass -->
+  <path d="M 40,130 L 280,130 Q 288,130 290,137 L 300,164 L 300,174 Q 300,180 292,180 L 28,180 Q 20,180 20,174 L 20,164 L 30,137 Q 32,130 40,130 Z" fill="#A9A294" stroke="#1E1B1A" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M 40,130 L 280,130 Q 288,130 290,137 L 300,163 Q 302,170 294,170 L 26,170 Q 18,170 20,163 L 30,137 Q 32,130 40,130 Z" fill="#2B2A33" stroke="#1E1B1A" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Dashed ring on the glass below the hovering tip -->
+  <g transform="translate(140, 150)">
+    <g class="ring">
+      <ellipse cx="0" cy="0" rx="28" ry="9.5" fill="none" stroke="#5DB7F0" stroke-width="3.5" stroke-dasharray="8 6" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- Apple Pencil hovering above the glass (tip at 140,122, leaning 35 deg) -->
+  <g transform="translate(140, 122)">
+    <g class="pencil">
+      <g transform="rotate(35)">
+        <path d="M -5.5,-16 L -8,-28 L -8,-126 Q -8,-134 0,-134 Q 8,-134 8,-126 L 8,-28 L 5.5,-16 Z" fill="#F6F2E7" stroke="#1E1B1A" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M -1.5,-2 Q 0,1 1.5,-2 L 5.5,-16 L -5.5,-16 Z" fill="#A9A294" stroke="#1E1B1A" stroke-width="3.5" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

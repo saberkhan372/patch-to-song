@@ -86,3 +86,19 @@ test('Studio desk docks Pad FX and releases Live Mix and Fill when undocked', as
   await expect(p.locator('#perfFill')).toHaveAttribute('aria-pressed', 'false');
   await p.mouse.up();
 });
+
+test('On the desk mix, a Pencil previews what a touch would set and a palm changes nothing', async ({ page: p }) => {
+  const xy = p.locator('#deskXY'), mix = p.locator('#deskMixVal'), box = await xy.boundingBox();
+  const spot = (x, y) => ({ clientX: box.x + box.width * x, clientY: box.y + box.height * y });
+  const before = await mix.textContent();
+  await xy.dispatchEvent('pointermove', { pointerType: 'pen', pointerId: 7, buttons: 0, ...spot(.6, .4) });
+  const preview = await p.locator('#penTip').textContent();
+  expect(preview).toContain('Peak');
+  await expect(mix).toHaveText(before);
+  await xy.evaluate(c => { c.setPointerCapture = () => {}; });
+  await xy.dispatchEvent('pointerdown', { pointerType: 'pen', pointerId: 7, buttons: 1, pressure: .4, ...spot(.6, .4) });
+  await expect(mix).toHaveText(preview);
+  for (const type of ['pointerdown', 'pointermove', 'pointerup']) await xy.dispatchEvent(type, { pointerType: 'touch', pointerId: 8, buttons: 1, ...spot(.1, .9) });
+  await expect(mix).toHaveText(preview);
+  await xy.dispatchEvent('pointerup', { pointerType: 'pen', pointerId: 7, ...spot(.6, .4) });
+});

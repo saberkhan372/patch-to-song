@@ -1,0 +1,88 @@
+<svg id="still" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img">
+  <title>Two fingers squeeze the Apple Pencil barrel near the tip, sending a pulse up the barrel and dropping a coral dot into a pad beside it.</title>
+  <style>
+    .finger-left {
+      animation: pinch-left 3.8s ease-in-out infinite;
+    }
+    .finger-right {
+      animation: pinch-right 3.8s ease-in-out infinite;
+    }
+    .pulse {
+      animation: barrel-pulse 3.8s ease-in-out infinite;
+    }
+    .coral-dot {
+      animation: dot-drop 3.8s ease-in-out infinite;
+    }
+    @keyframes pinch-left {
+      0%, 14% { transform: translate(-5px, 0px); }
+      28%, 50% { transform: translate(0px, 0px); }
+      68%, 100% { transform: translate(-5px, 0px); }
+    }
+    @keyframes pinch-right {
+      0%, 14% { transform: translate(5px, 0px); }
+      28%, 50% { transform: translate(0px, 0px); }
+      68%, 100% { transform: translate(5px, 0px); }
+    }
+    @keyframes barrel-pulse {
+      0%, 24% { transform: translate(0px, 0px); opacity: 0; }
+      32% { transform: translate(0px, -6px); opacity: 1; }
+      58% { transform: translate(0px, -74px); opacity: 1; }
+      66%, 100% { transform: translate(0px, -82px); opacity: 0; }
+    }
+    @keyframes dot-drop {
+      0%, 46% { transform: translate(0px, -44px); opacity: 0; }
+      54% { transform: translate(0px, -38px); opacity: 1; }
+      72%, 88% { transform: translate(0px, 0px); opacity: 1; }
+      98%, 100% { transform: translate(0px, 0px); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .finger-left { animation: none; transform: translate(0px, 0px); }
+      .finger-right { animation: none; transform: translate(0px, 0px); }
+      .pulse { animation: none; transform: translate(0px, -42px); opacity: 1; }
+      .coral-dot { animation: none; transform: translate(0px, 0px); opacity: 1; }
+    }
+    /* the guide shows name.svg#still when its pictures are paused */    #still:target .finger-left { animation: none; transform: translate(0px, 0px); }
+    #still:target .finger-right { animation: none; transform: translate(0px, 0px); }
+    #still:target .pulse { animation: none; transform: translate(0px, -42px); opacity: 1; }
+    #still:target .coral-dot { animation: none; transform: translate(0px, 0px); opacity: 1; }
+  </style>
+
+  <!-- Background plate and desk bench -->
+  <rect width="320" height="200" fill="#F6F2E7"/>
+  <rect x="0" y="148" width="320" height="52" fill="#E4DDCB"/>
+  <line x1="0" y1="148" x2="320" y2="148" stroke="#1E1B1A" stroke-width="3"/>
+
+  <!-- Tablet body and glass -->
+  <path d="M 40,130 L 280,130 Q 288,130 290,137 L 300,164 L 300,174 Q 300,180 292,180 L 28,180 Q 20,180 20,174 L 20,164 L 30,137 Q 32,130 40,130 Z" fill="#A9A294" stroke="#1E1B1A" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M 40,130 L 280,130 Q 288,130 290,137 L 300,163 Q 302,170 294,170 L 26,170 Q 18,170 20,163 L 30,137 Q 32,130 40,130 Z" fill="#2B2A33" stroke="#1E1B1A" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Pad shape on the glass beside the Pencil -->
+  <path d="M 204,138 L 254,138 Q 260,138 262,144 L 266,156 Q 268,162 260,162 L 198,162 Q 190,162 192,156 L 196,144 Q 198,138 204,138 Z" fill="#E4DDCB" stroke="#1E1B1A" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Coral dot dropping into the pad -->
+  <g transform="translate(229, 150)">
+    <g class="coral-dot">
+      <circle cx="0" cy="0" r="8.5" fill="#FF6E50" stroke="#1E1B1A" stroke-width="3"/>
+    </g>
+  </g>
+
+  <!-- Apple Pencil with two fingers squeezing near the tip and pulse traveling up -->
+  <g transform="translate(104, 140) rotate(35)">
+    <!-- Pencil barrel and tip -->
+    <path d="M -5.5,-16 L -8,-28 L -8,-126 Q -8,-134 0,-134 Q 8,-134 8,-126 L 8,-28 L 5.5,-16 Z" fill="#F6F2E7" stroke="#1E1B1A" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M -1.5,-2 Q 0,1 1.5,-2 L 5.5,-16 L -5.5,-16 Z" fill="#A9A294" stroke="#1E1B1A" stroke-width="3.5" stroke-linejoin="round"/>
+
+    <!-- Small pulse traveling up the barrel -->
+    <g class="pulse">
+      <rect x="-11" y="-48" width="22" height="10" rx="5" fill="#5DB7F0" stroke="#1E1B1A" stroke-width="3"/>
+    </g>
+
+    <!-- Two simple fingers squeezing near the tip -->
+    <g class="finger-left">
+      <path d="M -42,-54 L -16,-54 Q -8,-54 -8,-44 Q -8,-34 -16,-34 L -42,-34 Q -50,-34 -50,-44 Q -50,-54 -42,-54 Z" fill="#B07A56" stroke="#1E1B1A" stroke-width="3.5" stroke-linejoin="round"/>
+    </g>
+    <g class="finger-right">
+      <path d="M 16,-54 L 42,-54 Q 50,-54 50,-44 Q 50,-34 42,-34 L 16,-34 Q 8,-34 8,-44 Q 8,-54 16,-54 Z" fill="#B07A56" stroke="#1E1B1A" stroke-width="3.5" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
