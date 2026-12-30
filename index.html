@@ -459,6 +459,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #lanes .names{position:sticky;left:0;z-index:4;background:var(--s-field);box-shadow:-4px 0 var(--s-field);padding-right:4px;flex:0 0 80px;display:grid;grid-template-rows:118px repeat(8,minmax(24px,1fr));gap:3px;font-size:var(--t3);font-weight:600}
 #lanes .names span{align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blk{display:grid;grid-template-rows:118px repeat(8,minmax(24px,1fr));gap:3px;min-width:132px;position:relative;grid-template-columns:minmax(0,1fr)}
+#songZoom button{padding-inline:7px}
+#song:has(#szJourney[aria-pressed=true]) .blk{min-width:96px}
+#song:has(#szJourney[aria-pressed=true]) .blk .bars{min-width:0;flex:1;white-space:nowrap}
+#song:has(#szJourney[aria-pressed=true]) .blk .top button{min-width:22px;padding-inline:2px}
 .blk.now .top{background:var(--ink);color:var(--plate);border-color:var(--ink)}
 .blk .top{height:118px;background:var(--s-plate);border:var(--w-frame) solid var(--i-rule);border-radius:var(--r-key);padding:4px 6px;font-weight:700;overflow:hidden;box-shadow:var(--plate-rule)}
 .blk .top .row{flex-wrap:nowrap;gap:2px}
@@ -1036,6 +1040,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     <button id="shareSong" title="Copy a zero-server link for this song">Share song</button>
     <button id="coverBtn" title="Download a 1080×1080 graphic-score album cover PNG from your song">Cover PNG</button>
     <div class="seg" id="launch" role="group" aria-label="Launch a pattern"></div>
+    <div class="seg" id="songZoom" role="group" aria-label="Timetable zoom">
+     <button id="szJourney" data-z="28" aria-pressed="false">Journey</button>
+     <button id="szBars" data-z="48" aria-pressed="true">Bars</button>
+     <button id="szDetail" data-z="84" aria-pressed="false">Detail</button>
+    </div>
     <span class="grow"></span>
     <span id="len" class="dim" style="font-weight:700;font-variant-numeric:tabular-nums"></span>
    </div>
