@@ -269,8 +269,9 @@ export function createMultiSurface(surface, getPeers = null) {
       fill(down) {
         if (down) {
           if (owners.fill !== null && owners.fill !== id) return false;
+          const ok = surface.fill(true);
+          if (ok === false) return false;
           owners.fill = id;
-          surface.fill(true);
           return true;
         }
         if (owners.fill === id) {

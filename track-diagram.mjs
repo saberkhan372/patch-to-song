@@ -962,7 +962,7 @@ export function computeJunctionLayout(state = {}) {
     x1: YARD.beatX1,
     x2: YARD.beatX2,
     y: YARD.beatY,
-    label: '16 BEATS · OCCUPANCY',
+    label: '16 STEPS · 4 BEATS',
     cells: Array.from({ length: 16 }, (_, i) => {
       const w = (YARD.beatX2 - YARD.beatX1) / 16;
       return {

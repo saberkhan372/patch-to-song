@@ -19,9 +19,9 @@ let styleRefCount = 0;
 
 const CSS = `
 .p2s-remote{
-  --rm-bg:var(--s-field, #D8D1BF);
-  --rm-plate:var(--s-plate, #F4F0E5);
-  --rm-panel:var(--s-bench, #B9B09B);
+  --rm-bg:var(--s-field, #B6BDB8);
+  --rm-plate:var(--s-plate, #F6F1E4);
+  --rm-panel:var(--s-well, #C7CCC6);
   --rm-line:var(--i-rule, #635D4F);
   --rm-hair:var(--i-hair, #A69E8B);
   --rm-stock:var(--s-stock, #FBF9F3);
