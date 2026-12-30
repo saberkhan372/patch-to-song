@@ -30,7 +30,7 @@ class SongEngine {
     this.rng = 0x12345678;
     this.playing = false; this.mode = 'loop'; this.patchOn = true; this.swing = 0;
     this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.runId = 0;
-    this.pats = []; this.acc = []; this.fxSteps = []; this.fillOn = false; this.cur = 0; this.queued = null; this.song = [];
+    this.pats = []; this.acc = []; this.fxSteps = []; this.fillOn = false; this.cur = 0; this.queued = null; this.song = []; this.held = 0; this.jump = null;
     this.pads = []; this.voices = []; this.buses = []; this.bus = null; // a bus is one playing song part, so its move reaches its own sounds only
     this.samples = Object.create(null); // ids can come from a link, so no inherited names
     this.loom = null;
@@ -168,7 +168,7 @@ class SongEngine {
       case 'queue': if (this.playing && this.mode === 'loop') this.queued = m.pat; else this.cur = m.pat; break;
       case 'play':
         this.runId = m.run ?? ++this.runId;
-        this.playing = true; this.mode = m.mode; this.bus = null; this.step = -1; this.toNext = 0; this.bar = -1; this.block = -1; this.blockBar = 0; this.blockId = null; this.queued = null;
+        this.playing = true; this.mode = m.mode; this.bus = null; this.step = -1; this.toNext = 0; this.bar = Math.max(0, m.mode === 'song' && Math.floor(+m.from) || 0) - 1; this.block = -1; this.blockBar = 0; this.blockId = null; this.queued = this.jump = null;
         this.playMark = this.beatMark = this.barMark = this.total; this.keyMark = -1;
         this.saveSnap();
         break;
@@ -192,6 +192,13 @@ class SongEngine {
         break;
       }
       case 'fill': this.fillOn = !!m.on; break;
+      case 'hold': { // pads whose signal is at stop. Their steps wait and a sound already running ends. A pad played by hand still sounds
+        const now = m.mask & 255, more = now & ~this.held;
+        this.held = now;
+        for (const v of this.voices) if (v.pad >= 0 && more >> v.pad & 1) v.fade = v.fade || 1;
+        break;
+      }
+      case 'jump': if (this.playing && this.mode === 'song' && Number.isFinite(+m.bar)) this.jump = Math.max(0, Math.floor(+m.bar)); break; // on the next bar line
       case 'probe': this.probe = m.out == null ? -1 : OUTS.indexOf(m.out); break;
       case 'perf':
         this.perfOn = !!m.on;
@@ -247,6 +254,7 @@ class SongEngine {
     if (s === 0) {
       this.bar++;
       if (this.mode === 'song') {
+        if (this.jump != null) { this.bar = this.jump; this.jump = null; }
         let b = this.bar, k = 0;
         while (k < this.song.length && b >= this.song[k].bars) { b -= this.song[k].bars; k++; }
         if (k >= this.song.length) { this.halt(); return; }
@@ -258,7 +266,7 @@ class SongEngine {
     if (this.mode === 'song' && !this.song[this.block]) { this.halt(true); return; } // the playing part was removed
     if (this.mode === 'song') this.moveTick(s);
     if (s % 4 === 0) this.beatMark = this.total;
-    const rows = this.pats[this.cur], accs = this.acc && this.acc[this.cur], fxs = this.fxSteps && this.fxSteps[this.cur], mute = this.mode === 'song' ? this.song[this.block].mute : 0;
+    const rows = this.pats[this.cur], accs = this.acc && this.acc[this.cur], fxs = this.fxSteps && this.fxSteps[this.cur], mute = (this.mode === 'song' ? this.song[this.block].mute : 0) | this.held;
     for (const v of this.voices) if (v.fill) v.fade = v.fade || 1; // a slice played by Fill lasts one step
     const fill = this.fillOn && rows && s >= 12 ? SongEngine.fillAt(rows, mute, this.pads, s) : null;
     const play = (i, from) => this.hit(i, !!(accs && (accs[i] >> from & 1)), !!(fxs && (fxs[i] >> from & 1)));
@@ -1030,7 +1038,7 @@ class SongEngine {
     if (this.sinceSnap > sr / 30) {
       this.sinceSnap = 0;
       const roll = (r, k) => { const o = new Float32Array(r.length); o.set(r.subarray(k)); o.set(r.subarray(0, k), r.length - k); return o; };
-      this.emit({ t: 'snap', playing: this.playing, quiet: this.quiet > this.sr / 10, mode: this.mode, step: this.step, bar: this.bar, block: this.block, cur: this.cur, queued: this.queued,
+      this.emit({ t: 'snap', playing: this.playing, quiet: this.quiet > this.sr / 10, mode: this.mode, step: this.step, bar: this.bar, block: this.block, cur: this.cur, queued: this.queued, jump: this.jump,
         v: Array.from(v), hits: this.voices.filter(q => q.pad >= 0 && q.age < sr / 10).map(q => q.pad),
         padPos: this.voices.reduce((m, q) => { if (q.pad < 0) return m; const sl = Math.max(1, q.b - q.a); m[q.pad] = Math.max(0, Math.min(1, (q.pos - q.a) / sl)); return m; }, {}),
         loomPos: this.loom ? this.loom.pos / Math.max(1, this.loom.d.length) : -1,

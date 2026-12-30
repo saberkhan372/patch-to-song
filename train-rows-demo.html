@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patch to song — trains on the rows</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg,#111);color:var(--ink,#F7F2EB);font:500 15px/1.35 var(--font-ui,system-ui,sans-serif)}
+.tr-shell{min-height:100%;display:flex;flex-direction:column;gap:12px;padding:14px 16px}
+.tr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tr-bar h1{margin:0 auto 0 0;font-size:15px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+button.tr{min-height:38px;padding:0 13px;border-radius:8px;border:1.5px solid var(--line);background:var(--s-stock);color:var(--ink);font:700 15px/1 var(--font-ui,system-ui);cursor:pointer}
+button.tr[aria-pressed=true]{border-color:var(--time);color:var(--time)}
+label{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--soft)}
+#note{margin:0;color:var(--soft)}
+#readout{margin:0;font:700 14px/1.4 var(--font-mono,monospace);color:var(--time)}
+/* The two beds below repeat the app's own rules, so the trains are judged against the real background. */
+.stage{position:relative}
+.stage>canvas.rows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.stage[hidden]{display:none}
+#grid{display:grid;grid-template-columns:86px repeat(16,minmax(14px,1fr));grid-auto-rows:34px;gap:3px;background:#151A1F;border-radius:4px;padding:4px 5px;box-shadow:inset 0 0 0 2px #0C0F12,inset 0 3px 12px rgba(0,0,0,.55)}
+#grid .rname{padding:0 0 0 4px;margin-right:22px;color:#D6DDE3;font-size:14px;font-weight:700;align-self:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#grid [data-s]{--rail:linear-gradient(to bottom,transparent calc(50% - 4.5px),#566574 calc(50% - 4.5px),#566574 calc(50% - 3px),transparent calc(50% - 3px),transparent calc(50% + 3px),#566574 calc(50% + 3px),#566574 calc(50% + 4.5px),transparent calc(50% + 4.5px));border-radius:3px;border:1px solid #2E3842;background:#1E252C var(--rail);padding:0}
+#grid [data-s].b{background-color:#263039;border-color:#384450}
+#grid [data-s].on{background:var(--sound);border-color:#FF9C86}
+#grid [data-s].acc{box-shadow:inset 0 4px 0 var(--time);border-color:var(--time)}
+#grid [data-s].now{background-color:var(--time);border-color:#14171A;box-shadow:inset 0 0 0 1.5px #14171A}
+#grid [data-s].on.now{background-color:var(--sound);box-shadow:inset 0 0 0 1.5px #14171A,inset 0 0 0 4px var(--time)}
+#songWrap{overflow-x:auto}
+#song{position:relative;display:flex;gap:3px;height:300px;min-width:max-content}
+#song .names{flex:0 0 100px;display:grid;grid-template-rows:26px repeat(8,1fr);gap:3px;font-size:14px;font-weight:600;align-items:center}
+#song .part{position:relative;flex:none}
+#song .top{height:26px;background:var(--s-plate);border:2px solid var(--i-rule);border-radius:7px;padding:1px 8px;font-size:13px;font-weight:700;overflow:hidden;white-space:nowrap}
+#song .part canvas{position:absolute;left:0;top:29px;width:100%;height:calc(100% - 29px);background:var(--screen);border-radius:4px}
+#song .phead{position:absolute;top:29px;bottom:0;width:2px;background:var(--time);z-index:6}
+@media(max-width:600px){#grid{grid-template-columns:78px repeat(16,minmax(14px,1fr));grid-auto-rows:30px}.tr-shell{padding:10px 8px}}
+</style>
+</head>
+<body>
+<main class="tr-shell">
+  <header class="tr-bar">
+    <h1>Trains on the rows</h1>
+    <span class="tr-bar" id="views"></span>
+    <label><input type="checkbox" id="reduced"> Reduced motion</label>
+    <label>Tempo <input type="range" id="bpm" min="50" max="190"></label>
+    <label>Swing <input type="range" id="swing" min="0" max="100"></label>
+  </header>
+  <nav class="tr-bar" id="scenes" aria-label="Scene"></nav>
+  <p id="note"></p>
+  <section class="stage" id="patternStage" aria-label="Pattern"><div id="grid"></div><canvas class="rows" aria-hidden="true"></canvas></section>
+  <section class="stage" id="songStage" aria-label="Song" hidden><div id="songWrap"><div id="song"></div></div><canvas class="rows" aria-hidden="true"></canvas></section>
+  <p id="readout" aria-live="off"></p>
+</main>
+<script type="module">
+import { createTrainRows, stepToTime } from './train-rows.mjs';
+
+/* ---------- eight invented sounds ---------- */
+const N = 96;
+const sound = (name, sec, amp, teeth, extra = {}) => ({
+  name, sec, rev: false, bright: teeth(0.2),
+  amp: Float32Array.from({ length: N }, (_, i) => Math.max(0, Math.min(1, amp(i / (N - 1))))),
+  teeth: Float32Array.from({ length: N }, (_, i) => Math.max(0, Math.min(1, teeth(i / (N - 1))))),
+  ...extra,
+});
+const PADS = [
+  sound('Kick', 0.42, u => Math.min(1, u * 30) * (1 - u) ** 1.3, u => 0.35 * (1 - u) ** 8),
+  sound('Snare', 0.24, u => Math.min(1, u * 40) * (1 - u) ** 1.8, () => 0.7),
+  sound('Hat', 0.055, u => (1 - u) ** 1.2, () => 1),
+  sound('Open hat', 0.34, u => 0.75 * (1 - u) ** 0.8, () => 0.95),
+  sound('Bass', 0.5, u => Math.min(1, u * 14) * (u < 0.7 ? 0.82 : 0.82 * (1 - (u - 0.7) / 0.3)), () => 0.12),
+  sound('Bell', 3.1, u => Math.min(1, u * 60) * Math.exp(-3.1 * u) * (0.86 + 0.14 * Math.cos(u * 60)), u => 0.55 - 0.4 * u),
+  sound('Rev clap', 0.62, u => (1 - u) ** 2.2, () => 0.75, { rev: true }),
+  sound('Voice', 1.3, u => Math.abs(Math.sin(u * 9.6)) ** 0.7 * (1 - u * 0.5), u => 0.3 + 0.3 * Math.sin(u * 9)),
+];
+const row = (...steps) => steps.reduce((m, s) => m | 1 << s, 0);
+const EMPTY = Array(8).fill(0);
+const at = (o, acc = {}) => ({ pat: EMPTY.map((_, i) => o[i] || 0), acc: EMPTY.map((_, i) => acc[i] || 0) });
+const ALL = row(...Array(16).keys()), EIGHTHS = row(0, 2, 4, 6, 8, 10, 12, 14);
+const SCENES = {
+  kick: { label: 'Kick only', bpm: 104, ...at({ 0: row(0, 6, 8) }), note: 'Three short, heavy wagons. Each one is solid up to its head and outlined ahead of it.' },
+  hats: { label: 'Busy hats', bpm: 126, ...at({ 0: row(0, 4, 8, 12), 1: row(4, 12), 2: ALL, 3: row(2, 10) }, { 1: row(12) }), note: 'Sixteen tiny jagged wagons a bar on the Hat row.' },
+  bell: { label: 'Long bell', bpm: 96, ...at({ 0: row(0, 8), 5: row(10) }), note: 'The bell leaves at step 11 and is still ringing when the bar ends, so its train carries on at the start of the row.' },
+  retrigger: { label: 'Retrigger', bpm: 112, ...at({ 5: row(0, 5, 8, 11), 7: row(0, 6, 12), 4: row(0, 3, 6, 10) }), note: 'Each new strike cuts the old train off. It rolls to a stop and fades.' },
+  held: { label: 'Held tracks', bpm: 112, held: [2, 5], ...at({ 0: row(0, 4, 8, 12), 2: EIGHTHS, 5: row(2, 10), 4: row(0, 6) }), note: 'Hat and Bell are held. Their signals are at stop and hollow trains wait at each step. Tap a signal to change it.' },
+  all: { label: 'All eight', bpm: 118, ...at({ 0: row(0, 4, 8, 12), 1: row(4, 12), 2: EIGHTHS, 3: row(6, 14), 4: row(0, 3, 6, 10), 5: row(0), 6: row(2, 10), 7: row(8) }, { 0: row(0) }), note: 'All eight pads. The reversed clap swells towards its end.' },
+  stop: { label: 'Stop', bpm: 104, stopAt: 1500, ...at({ 0: row(0, 8), 5: row(4), 4: row(0, 6) }), note: 'Playback stops part way through the bar: every train rolls to a stop and fades, and drawing sleeps.' },
+};
+const SONG = [{ name: 'Intro', bars: 2, mute: 0b10100000 }, { name: 'Verse', bars: 4, mute: 0 }, { name: 'Break', bars: 2, mute: 1 }, { name: 'End', bars: 2, mute: 0 }];
+
+/* ---------- a small sequencer that only produces the feed ---------- */
+function createSim() {
+  let scene, bpm, swing, mode, playing, T, ms, next, struck, held, wasBar;
+  const reset = (s, m, startBar = 0) => {
+    scene = s; bpm = s.bpm; swing = s.swing || 0; mode = m; playing = true; ms = 0; T = next = startBar * 16;
+    struck = Array(8).fill(null); held = new Set(s.held || []); wasBar = startBar;
+  };
+  const strike = i => { struck[i] = ms; };
+  const muted = (i, bar) => { if (mode !== 'song') return false; let b = bar; for (const p of SONG) { if (b < p.bars) return !!(p.mute >> i & 1); b -= p.bars; } return true; };
+  return {
+    reset, strike, held: i => held.has(i), hold(i, on) { on ? held.add(i) : held.delete(i); },
+    stop() { playing = false; struck.fill(null); }, set bpm(v) { bpm = v; }, get bpm() { return bpm; }, set swing(v) { swing = v; }, get swing() { return swing; },
+    seek(bar) { T = next = bar * 16; }, get ms() { return ms; }, get step() { return playing ? (next - 1) % 16 : -1; }, get bar() { return Math.floor(Math.max(0, next - 1) / 16); }, get T() { return T; }, get playing() { return playing; }, get mode() { return mode; },
+    advance(dt) {
+      for (let left = dt; left > 0; left -= 1) {
+        const d = Math.min(1, left); ms += d;
+        if (scene.stopAt && ms >= scene.stopAt && playing) this.stop();
+        if (!playing) continue;
+        T += d * bpm / 15000;
+        while (T >= stepToTime(next, swing / 3)) {
+          const s = next % 16, bar = Math.floor(next / 16);
+          if (mode === 'song' && bar >= SONG.reduce((a, p) => a + p.bars, 0)) { T = next = 0; continue; }
+          for (let i = 0; i < 8; i++) if (scene.pat[i] >> s & 1 && !muted(i, bar)) { if (!held.has(i)) strike(i); }
+          next++;
+        }
+      }
+    },
+    feed() {
+      const bar = Math.floor(Math.max(0, next - 1) / 16);
+      const pads = PADS.map((p, i) => {
+        const pos = struck[i] === null ? null : (ms - struck[i]) / 1000 / p.sec;
+        return { name: p.name, sec: p.sec, amp: p.amp, teeth: p.teeth, bright: p.bright, rev: p.rev, held: held.has(i), pos: pos === null || pos >= 1 ? null : pos, steps: muted(i, bar) ? 0 : scene.pat[i] };
+      });
+      return { alive: playing || pads.some(p => p.pos !== null), playing, mode, bpm, swing, step: this.step, bar, block: -1, level: 0.5, mix: null, pads, synth: { level: 0, on: false }, desk: { filter: false, x: 0, y: 0, lever: null } };
+    },
+  };
+}
+
+/* ---------- the page ---------- */
+const $ = id => document.getElementById(id);
+const css = getComputedStyle(document.documentElement), token = (n, f) => css.getPropertyValue(n).trim() || f;
+const col = { ink: token('--screen-ink'), sound: token('--sound'), soundHi: '#FFB09C', time: token('--time'), mod: token('--mod'), screen: token('--screen'), grid: token('--screen-grid'), off: token('--screen-off'), hair: token('--i-hair'), gauge: token('--s-gauge'), fontUI: token('--font-ui'), fontMono: token('--font-mono') };
+const rows = createTrainRows({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+const sim = createSim();
+let view = 'pattern', sceneId = 'kick', feed = null, zoom = 84, drawMs = 0, draws = 0, painted = 0;
+
+function fit(c) {
+  const d = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * d)) c.width = Math.round(w * d);
+  if (c.height !== Math.round(h * d)) c.height = Math.round(h * d);
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); return [g, w, h];
+}
+function buildGrid() {
+  const s = SCENES[sceneId], out = [];
+  for (let r = 0; r < 8; r++) {
+    const name = document.createElement('div'); name.className = 'rname'; name.textContent = PADS[r].name; out.push(name);
+    for (let k = 0; k < 16; k++) {
+      const b = document.createElement('div'); b.dataset.r = r; b.dataset.s = k;
+      b.className = [k % 8 < 4 ? 'b' : '', s.pat[r] >> k & 1 ? 'on' : '', s.acc[r] >> k & 1 ? 'acc' : ''].join(' '); out.push(b);
+    }
+  }
+  $('grid').replaceChildren(...out);
+}
+/* The app's own still picture of a part, so the trains are seen over what is already there. */
+function trace(g, p, x, y, w, h) {
+  const n = Math.max(8, Math.round(w / 1.6)), up = [];
+  for (let i = 0; i <= n; i++) {
+    const k = Math.round((p.rev ? 1 - i / n : i / n) * (N - 1));
+    up.push([x + i / n * w, Math.max(0.8, p.amp[k] * h / 2 * (i % 2 ? 1 - 0.85 * p.teeth[k] : 1))]);
+  }
+  g.beginPath(); up.forEach(([a, b], i) => (i ? g.lineTo(a, y - b) : g.moveTo(a, y - b)));
+  for (let i = n; i >= 0; i--) g.lineTo(up[i][0], y + up[i][1]);
+  g.closePath(); g.fill();
+}
+function buildSong() {
+  const names = document.createElement('div'); names.className = 'names';
+  names.append(document.createElement('span'), ...PADS.map(p => Object.assign(document.createElement('span'), { textContent: p.name })));
+  const parts = SONG.map(b => {
+    const d = document.createElement('div'); d.className = 'part'; d.style.width = Math.max(132, b.bars * zoom) + 'px';
+    d.append(Object.assign(document.createElement('div'), { className: 'top', textContent: `${b.name} · ${b.bars} bars` }), document.createElement('canvas')); return d;
+  });
+  const head = Object.assign(document.createElement('i'), { className: 'phead', id: 'phead' });
+  $('song').replaceChildren(names, ...parts, head);
+  const s = SCENES[sceneId], sw = sim.swing / 3;
+  SONG.forEach((b, n) => {
+    const [g, w, h] = fit(parts[n].querySelector('canvas')), barW = w / b.bars, stepW = barW / 16, rh = h / 8;
+    g.clearRect(0, 0, w, h);
+    for (let k = 0; k < b.bars; k++) { g.fillStyle = col.grid; g.fillRect(k * barW, 0, 1, h); }
+    for (let r = 0; r < 8; r++) {
+      const y = rh * (r + 0.5); g.fillStyle = col.grid; g.fillRect(0, y, w, 1);
+      const hits = []; for (let k = 0; k < b.bars * 16; k++) if (s.pat[r] >> k % 16 & 1) hits.push(k);
+      const px = k => (k + (k & 1 ? sw : 0)) * stepW;
+      hits.forEach((k, j) => {
+        const x = px(k), end = j + 1 < hits.length ? px(hits[j + 1]) - 0.5 : w;
+        g.save(); g.beginPath(); g.rect(x, y - rh / 2, Math.max(1, end - x), rh); g.clip();
+        g.fillStyle = b.mute >> r & 1 ? col.off : col.sound;
+        trace(g, PADS[r], x, y, Math.max(3, PADS[r].sec / (240 / sim.bpm) * barW), rh * 0.62); g.restore();
+      });
+    }
+  });
+}
+function patternGeom() {
+  const box = $('patternStage').getBoundingClientRect(), cell = (r, k) => $('grid').querySelector(`[data-r="${r}"][data-s="${k}"]`).getBoundingClientRect();
+  const left = Array.from({ length: 16 }, (_, k) => cell(0, k).left - box.left), right = cell(0, 15).right - box.left + 3;
+  const xs = [...left, right];
+  const rowsAt = Array.from({ length: 8 }, (_, r) => { const c = cell(r, 0); return { y: c.top - box.top + c.height / 2, h: c.height }; });
+  return {
+    w: box.width, h: box.height, rows: rowsAt,
+    xAt: p => { const k = Math.min(15, Math.floor(p)); return xs[k] + (xs[k + 1] - xs[k]) * (p - k); },
+    clip: { x: left[0], y: 0, w: right - 3 - left[0], h: box.height },
+    signals: rowsAt.map(r => ({ x: left[0] - 13, y: r.y, r: 7 })),
+  };
+}
+function songGeom() {
+  const box = $('songStage').getBoundingClientRect(), tapes = [...$('song').querySelectorAll('.part canvas')].map(c => c.getBoundingClientRect());
+  const names = $('song').querySelector('.names').getBoundingClientRect(), sw = sim.swing / 3, rh = tapes[0].height / 8;
+  const rowsAt = Array.from({ length: 8 }, (_, r) => ({ y: tapes[0].top - box.top + rh * (r + 0.5), h: rh }));
+  const whole = k => {
+    let bar = Math.floor(k / 16), i = 0;
+    while (i < SONG.length - 1 && bar >= SONG[i].bars) bar -= SONG[i++].bars;
+    return tapes[i].left - box.left + (bar * 16 + k % 16 + (k & 1 ? sw : 0)) * tapes[i].width / SONG[i].bars / 16;
+  };
+  return {
+    w: box.width, h: box.height, rows: rowsAt,
+    xAt: p => { const k = Math.floor(p), a = whole(k); return p === k ? a : a + (whole(k + 1) - a) * (p - k); },
+    clip: { x: tapes[0].left - box.left, y: 0, w: box.width, h: box.height },
+    signals: rowsAt.map(r => ({ x: names.right - box.left - 11, y: r.y, r: 7 })),
+  };
+}
+const geometry = () => (view === 'pattern' ? patternGeom() : songGeom());
+let geom = null;
+function paint(now) {
+  const c = $(view === 'pattern' ? 'patternStage' : 'songStage').querySelector('canvas.rows'), [g] = fit(c);
+  const t0 = performance.now(), f = rows.frame(now); rows.draw(g, geom, f, feed, col);
+  drawMs += performance.now() - t0; draws++; painted++;
+  const step = sim.step;
+  if (view === 'pattern') for (const b of $('grid').querySelectorAll('[data-s]')) b.classList.toggle('now', +b.dataset.s === step);
+  else { const h = $('phead'); h.hidden = f.head < 0; if (f.head >= 0) h.style.left = geom.xAt(f.head) + 'px'; }
+  $('readout').textContent = `${f.trains.length} trains · head ${f.head < 0 ? 'at rest' : (f.head).toFixed(1)} · ${rows.active ? 'drawing' : 'asleep'}`;
+  return f;
+}
+function choose(id = sceneId, v = view) {
+  sceneId = id; view = v;
+  sim.reset(SCENES[id], v === 'song' ? 'song' : 'loop');
+  $('patternStage').hidden = v !== 'pattern'; $('songStage').hidden = v !== 'song';
+  for (const b of $('scenes').children) b.setAttribute('aria-pressed', b.dataset.id === id);
+  for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.id === v);
+  $('note').textContent = SCENES[id].note; $('bpm').value = sim.bpm; $('swing').value = sim.swing * 100;
+  buildGrid(); if (v === 'song') buildSong(); geom = geometry();
+  rows.ingest(null, clock); feed = null;
+}
+const button = (id, text, act) => { const b = Object.assign(document.createElement('button'), { className: 'tr', textContent: text }); b.dataset.id = id; b.onclick = act; return b; };
+$('scenes').append(...Object.entries(SCENES).map(([id, s]) => button(id, s.label, () => choose(id))), button('hand', 'Play Bell by hand', () => sim.strike(5)));
+$('views').append(button('pattern', 'Pattern', () => choose(sceneId, 'pattern')), button('song', 'Song', () => choose(sceneId, 'song')));
+$('reduced').checked = rows.reducedMotion; $('reduced').onchange = e => rows.setReducedMotion(e.target.checked);
+$('bpm').oninput = e => { sim.bpm = +e.target.value; };
+$('swing').oninput = e => { sim.swing = e.target.value / 100; if (view === 'song') { buildSong(); geom = geometry(); } };
+for (const stage of [$('patternStage'), $('songStage')]) stage.onclick = e => {
+  const box = stage.getBoundingClientRect(), hit = rows.hitTest(geom, e.clientX - box.left, e.clientY - box.top);
+  if (hit) sim.hold(hit.pad, !sim.held(hit.pad));
+};
+addEventListener('resize', () => { if (view === 'song') buildSong(); geom = geometry(); });
+
+/* A clock of our own: the page runs on it, and a test can step it by hand. */
+let clock = 0, sinceFeed = 1e9, last = null, manual = false, n = 0;
+function tick(dt) {
+  clock += dt; sim.advance(dt); sinceFeed += dt;
+  if (sinceFeed >= 26 + n * 7 % 13) { n++; sinceFeed = 0; feed = sim.feed(); rows.ingest(feed, clock); } // about 30 a second, never quite even
+  if (rows.active || view === 'song') return paint(clock);
+  if (view === 'pattern') for (const b of $('grid').querySelectorAll('[data-s]')) b.classList.toggle('now', +b.dataset.s === sim.step);
+  $('readout').textContent = `0 trains moving · ${rows.active ? 'drawing' : 'asleep'}`;
+  return null;
+}
+function loop(t) { if (!manual) { tick(last === null ? 16 : Math.min(100, t - last)); last = t; requestAnimationFrame(loop); } }
+choose('kick', 'pattern');
+requestAnimationFrame(loop);
+window.demo = {
+  rows, sim, col, choose, scenes: Object.keys(SCENES), get geom() { return geom; }, get painted() { return painted; },
+  pause() { manual = true; }, resume() { manual = false; last = null; requestAnimationFrame(loop); },
+  /** Run `ms` of music at 60 frames a second and leave the last picture up. */
+  run(ms) { manual = true; for (let left = ms; left > 0; left -= 1000 / 60) tick(Math.min(left, 1000 / 60)); return rows.frame(clock); },
+  cost() { const v = drawMs / Math.max(1, draws); drawMs = draws = 0; return v; },
+};
+document.documentElement.dataset.ready = '1';
+</script>
+</body>
+</html>

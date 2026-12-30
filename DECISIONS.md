@@ -18,3 +18,9 @@ Keep the integrated prototype and both agent snapshots side by side on dev/remot
 2026-12-29 — Build new drums from one shared recipe of eight settings instead of separate engines, so any drum can blend into any other and a song link carries only numbers. Changing how drum-voices.js sounds changes the drums in links already shared: raise its VERSION and keep the old version playable.
 
 2026-12-29 — Feed the railway diagrams from one `musicFeed()` in app.js, limited to about 15 updates a second and empty when nothing is sounding.
+
+2026-12-30 — Draw moving sound with three small modules (live-wire.mjs, train-rows.mjs, perform-yard.mjs), each fed by one `soundFeed()` in app.js. They import nothing from the app, so they can be tested alone, and the app still works if one fails to load.
+
+2026-12-30 — Place the filter gate in the Perform yard one bar after a sound is heard. In a loop the same sound is playing again as the first one passes the gate, so the measured effect of the filter can be drawn on it. During a change of pattern the two differ for up to one bar.
+
+2026-12-30 — Keep held tracks and song jumps out of the saved song. They belong to a performance, and a song link should always sound the same.

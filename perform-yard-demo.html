@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patch to song — Perform yard demo</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--s-bench,#101318);color:var(--s-bench-ink,#F5F1E6);font:600 13px/1.25 var(--font-ui,system-ui,sans-serif);overflow:hidden}
+.py-shell{height:100%;display:flex;flex-direction:column;gap:8px;padding:10px 12px}
+.py-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:none}
+.py-top h1{margin:0 8px 0 0;font:700 13px/1 var(--font-mono,ui-monospace,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--s-bench-soft,#AEB9C4);white-space:nowrap}
+.py-scenes{display:flex;flex-wrap:wrap;gap:5px}
+.py-btn{background:var(--s-bench-2,#1C222A);color:var(--s-bench-ink,#F5F1E6);border:1.5px solid var(--s-bench-line,#5A6874);border-radius:6px;padding:5px 10px;font:700 12px/1 var(--font-ui,system-ui);cursor:pointer;white-space:nowrap}
+.py-btn[aria-pressed="true"]{background:var(--time,#F4C83B);color:#101318;border-color:var(--time,#F4C83B)}
+.py-check{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--s-bench-soft,#AEB9C4);margin-left:auto;white-space:nowrap}
+.py-readout{font:700 12px/1 var(--font-mono,ui-monospace,monospace);color:var(--mod,#5EB9F0);white-space:nowrap}
+.py-stage{flex:1 1 0;min-height:0;border-radius:6px;overflow:hidden;border:1.5px solid var(--screen-line,#56636F);background:var(--s-gauge,#0C0F14);position:relative}
+#yardCanvas{width:100%;height:100%;display:block;cursor:pointer;touch-action:manipulation}
+body.canvas-only .py-shell{padding:0;gap:0}
+body.canvas-only .py-top{display:none}
+body.canvas-only .py-stage{border:0;border-radius:0}
+@media(max-width:540px),(max-height:220px){
+  .py-shell{padding:3px 4px;gap:3px}
+  .py-top{flex-wrap:nowrap;overflow-x:auto;gap:4px;scrollbar-width:none}
+  .py-top::-webkit-scrollbar{display:none}
+  .py-top h1,.py-readout{display:none}
+  .py-scenes{flex-wrap:nowrap;gap:3px}
+  .py-btn{padding:3px 6px;font-size:11px;border-radius:4px}
+  .py-check{font-size:11px;margin-left:4px}
+}
+</style>
+</head>
+<body>
+<main class="py-shell">
+  <header class="py-top">
+    <h1>Perform Yard</h1>
+    <div class="py-scenes" id="scenes"></div>
+    <label class="py-check"><input type="checkbox" id="reduced"> Reduced</label>
+    <span class="py-readout" id="readout">Tap signal to hold · Tap siding to strike</span>
+  </header>
+  <div class="py-stage">
+    <canvas id="yardCanvas" aria-label="Perform yard signal-house display"></canvas>
+  </div>
+</main>
+<script type="module">
+import { createPerformYard } from './perform-yard.mjs';
+
+function makeProfile(type) {
+  const amp = new Float32Array(96);
+  const teeth = new Float32Array(96);
+  for (let i = 0; i < 96; i++) {
+    const t = i / 95;
+    if (type === 'kick') {
+      amp[i] = Math.exp(-4.2 * t) * Math.min(1, t * 28);
+      teeth[i] = 0.08 * Math.exp(-8 * t);
+    } else if (type === 'snare') {
+      amp[i] = Math.exp(-5.0 * t) * Math.min(1, t * 30);
+      teeth[i] = 0.65 * Math.exp(-2.2 * t) + 0.15;
+    } else if (type === 'hat') {
+      amp[i] = Math.exp(-9.5 * t) * Math.min(1, t * 40);
+      teeth[i] = 0.92;
+    } else if (type === 'bass') {
+      amp[i] = (0.25 + 0.75 * Math.exp(-2.4 * t)) * Math.min(1, t * 18) * (1 - Math.pow(t, 4));
+      teeth[i] = 0.35 + 0.25 * Math.sin(t * Math.PI * 3);
+    } else if (type === 'bell') {
+      amp[i] = Math.exp(-1.7 * t) * Math.min(1, t * 25);
+      teeth[i] = 0.8 * Math.exp(-1.2 * t) + 0.12;
+    } else {
+      amp[i] = Math.exp(-3.6 * t) * Math.min(1, t * 20);
+      teeth[i] = 0.55;
+    }
+  }
+  return { amp, teeth };
+}
+
+const PAD_TEMPLATES = [
+  { name: 'Kick', bright: 0.14, sec: 0.42, rev: false, ...makeProfile('kick') },
+  { name: 'Snare', bright: 0.62, sec: 0.26, rev: false, ...makeProfile('snare') },
+  { name: 'Hi-hat', bright: 0.94, sec: 0.09, rev: false, ...makeProfile('hat') },
+  { name: 'Bass', bright: 0.42, sec: 0.55, rev: false, ...makeProfile('bass') },
+  { name: 'Bell', bright: 0.88, sec: 1.15, rev: false, ...makeProfile('bell') },
+  { name: 'Clap', bright: 0.72, sec: 0.22, rev: false, ...makeProfile('clap') },
+  null,
+  null,
+];
+
+const SCENES = {
+  kick: {
+    label: 'One kick',
+    bpm: 112,
+    hits: { 0: [0, 4, 8, 12] },
+    synthOn: false,
+    held: [],
+    desk: () => ({ filter: false, x: 1, y: 0, lever: null }),
+  },
+  beat: {
+    label: 'Full beat',
+    bpm: 118,
+    hits: {
+      0: [0, 6, 8, 14],
+      1: [4, 12],
+      2: [0, 2, 4, 6, 8, 10, 12, 14],
+      3: [0, 3, 8, 11],
+      4: [2, 10],
+      5: [12, 15],
+    },
+    synthOn: true,
+    held: [],
+    desk: () => ({ filter: false, x: 1, y: 0, lever: null }),
+  },
+  synth: {
+    label: 'Live patch only',
+    bpm: 108,
+    hits: {},
+    synthOn: true,
+    held: [],
+    desk: () => ({ filter: false, x: 1, y: 0, lever: null }),
+  },
+  filter: {
+    label: 'Filter sweep',
+    bpm: 116,
+    hits: { 0: [0, 4, 8, 12], 1: [4, 12], 2: [0, 2, 4, 6, 8, 10, 12, 14], 3: [0, 6, 10] },
+    synthOn: true,
+    held: [],
+    desk: (t) => ({
+      filter: true,
+      x: 0.5 + 0.45 * Math.sin(t * 1.15),
+      y: 0.55 + 0.4 * Math.cos(t * 0.85),
+      lever: null,
+    }),
+  },
+  brake: {
+    label: 'Brake',
+    bpm: 118,
+    hits: { 0: [0, 4, 8, 12], 1: [4, 12], 2: [0, 2, 4, 6, 8, 10, 12, 14], 3: [0, 8] },
+    synthOn: true,
+    held: [],
+    desk: () => ({ filter: false, x: 0.35, y: 0.2, lever: 'brake' }),
+  },
+  held: {
+    label: 'Two tracks held',
+    bpm: 120,
+    hits: { 0: [0, 4, 8, 12], 1: [4, 12], 2: [0, 2, 4, 6, 8, 10, 12, 14], 3: [0, 6, 10], 4: [2, 10] },
+    synthOn: false,
+    held: [1, 3],
+    desk: () => ({ filter: false, x: 1, y: 0, lever: null }),
+  },
+  stopped: {
+    label: 'Stopped',
+    stopped: true,
+    bpm: 112,
+    hits: {},
+    synthOn: false,
+    held: [],
+    desk: () => ({ filter: false, x: 1, y: 0, lever: null }),
+  },
+};
+
+function readCol() {
+  const s = getComputedStyle(document.documentElement);
+  const tok = (k, fb) => s.getPropertyValue(k).trim() || fb;
+  return {
+    ink: tok('--screen-ink', '#F7F2EB'),
+    sound: tok('--sound', '#FF6E50'),
+    soundHi: tok('--time', '#F4C83B'),
+    time: tok('--time', '#F4C83B'),
+    mod: tok('--mod', '#5EB9F0'),
+    screen: tok('--s-gauge', '#0C0F14'),
+    grid: tok('--screen-grid', '#46515F'),
+    off: tok('--screen-off', '#76838F'),
+    hair: tok('--screen-line', '#56636F'),
+    gauge: tok('--s-bench', '#101318'),
+    fontUI: tok('--font-ui', '"Familjen Grotesk", system-ui, sans-serif'),
+    fontMono: tok('--font-mono', 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'),
+  };
+}
+
+const canvas = document.getElementById('yardCanvas');
+const ctx = canvas.getContext('2d');
+const readout = document.getElementById('readout');
+const reducedBox = document.getElementById('reduced');
+const scenesEl = document.getElementById('scenes');
+
+const params = new URLSearchParams(location.search);
+if (params.get('canvasOnly') === '1') document.body.classList.add('canvas-only');
+
+const yard = createPerformYard({ reducedMotion: false });
+const col = readCol();
+
+const padVoice = PAD_TEMPLATES.map((tpl) => tpl ? { pos: null, held: false, age: 0 } : null);
+const mixBuf = new Float32Array(1024);
+
+const sim = {
+  scene: 'beat',
+  t: 0,
+  stepFloat: -1,
+  lastTick: performance.now(),
+  synthEnv: 0,
+  lastFeed: null,
+};
+
+let rafId = 0;
+
+function ensureLoop() {
+  if (!rafId) rafId = requestAnimationFrame(renderFrame);
+}
+
+function setScene(name) {
+  if (!SCENES[name]) return;
+  sim.scene = name;
+  sim.stepFloat = -1;
+  sim.t = 0;
+  const sc = SCENES[name];
+  for (let i = 0; i < 8; i++) {
+    if (!padVoice[i]) continue;
+    padVoice[i].pos = null;
+    padVoice[i].held = sc.held.includes(i);
+  }
+  for (const b of scenesEl.querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.scene === name));
+  }
+  readout.textContent = sc.label;
+  tickSim(performance.now());
+  ensureLoop();
+}
+
+for (const [id, sc] of Object.entries(SCENES)) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'py-btn';
+  btn.dataset.scene = id;
+  btn.textContent = sc.label;
+  btn.addEventListener('click', () => setScene(id));
+  scenesEl.appendChild(btn);
+}
+
+reducedBox.addEventListener('change', () => {
+  yard.setReducedMotion(reducedBox.checked);
+  ensureLoop();
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const hit = yard.hitTest(rect.width, rect.height, x, y);
+  if (!hit) return;
+  const v = padVoice[hit.pad];
+  if (!v) return;
+  if (hit.kind === 'signal') {
+    v.held = !v.held;
+    readout.textContent = `${PAD_TEMPLATES[hit.pad].name} signal: ${v.held ? 'STOP (held)' : 'CLEAR'}`;
+  } else if (hit.kind === 'siding') {
+    v.pos = 0;
+    readout.textContent = `Struck ${PAD_TEMPLATES[hit.pad].name}`;
+  }
+  tickSim(performance.now());
+  ensureLoop();
+});
+
+function buildFeed(dt) {
+  const sc = SCENES[sim.scene];
+  const playing = !sc.stopped;
+  let step = -1;
+  let bar = 0;
+
+  if (playing) {
+    sim.t += dt;
+    const prev = sim.stepFloat;
+    const next = (sim.t * sc.bpm) / 60 * 4;
+    for (let s = Math.floor(prev) + 1; s <= Math.floor(next); s++) {
+      if (s < 0) continue;
+      const st = s % 16;
+      for (const [padStr, steps] of Object.entries(sc.hits)) {
+        const idx = Number(padStr);
+        if (padVoice[idx] && steps.includes(st)) {
+          padVoice[idx].pos = 0;
+        }
+      }
+    }
+    sim.stepFloat = next;
+    step = Math.floor(next) % 16;
+    bar = Math.floor(next / 16);
+  }
+
+  let mixEnergy = 0;
+  const pads = new Array(8);
+  for (let i = 0; i < 8; i++) {
+    const tpl = PAD_TEMPLATES[i];
+    const v = padVoice[i];
+    if (!tpl || !v) {
+      pads[i] = null;
+      continue;
+    }
+    if (v.pos !== null) {
+      if (playing || v.pos > 0) {
+        v.pos += dt / tpl.sec;
+        if (v.pos >= 1) v.pos = null;
+      }
+    }
+    if (v.pos !== null && !v.held) {
+      const idx = Math.min(95, Math.floor(v.pos * 95));
+      mixEnergy += tpl.amp[idx] * 0.28;
+    }
+    pads[i] = {
+      name: tpl.name,
+      pos: v.pos,
+      bright: tpl.bright,
+      sec: tpl.sec,
+      amp: tpl.amp,
+      teeth: tpl.teeth,
+      rev: tpl.rev,
+      held: v.held,
+    };
+  }
+
+  const synthLevel = sc.synthOn && playing
+    ? 0.45 + 0.35 * Math.sin(sim.t * 3.1) * Math.sin(sim.t * 3.1)
+    : 0;
+  mixEnergy += synthLevel * 0.65;
+  const level = playing || mixEnergy > 0.01 ? Math.min(1, mixEnergy) : 0;
+  const alive = level > 0.01 || synthLevel > 0.01;
+
+  // Synthesize a realistic mix waveform in mixBuf
+  if (alive) {
+    const phaseBase = sim.t * 28;
+    for (let i = 0; i < mixBuf.length; i++) {
+      const u = i / mixBuf.length;
+      const low = Math.sin(phaseBase + u * Math.PI * 6) * 0.52;
+      const mid = Math.sin(phaseBase * 2.3 + u * Math.PI * 19) * 0.28;
+      const hi = Math.sin(phaseBase * 5.7 + u * Math.PI * 53) * 0.20;
+      mixBuf[i] = Math.max(-1, Math.min(1, (low + mid + hi) * (0.45 + 0.55 * level)));
+    }
+  } else {
+    mixBuf.fill(0);
+  }
+
+  return {
+    alive,
+    playing,
+    mode: 'loop',
+    bpm: sc.bpm,
+    swing: 0,
+    step,
+    bar,
+    block: -1,
+    level,
+    mix: alive ? mixBuf : null,
+    pads,
+    synth: { level: synthLevel, on: sc.synthOn && playing },
+    desk: sc.desk(sim.t),
+  };
+}
+
+function tickSim(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - sim.lastTick) / 1000));
+  sim.lastTick = now;
+  const feed = buildFeed(dt);
+  sim.lastFeed = feed;
+  yard.ingest(feed, now);
+  if (feed.alive || feed.playing) ensureLoop();
+}
+
+function renderFrame(now) {
+  rafId = 0;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(1, Math.round(rect.width));
+  const h = Math.max(1, Math.round(rect.height));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const frame = yard.frame(now);
+  yard.draw(ctx, w, h, frame, sim.lastFeed, col);
+  if (frame.active) {
+    rafId = requestAnimationFrame(renderFrame);
+  }
+}
+
+setInterval(() => tickSim(performance.now()), 33);
+window.addEventListener('resize', () => ensureLoop());
+
+const initScene = params.get('scene') && SCENES[params.get('scene')] ? params.get('scene') : 'beat';
+setScene(initScene);
+
+window.demo = {
+  setScene,
+  yard,
+  canvas,
+  getFeed: () => sim.lastFeed,
+  setReducedMotion: (v) => {
+    reducedBox.checked = Boolean(v);
+    yard.setReducedMotion(Boolean(v));
+    ensureLoop();
+  },
+};
+</script>
+</body>
+</html>

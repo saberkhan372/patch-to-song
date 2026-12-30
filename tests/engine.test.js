@@ -1179,3 +1179,43 @@ test('FM puzzles: the FM knobs count only while the FM wave is on, and Ratio has
   assert.equal(app.puzzleMatches(w({ oscWave: 2, fmRatio: 9 }), w({ oscWave: 2 })), true);
   const back = app.decodePuzzle('#puzzle=' + app.encodePuzzle({ v: 1, ok: a, bad: w({ fmRatio: 5 }) })); assert.equal(back.bad.p.fmRatio, 5);
 });
+
+/* Stop signals and jumps: live controls that never touch the saved song */
+function drums(mode, song) {
+  const { e, run } = start(mode), seen = [];
+  const d = Float32Array.from({ length: 4000 }, (_, i) => Math.sin(i / 9) * Math.exp(-i / 900));
+  e.msg({ t: 'sample', id: 'k', d, sr });
+  e.msg({ t: 'set', v: { patchOn: false, pads: [0, 1].map(() => ({ sid: 'k', start: 0, end: 1, semi: 0, gain: 1 })), pats: [[1, 1 << 8], [1 << 4, 0]], ...(song ? { song } : {}) } });
+  const hit = e.hit.bind(e); e.hit = (i, ...a) => { seen.push([e.block, e.bar, e.step % 16, i]); hit(i, ...a); };
+  return { e, run, seen };
+}
+test('a held pad skips its steps, others play on, and it returns when let go', () => {
+  const { e, run, seen } = drums('loop');
+  e.msg({ t: 'hold', mask: 1 }); run(bar);
+  assert.deepEqual(seen.map(x => x[3]), [1]);
+  e.msg({ t: 'hold', mask: 0 }); seen.length = 0; run(bar);
+  assert.deepEqual(seen.map(x => x[3]).sort(), [0, 1]);
+});
+test('holding a pad ends the sound it is making, and playing it by hand still works', () => {
+  const { e, run } = drums('loop'); run(1000);
+  assert.equal(e.voices.filter(v => v.pad === 0).length, 1);
+  e.msg({ t: 'hold', mask: 1 }); run(2000); assert.equal(e.voices.filter(v => v.pad === 0).length, 0);
+  e.msg({ t: 'pad', i: 0 }); assert.equal(e.voices.filter(v => v.pad === 0).length, 1);
+});
+const three = [{ id: 'a', pat: 0, bars: 2, mute: 0 }, { id: 'b', pat: 1, bars: 1, mute: 0 }, { id: 'c', pat: 0, bars: 1, mute: 0 }];
+test('a song can start at a later bar and still end on time', () => {
+  const { e, run, seen } = drums('song', three);
+  e.msg({ t: 'play', mode: 'song', from: 2 }); run(100);
+  assert.equal(e.block, 1); assert.equal(e.bar, 2);
+  run(bar * 3); assert.equal(e.playing, false); assert.deepEqual([...new Set(seen.map(x => x[0]))], [1, 2]);
+});
+test('a jump waits for the bar line, and stop forgets it', () => {
+  const { e, run } = drums('song', three); run(bar / 2);
+  e.msg({ t: 'jump', bar: 3 }); run(bar / 4); assert.equal(e.bar, 0); assert.equal(e.jump, 3);
+  run(bar / 2); assert.equal(e.bar, 3); assert.equal(e.block, 2); assert.equal(e.jump, null);
+  e.msg({ t: 'jump', bar: 0 }); e.msg({ t: 'stop' }); e.msg({ t: 'play', mode: 'song' }); assert.equal(e.jump, null);
+});
+test('a jump past the end finishes the song, and a jump in Loop does nothing', () => {
+  const a = drums('song', three); a.run(100); a.e.msg({ t: 'jump', bar: 99 }); a.run(bar); assert.equal(a.e.playing, false);
+  const b = drums('loop'); b.run(100); b.e.msg({ t: 'jump', bar: 5 }); b.run(bar * 2); assert.ok(b.e.bar < 5);
+});

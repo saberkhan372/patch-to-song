@@ -565,7 +565,7 @@ function loadDemo() {
     last = prev.last;
   }
   const before = snapshot(JSON.parse(last)); // taken first: building the demo replaces its sounds
-  S = ratchetTeeth();
+  clearHeld(); S = ratchetTeeth();
   if (libraryReady && demoText(last) !== demoText(JSON.stringify(S))) backups.push({ label: 'before demo', data: before });
   ui.playPat = ui.editPat = 0; ui.editLock = false; ui.pad = 3; ui.live = false; ui.cable = null;
   renderSharedBar(); commit(); all(); view('song');
@@ -695,7 +695,7 @@ async function load() {
     if (data === undefined && !entry.revision && entry.id === 'work') { projectName = entry.name || 'My first song'; libraryReady = true; return; }
     if (!data || data.s?.v !== 1 || !data.smp) throw new Error('Project unreadable');
     Object.assign(smp, data.smp);
-    S = ensureGroove(data.s);
+    clearHeld(); S = ensureGroove(data.s);
     for (const b of S.song || []) if (!b.id) b.id = 'b' + Date.now().toString(36) + (bid++);
     for (const p of S.pads || []) if (p && !p.aid) p.aid = p.sid;
     projectId = entry.id; projectRevision = entry.revision; projectName = entry.name || 'My first song';
@@ -877,7 +877,7 @@ function audio() {
     else { const e = new SongEngine(ctx.sampleRate, m => setTimeout(heard, 0, m)); node = ctx.createScriptProcessor(1024, 0, 2);
       node.onaudioprocess = v => { const a = v.outputBuffer.getChannelData(0); e.render(a, a.length); v.outputBuffer.getChannelData(1).set(a); }; send = m => e.msg(m); }
     ui.engine = ok ? 'worklet' : 'fallback';
-    speaker = ctx.createGain(); node.connect(speaker); speaker.connect(ctx.destination); sync();
+    speaker = ctx.createGain(); node.connect(speaker); speaker.connect(ctx.destination); sync(); if (ui.held) send({ t: 'hold', mask: ui.held });
   })();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); }); addEventListener('pagehide', flushSave); // save at once when the app is hidden; on a closing tab the browser may still cut this short
@@ -923,7 +923,7 @@ function heard(m) {
     if (m.mode === 'song' && ui.playing) {
       ui.playing = false; stopProbe();
       if (m.cut) note('The song stopped because the playing part was removed or shortened.');
-      else { did('song'); if (ui.cable) cableNote(); }
+      else { if (ui.songWhole) did('song'); if (ui.cable) cableNote(); }
       transport(); pattern();
     }
   }
@@ -934,14 +934,15 @@ function heard(m) {
   else if (m.t === 'loomData') gotLoomData(m);
 }
 let remoteHost;
-async function play(mode) {
+async function play(mode, from = 0) {
   remoteHost?.reset();
   if (mode) ui.mode = mode;
+  ui.songWhole = !from; // a song started part way, or sent to another part, has not been heard whole
   ui.perfMode = ui.mode; // Perform follows playback even when started in another view.
   const run = ++ui.run; lastPat = -1;
   ui.playing = true; transport(); pattern(); await audio(); if (ui.mode === 'song') await tune(); if (!ui.playing || ui.run !== run) return;
   sync(); if (ui.mode === 'loop') send({ t: 'queue', pat: ui.playPat }), send({ t: 'set', v: { cur: ui.playPat } });
-  send({ t: 'play', mode: ui.mode, run }); performSurface.syncFill();
+  send({ t: 'play', mode: ui.mode, run, ...(from ? { from } : {}) }); performSurface.syncFill();
   // Play clears the engine queue. Restore a pattern picked while audio was loading.
   if (ui.mode === 'loop' && ui.queued != null) send({ t: 'queue', pat: ui.queued });
   if (ui.mode === 'loop') did('play');
@@ -2165,7 +2166,8 @@ function buildMods() {
   const pop = el('div', { id: 'cablePop', hidden: true, role: 'region' }); pop.setAttribute('aria-label', 'Selected cable');
   const wildBtn = el('button', { id: 'wildBtn', type: 'button', textContent: '+ Try a cable', title: 'Preview a surprise modulation cable without changing Undo', onclick: tryWildCable });
   const wildPop = el('div', { id: 'wildPop', hidden: true, role: 'region' }); wildPop.setAttribute('aria-label', 'Trial cable');
-  $('mods').append(svg, pop, wildBtn, wildPop);
+  const wireLive = el('canvas', { id: 'wireLive' }); wireLive.setAttribute('aria-hidden', 'true');
+  $('mods').append(svg, wireLive, pop, wildBtn, wildPop);
 }
 let scaleTold = false;
 function setScale(v) {
@@ -2490,7 +2492,7 @@ function wires(ghost) {
         return;
       }
       if (e.pointerType !== 'touch') e.preventDefault();
-      stopProbe(); selectCable();
+      stopProbe(); selectCable(); pullWire(c, e);
       const tok = ++probeTok; ui.probing = a;
       const up = () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (tok === probeTok) stopProbe(); };
       if (e.pointerType !== 'touch') { h.setPointerCapture(e.pointerId); h.onpointerup = h.onpointercancel = h.onlostpointercapture = up; }
@@ -3776,7 +3778,8 @@ function drawPattern() {
       k.push(b);
     }
   }
-  $('grid').replaceChildren(...k);
+  $('grid').replaceChildren(...k, ...S.pads.map((p, i) => p && signalButton(i)).filter(Boolean));
+  if (ui.held) syncHeld();
   renderHandSteps();
 }
 function renderHandSteps() {
@@ -3930,6 +3933,10 @@ function drawSong() {
   S.song.forEach((_, i) => drawPart(i, timetable?.parts[i]));
 }
 let songAt = -1;
+function showJump(n) {
+  const to = n.playing && n.jump != null ? n.jump : -1; if (to === showJump.at) return; showJump.at = to;
+  let bar = 0; S.song.forEach((b, i) => { $('blk' + i)?.querySelector('.ride')?.classList.toggle('queued', bar === to); bar += b.bars; });
+}
 function partProgress(snap, index) {
   let bar = snap.bar;
   for (let k = 0; k < index; k++) bar -= S.song[k].bars;
@@ -3983,7 +3990,7 @@ function drawParts() {
     dup.setAttribute('aria-label', 'Duplicate ' + b.name); dup.title = 'Duplicate part'; dup.disabled = S.song.length >= 32;
     const less = btn('−', ch(() => { b.bars = Math.max(1, b.bars - 1); })), more = btn('+', ch(() => { b.bars = Math.min(16, b.bars + 1); })), x = btn('×', ch(() => { S.song.splice(i, 1); }));
     less.setAttribute('aria-label', 'Shorter'); more.setAttribute('aria-label', 'Longer'); x.setAttribute('aria-label', 'Remove ' + b.name); x.disabled = S.song.length < 2; less.disabled = b.bars < 2;
-    const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, dup, x), el('div', { className: 'row psel' }, sel, ...key), el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
+    const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, dup, x), el('div', { className: 'row psel' }, sel, ...key), el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more, rideButton(b, i))));
     box.style.flex = `0 0 ${Math.max(ui.songZoom === 28 ? 96 : 132, b.bars * ui.songZoom)}px`;
     const roll = el('canvas', { className: 'ptape' }); roll.setAttribute('aria-hidden', 'true'); box.append(roll, el('i', { className: 'phead', hidden: true }));
     if (ui.draw) box.append(movePad(b, i));
@@ -4831,6 +4838,237 @@ function renderCablePulses(now) {
     core.setAttribute('opacity', (alpha * 0.96).toFixed(2));
   }
 }
+
+/* ---------- The sound, moving ---------- */
+// Each diagram has a small model of its own. They all read one plain account of what is sounding, made about 30 times a second.
+let liveWireMod, liveWire, liveDrawn = false;
+const wirePoints = new Map(); // cable -> { d, pts }
+function soundFeed(n) {
+  const alive = !!(n && (n.playing || !n.quiet)), mix = n?.scopes?.[OUTS.length] || null;
+  const amp = n?.scopes?.[OUTS.indexOf('amp.out')]; let loud = 0;
+  if (alive && amp && ui.live) for (let k = 0; k < amp.length; k += 8) loud = Math.max(loud, Math.abs(amp[k]));
+  return {
+    alive, playing: !!n?.playing, mode: n?.mode || ui.mode, bpm: S.bpm, swing: (S.swing || 0) / 100,
+    step: n?.playing && n.step >= 0 ? n.step % 16 : -1, bar: n?.playing ? Math.max(0, n.bar) : 0, block: n?.playing && n.mode === 'song' ? n.block : -1,
+    level: alive ? Math.min(1, (n.mixMeter || 0) * 1.7) : 0, mix,
+    pads: S.pads.map((p, i) => {
+      const sil = p && silhouette(p); if (!sil) return null;
+      // The engine counts through the whole slice, quiet tail included, and backwards for a reversed pad. The diagrams want 0 to 1 of what is heard.
+      const raw = n?.padPos?.[i], pos = raw == null ? null : p.rev ? 1 - raw / sil.shown : raw / sil.shown;
+      const row = n?.playing ? (n.mode === 'song' ? S.song[n.block] && !(S.song[n.block].mute >> i & 1) ? S.pats[S.song[n.block].pat][i] : 0 : S.pats[n.cur ?? ui.playPat]?.[i]) : undefined;
+      return { name: p.name, pos: pos != null && pos >= 0 && pos <= 1 ? pos : null, gain: Math.min(1, p.gain ?? 1), steps: row, bright: padAcousticDNA(p).edge, sec: sil.sec, amp: sil.amp, teeth: sil.teeth, rev: !!p.rev, held: !!(ui.held >> i & 1) };
+    }),
+    synth: { level: Math.min(1, loud), on: !!ui.live && (n?.mode !== 'song' || !n?.playing) },
+    desk: { filter: perfFilterOn, x: perfX, y: perfY, lever: activeCabLever },
+  };
+}
+function feedDiagrams(n, now) {
+  const alive = !!(n.playing || !n.quiet);
+  if (liveWire && ui.view === 'patch') {
+    const outs = {};
+    OUTS.forEach((id, i) => { outs[id] = { control: isCtl(i), scope: n.scopes[i] }; });
+    liveWire.ingest({ outs, bpm: S.bpm, alive }, now);
+  }
+  if (ui.view === 'pads' && gridTrains) {
+    // The grid shows one pattern. Trains run on it only while that pattern is the one playing.
+    const f = soundFeed(n), here = !n.playing || n.cur === ui.editPat;
+    f.mode = 'loop'; f.block = -1; if (!here) { f.step = -1; f.playing = false; f.pads = f.pads.map(p => p && { ...p, pos: null }); }
+    trainFeeds.pads = f; gridTrains.ingest(f, now); trainGeom.pads = gridGeometry();
+  }
+  if (ui.view === 'song' && songTrains) { const f = soundFeed(n); if (f.mode !== 'song') f.pads = f.pads.map(p => p && { ...p, pos: null, steps: 0 }); trainFeeds.song = f; songTrains.ingest(f, now); trainGeom.song = songGeometry(); }
+  // The yard remembers the last bar, so it listens in every view and is full when you arrive.
+  if (yard) { trainFeeds.perform = soundFeed(n); yard.ingest(trainFeeds.perform, now); if (ui.view !== 'perform') yard.frame(now); }
+}
+let gridTrains, songTrains, yard;
+const trainFeeds = {}, trainGeom = {}, trainDrawn = {};
+function gridGeometry() {
+  const grid = $('grid'), steps = grid.querySelectorAll('[data-r="0"]'), firsts = grid.querySelectorAll('[data-s="0"]');
+  if (steps.length < 16 || firsts.length < 8 || !grid.clientWidth) return null;
+  const x0 = steps[0].offsetLeft, pitch = (steps[15].offsetLeft - x0) / 15, w = grid.clientWidth, h = grid.clientHeight;
+  return { w, h, rows: [...firsts].map(b => ({ y: b.offsetTop + b.offsetHeight / 2, h: b.offsetHeight })), xAt: st => x0 + st * pitch,
+    clip: { x: x0, y: 0, w: w - x0, h }, wrap: true, body: .92, signals: grid.querySelector('.sig')?.offsetWidth ? false : null }; // narrow grids have no signal buttons, so the drawing marks a held row
+}
+function songGeometry() {
+  const view = $('lanes').parentElement, v = view.getBoundingClientRect(), first = $('blk0'); if (!first || !v.width) return null;
+  const names = $('lanes').firstElementChild.getBoundingClientRect(), sw = Math.max(0, Math.min(100, S.swing || 0)) / 300;
+  let start = 0;
+  const parts = S.song.map((b, i) => { const q = $('blk' + i)?.getBoundingClientRect(), o = { from: start, len: b.bars * 16, x: (q?.x || 0) - v.x, w: q?.width || 1 }; start += o.len; return o; });
+  const at = st => { const p = parts.find(q => st < q.from + q.len) || parts[parts.length - 1]; return p.x + (st - p.from) / p.len * p.w; };
+  const late = st => st + (st & 1 ? sw : 0); // swing holds the off-beat sixteenths back, as the strips are drawn
+  const rows = [...first.querySelectorAll('.cell')].map(c => { const q = c.getBoundingClientRect(); return { y: q.y - v.y + q.height / 2, h: q.height }; });
+  if (rows.length < 8) return null;
+  return { w: v.width, h: v.height, rows, xAt: st => { const k = Math.floor(st), f = st - k; return at(late(k) + (late(k + 1) - late(k)) * f); },
+    clip: { x: names.right - v.x, y: rows[0].y - rows[0].h / 2, w: v.width - (names.right - v.x), h: rows[7].y - rows[0].y + rows[0].h }, late, wrap: false, body: .92, signals: false };
+}
+function drawDiagrams(now) {
+  drawLiveWires(now);
+  drawTrains('pads', gridTrains, $('gridTrains'), now);
+  drawTrains('song', songTrains, $('songTrains'), now);
+  if (ui.view === 'perform') drawYard(now);
+}
+function drawTrains(view, model, c, now) {
+  if (!model || !c) return;
+  const geom = trainGeom[view], f = ui.view === view && !ui.ear && geom ? model.frame(now) : null;
+  const runs = !!f && (f.active || f.trains.length > 0) && (view === 'pads' || f.head >= 0);
+  if (runs !== !!trainDrawn[view]) { trainDrawn[view] = runs; if (view === 'pads') $('grid').classList.toggle('running', runs); if (!runs) fit(c); }
+  if (!runs) return;
+  const host = view === 'pads' ? $('grid') : $('lanes').parentElement;
+  const box = [host.offsetLeft, host.offsetTop, host.clientWidth, view === 'pads' ? host.clientHeight : host.clientHeight].join();
+  if (c.dataset.box !== box) { const [x, y, w, h] = box.split(','); c.dataset.box = box; c.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`; }
+  const [g] = fit(c), k = Math.floor(f.head);
+  if (view === 'song' && geom.xAt(k + 1) - geom.xAt(k) < 9) drawLoupe(g, geom, f); else model.draw(g, geom, f, trainFeeds[view], diagramColors());
+}
+/* At the song's scale a drum hit is a few pixels long. A magnifier rides with the playhead and shows the last seven steps
+   and the next four at a size you can watch: solid once heard, faint while still to come, hollow on a held track. */
+const LOUPE = { step: 12, back: 7, front: 4 };
+function drawLoupe(g, geom, f) {
+  const { step, back, front } = LOUPE, { clip, rows } = geom, x = geom.xAt(f.head), now = Math.floor(f.head), at = st => { const k = Math.floor(st); return geom.late(k) + (geom.late(k + 1) - geom.late(k)) * (st - k); };
+  const l = x - back * step, r = x + front * step, zero = at(f.head), beat = 60 / S.bpm / 4, starts = []; let total = 0;
+  S.song.forEach(b => { starts.push([total, b]); total += b.bars * 16; });
+  const partAt = st => { for (let i = starts.length - 1; i >= 0; i--) if (st >= starts[i][0]) return starts[i][1]; };
+  g.save(); g.beginPath(); g.rect(clip.x, clip.y, clip.w, clip.h); g.clip();
+  g.fillStyle = COL.gauge; g.fillRect(l, clip.y, r - l, clip.h);
+  g.beginPath(); g.rect(l, clip.y, r - l, clip.h); g.clip();
+  for (let st = Math.max(0, now - back); st <= Math.min(total - 1, now + front + 1); st++) if (st % 4 === 0) { g.fillStyle = COL.time; g.globalAlpha = .4; g.fillRect(Math.round(x + (at(st) - zero) * step), clip.y, 1, clip.h); g.globalAlpha = 1; }
+  for (let i = 0; i < 8; i++) {
+    const p = S.pads[i], sil = p && silhouette(p), row = rows[i]; if (!sil) continue;
+    const held = ui.held >> i & 1, hits = [];
+    for (let st = Math.max(0, now - back - 16); st <= Math.min(total - 1, now + front + 1); st++) { const b = partAt(st); if (b && S.pats[b.pat][i] >> (st % 16) & 1 && !(b.mute >> i & 1)) hits.push(st); }
+    hits.forEach((st, k) => {
+      const a = x + (at(st) - zero) * step, long = sil.sec / beat * step, next = k + 1 < hits.length ? x + (at(hits[k + 1]) - zero) * step : Infinity, end = Math.min(a + long, next - 1.5);
+      if (end < l || a > r) return;
+      const part = (from, to, alpha) => { if (to <= from) return; g.save(); g.beginPath(); g.rect(from, row.y - row.h / 2, to - from, row.h); g.clip(); g.globalAlpha = alpha; g.fillStyle = held ? COL.gauge : COL.sound; traceSilhouette(g, sil, p.rev, a, row.y, long, row.h * .9); if (held) { g.strokeStyle = COL.sound; g.lineWidth = 1; g.stroke(); } g.restore(); };
+      part(a, Math.min(end, x), 1); part(Math.max(a, x), end, .36);
+    });
+  }
+  g.fillStyle = COL.time; g.fillRect(x - 1, clip.y, 2, clip.h);
+  for (const t of f.trains) if (!t.ghost && !t.waiting && rows[t.pad]) { const tall = Math.max(5, t.amp * rows[t.pad].h * .9); g.fillStyle = '#FFFBF2'; g.fillRect(x - 2, rows[t.pad].y - tall / 2, 4, tall); }
+  g.strokeStyle = '#FFFBF2'; g.lineWidth = 1.5; g.strokeRect(l + .75, clip.y + .75, r - l - 1.5, clip.h - 1.5);
+  g.restore();
+}
+function diagramColors() {
+  return { ink: '#FFFBF2', sound: COL.sound, soundHi: '#FF9C86', time: COL.time, mod: COL.mod, screen: COL.screen || '#14191E', grid: COL.grid, off: COL.off, hair: COL.hair, gauge: COL.gauge, fontUI: COL.fontUI, fontMono: COL.fontMono };
+}
+let landscape = false; // the older drawing of the sound as hills, for anyone who prefers it
+const yardShows = c => !!yard && !landscape && c.clientWidth >= 320 && c.clientHeight >= 72;
+$('stageLook').onclick = () => {
+  landscape = !landscape; $('stageLook').textContent = landscape ? 'Show tracks' : 'Show landscape';
+  $('yardSignals').hidden = landscape; yardDirty = true; ui.dirty = 1;
+  if (landscape) drawPerformStage(ui.snap);
+};
+let yardAt = -1;
+const yardTop = h => h >= 200 ? 62 : h >= 150 ? 26 : 0; // room for the title and the strip that shows where the music is
+function drawYard(now) {
+  const c = $('stageCanvas'); if (!c?.clientWidth || !yardShows(c)) return;
+  if (!trainFeeds.perform || !ui.snap) trainFeeds.perform = soundFeed(ui.snap), yard.ingest(trainFeeds.perform, now);
+  const f = yard.frame(now), n = ui.snap;
+  if (!f.active && yardAt === 0 && !ui.dirty && !yardDirty) return; // at rest, and already drawn that way
+  yardAt = f.active ? 1 : 0; yardDirty = false;
+  const [g, w, h] = fit(c), top = yardTop(h), col = diagramColors();
+  g.fillStyle = col.screen; g.fillRect(0, 0, w, h);
+  const inSong = stageTitle(n, !!(n && (n.playing || !n.quiet)));
+  g.save(); g.translate(0, top); yard.draw(g, w, h - top, f, trainFeeds.perform, col); g.restore();
+  if (top > 40) drawStageStrip(g, w, n, inSong, voicePalette());
+  placeYardSignals(w, h - top, top);
+}
+let yardDirty = true, yardBox = '';
+// Real buttons lie over the drawn signals, so a keyboard and a screen reader can reach them too.
+function placeYardSignals(w, h, top) {
+  const tracks = yard.layout(w, h).tracks, box = $('yardSignals'), key = [w, h, top, tracks.map(t => t ? 1 : 0).join(''), S.pads.map(p => p?.name || '').join('|')].join();
+  if (key === yardBox) return; yardBox = key;
+  box.replaceChildren(...S.pads.map((p, i) => {
+    const q = tracks[i]?.hitSignal; if (!p || !q) return null;
+    const b = signalButton(i); b.style.cssText = `left:${q.x}px;top:${q.y + top}px;width:${q.w}px;height:${q.h}px`; return b;
+  }).filter(Boolean));
+}
+$('stageCanvas').addEventListener('pointerdown', e => {
+  const c = $('stageCanvas'); if (!yardShows(c) || e.button > 0) return;
+  const q = c.getBoundingClientRect(), top = yardTop(q.height), t = yard.hitTest(q.width, q.height - top, e.clientX - q.x, e.clientY - q.y - top); if (!t) return;
+  e.preventDefault(); if (t.kind === 'signal') setHeld(t.pad); else hit(t.pad);
+});
+function drawLiveWires(now) {
+  const c = $('wireLive'); if (!c) return;
+  const on = !!liveWire && ui.view === 'patch' && !ui.ear && c.clientWidth > 0 && liveWire.active(now);
+  if (!on) {
+    if (liveDrawn) { liveDrawn = false; fit(c); document.querySelectorAll('#wires .riding').forEach(p => p.classList.remove('riding')); }
+    return;
+  }
+  liveDrawn = true;
+  const [g] = fit(c), list = [];
+  for (const [id, main] of cableMainMap) {
+    const out = id.split('>')[0], rides = mutedCable !== id && !main.classList.contains('tap') && !main.classList.contains('wild') && liveWire.moves(id, out);
+    main.classList.toggle('riding', rides); if (!rides) continue;
+    const d = main.getAttribute('d'); let e = wirePoints.get(id);
+    if (e?.d !== d) { const len = main.getTotalLength(); wirePoints.set(id, e = { d, pts: liveWireMod.samplePath(s => main.getPointAtLength(s), len) }); }
+    list.push({ id, out, pts: e.pts, color: main.getAttribute('stroke'), edge: COL.gauge, width: 5.6,
+      alpha: activeTrace ? (activeTrace.cables.includes(id) ? 1 : .14) : ui.cable && ui.cable !== id ? .34 : 1 });
+  }
+  liveWire.draw(g, list, now);
+}
+/* Pull a wire aside and let go: it rings and plays a note. The nearer the jack it leaves from, the lower the note. */
+function pullWire(id, e) {
+  const main = cableMainMap.get(id); if (!liveWire || !main || e.button > 0) return;
+  const len = main.getTotalLength(), pts = liveWireMod.samplePath(s => main.getPointAtLength(s), len);
+  const box = $('mods').getBoundingClientRect(), x0 = e.clientX - box.x, y0 = e.clientY - box.y;
+  let k = 0, near = Infinity;
+  for (let i = 0; i < pts.n; i++) { const q = (pts.x[i] - x0) ** 2 + (pts.y[i] - y0) ** 2; if (q < near) { near = q; k = i; } }
+  let pulling = false;
+  const move = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    const d = (ev.clientX - e.clientX) * pts.nx[k] + (ev.clientY - e.clientY) * pts.ny[k];
+    if (!pulling && Math.abs(d) < 9) return;
+    if (!pulling) { pulling = true; stopProbe(); $('mods').classList.add('pulling'); }
+    liveWire.pull(id, k * pts.step, d);
+  };
+  const end = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    if (!pulling) return;
+    $('mods').classList.remove('pulling');
+    const force = liveWire.letGo(performance.now());
+    if (ev.type === 'pointercancel' || force < .18) return;
+    const note = Math.min(7, Math.floor(k / pts.n * 8));
+    key(note, true); setTimeout(() => key(note, false), 190);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+}
+
+/* ---------- Stop signals: hold a pad's steps back while the music plays. Live only, never saved with the song ---------- */
+ui.held = 0;
+function clearHeld() { if (ui.held) { ui.held = 0; send({ t: 'hold', mask: 0 }); syncHeld(); } }
+function setHeld(i, on = !(ui.held >> i & 1)) {
+  if (!S.pads[i] && on) return;
+  const next = on ? ui.held | 1 << i : ui.held & ~(1 << i);
+  if (next === ui.held) return;
+  ui.held = next; send({ t: 'hold', mask: next }); syncHeld();
+  say(`${S.pads[i]?.name || 'Pad ' + (i + 1)} ${on ? 'is held. Its steps are silent until you let it go.' : 'is running again.'}`);
+}
+function syncHeld() {
+  const loaded = S.pads.reduce((m, p, i) => m | (p ? 1 << i : 0), 0);
+  if (ui.held & ~loaded) { ui.held &= loaded; send({ t: 'hold', mask: ui.held }); }
+  document.querySelectorAll('#grid [data-s]').forEach(b => b.classList.toggle('wait', !!(ui.held >> +b.dataset.r & 1)));
+  document.querySelectorAll('.sig').forEach(b => { const i = +b.dataset.pad, on = !!(ui.held >> i & 1); b.setAttribute('aria-pressed', on); b.title = on ? 'Let this track run' : 'Hold this track'; });
+  for (let i = 0; i < 8; i++) $('pad' + i)?.classList.toggle('held', !!(ui.held >> i & 1));
+  ui.dirty = 1; yardDirty = true;
+}
+function signalButton(i) {
+  const b = el('button', { className: 'sig', type: 'button', onclick: () => setHeld(i) }, el('i'));
+  b.dataset.pad = i; b.style.gridRow = `${i + 1} / ${i + 2}`;
+  const on = !!(ui.held >> i & 1);
+  b.setAttribute('aria-label', 'Hold ' + (S.pads[i]?.name || 'pad ' + (i + 1))); b.setAttribute('aria-pressed', on); b.title = on ? 'Let this track run' : 'Hold this track';
+  return b;
+}
+/* Send the song to another part: at once when stopped, on the next bar line when it is playing. */
+function rideButton(b, i) {
+  const x = btn('▸', () => {
+    const from = S.song.slice(0, i).reduce((a, q) => a + q.bars, 0);
+    if (ui.playing && ui.mode === 'song') { ui.songWhole = false; send({ t: 'jump', bar: from }); say(b.name + ' is next, on the bar line.'); }
+    else play('song', from);
+  });
+  x.className = 'ride'; x.title = 'Play from here'; x.setAttribute('aria-label', 'Play from ' + b.name);
+  return x;
+}
+
 let lastStep = -2, lastBlk = -2, lastHits = '';
 function frame() {
   requestAnimationFrame(frame); const n = ui.snap, now = performance.now();
@@ -4838,6 +5076,7 @@ function frame() {
   if (activeTrace && now - lastStagePush > 1000) pushStage();
   renderCablePulses(now);
   if (!n) {
+    drawDiagrams(now);
     updateAcousticIdentity(null);
     if (ui.dirty) {
       ui.dirty = 0;
@@ -4850,11 +5089,13 @@ function frame() {
         else { const [g, w, h] = fit(c); line(c, i, [g, rest(i, w, h)], true); }
       }
       drawOutMeter(null);
-      if (ui.view === 'perform') drawPerformStage(null);
+      if (ui.view === 'perform' && !yardShows($('stageCanvas'))) drawPerformStage(null);
     }
     return;
   }
   updateAcousticIdentity(n);
+  if (n !== frame.n) feedDiagrams(n, now);
+  drawDiagrams(now);
   if (n !== frame.n || ui.dirty || filterTrail.length || fxTrail.length || filterAnchor || envDragGhost) { frame.n = n; ui.dirty = 0;
     const pal = voicePalette(), alive = !!(n.playing || !n.quiet);
     for (const [c, i] of scopes) {
@@ -4904,12 +5145,12 @@ function frame() {
         g.beginPath(); g.arc(w - 5, ly, 3.6, 0, 6.283); g.fillStyle = COL.ink; g.fill();
       }
     }
-    if (ui.view === 'perform') drawPerformStage(n);
+    if (ui.view === 'perform' && !yardShows($('stageCanvas'))) drawPerformStage(n);
     drawOutMeter(n);
     const st = n.playing ? n.step % 16 : -1;
     const gridSt = n.playing && n.cur === ui.editPat ? st : -1;
     if (st !== lastStep || gridSt !== frame.gst) { lastStep = st; frame.gst = gridSt; document.querySelectorAll('#grid button[data-s]').forEach(b => b.classList.toggle('now', +b.dataset.s === gridSt)); document.querySelectorAll('#handSteps button[data-hs]').forEach(b => b.classList.toggle('now', +b.dataset.hs === gridSt)); [...$('steps').children].forEach((d, i) => d.classList.toggle('now', st >= 0 && n.mode === 'loop' && i === st >> 1)); }
-    const bk = n.playing && n.mode === 'song' ? n.block : -1; if (bk !== lastBlk) { lastBlk = bk; } S.song.forEach((_, i) => $('blk' + i)?.classList.toggle('now', i === bk)); songHead(n);
+    const bk = n.playing && n.mode === 'song' ? n.block : -1; if (bk !== lastBlk) { lastBlk = bk; } S.song.forEach((_, i) => $('blk' + i)?.classList.toggle('now', i === bk)); songHead(n); showJump(n);
     const hs = n.hits.join(); if (hs !== lastHits) { lastHits = hs; for (let i = 0; i < 8; i++) $('pad' + i).classList.toggle('hit', n.hits.includes(i)); }
     if (n.padPos && !ui.ear) { for (const [i, c] of padCanvases) { const pos = n.padPos[i]; if (pos != null || c.dataset.was) { drawPadWave(c, S.pads[i], pos ?? null); c.dataset.was = pos != null ? '1' : ''; } } }
     drawLiveTape(n); // stays dimly rolling in Ear mode too!
@@ -5477,7 +5718,7 @@ $('importProjectFile').onchange = async e => {
   }
 };
 
-let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } keepPrevious('before reset'); clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); stopDare(); ui.nudgeBars = 0; ui.nudgeDismissed = false; if ($('dareNudge')) $('dareNudge').hidden = true; ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); if (backups.length) save(); };
+let sure; $('reset').onclick = () => { if (!sure) { $('reset').textContent = 'Clear everything?'; sure = setTimeout(() => { sure = 0; $('reset').textContent = 'Start over'; }, 3000); return; } keepPrevious('before reset'); clearTimeout(sure); sure = 0; $('reset').textContent = 'Start over'; closeMenu(); cancelTake(); closeRewind(); if (ui.playing) stop(); stopProbe(); stopDare(); ui.nudgeBars = 0; ui.nudgeDismissed = false; if ($('dareNudge')) $('dareNudge').hidden = true; ui.ch = ui.chSnap = null; ui.editingAnc = null; ui.sharedSnap = null; $('sharedBar').hidden = true; clearHeld(); S = fresh(); ui.playPat = ui.editPat = ui.pad = 0; ui.editLock = false; commit(); all(); renderRippleBar(); if (backups.length) save(); };
 
 const KEYS = 'asdfghjk', held = new Set();
 let remoteLeadKey = null, lastSentKey = null;
@@ -5868,7 +6109,7 @@ function renderSharedBar() {
       btn('Return to mine', () => {
         if (ui.playing) stop(); stopProbe(); closeRewind(); ui.editingAnc = null;
         const prev = ui.sharedSnap; ui.sharedSnap = null;
-        S = prev.S; last = prev.last; past = prev.past; future = prev.future;
+        clearHeld(); S = prev.S; last = prev.last; past = prev.past; future = prev.future;
         ui.live = prev.live; ui.pad = prev.pad; ui.playPat = prev.playPat; ui.editPat = prev.editPat;
         setHandMode(prev.hand || 'keys');
         view(prev.view || 'patch'); all(); renderSharedBar(); save();
@@ -5887,7 +6128,7 @@ function loadSharedSong(res) {
   if (!ui.sharedSnap) ui.sharedSnap = { S: clone(S), last, past: [...past], future: [...future], live: ui.live, pad: ui.pad, playPat: ui.playPat, editPat: ui.editPat, view: ui.view, hand: ui.hand };
   ui.sharedSnap.omitted = res.omitted || [];
   Object.assign(smp, res.localSmp);
-  S = res.data; ui.playPat = ui.editPat = 0; ui.editLock = false; ui.pad = Math.max(0, S.pads.findIndex(Boolean)); ui.live = true; ui.cable = null;
+  clearHeld(); S = res.data; ui.playPat = ui.editPat = 0; ui.editLock = false; ui.pad = Math.max(0, S.pads.findIndex(Boolean)); ui.live = true; ui.cable = null;
   all(); view('song'); renderSharedBar(); note();
 }
 $('shareSong').onclick = async () => {
@@ -6847,6 +7088,48 @@ function drawLoopRoute(g, w, snap) {
   }
   g.restore();
 }
+function stageTitle(snap, playing) {
+  const inSong = snap && snap.playing && snap.mode === 'song' && S.song[snap.block];
+  if ($('stagePart')) {
+    if (inSong) {
+      const part = S.song[snap.block];
+      const keyLbl = part.tr ? ` · Key ${PART_KEYS.find(([v]) => v === part.tr)?.[1] || ''}` : '';
+      $('stagePart').textContent = `${part.name}${keyLbl}`;
+    } else $('stagePart').textContent = playing ? `Pattern ${'ABCD'[ui.playPat]} · Live Score` : 'Perform · Ready for sound';
+  }
+  return inSong;
+}
+// Where the music is: the sixteen steps in Loop, the parts in Song.
+function drawStageStrip(g, w, snap, inSong, pal) {
+  if (ui.perfMode === 'loop') {
+    drawLoopRoute(g, w, snap);
+  } else if (S.song.length) {
+    const tot = Math.max(1, bars()), py = 32, ph = 18;
+    let x0 = 16, fullW = w - 32;
+    S.song.forEach((b, idx) => {
+      const bw = b.bars / tot * fullW, isNow = inSong && snap.block === idx;
+      g.fillStyle = isNow ? rgbStr(pal.hiRgb, 0.2) : tint(COL.ink, 5);
+      g.strokeStyle = isNow ? pal.hi : tint(COL.ink, 18); g.lineWidth = 1;
+      g.fillRect(x0, py, Math.max(2, bw - 3), ph); g.strokeRect(x0, py, Math.max(2, bw - 3), ph);
+      if (bw > 44) {
+        g.fillStyle = isNow ? COL.ink : tint(COL.ink, 62);
+        g.font = isNow ? `700 10px ${COL.fontUI}` : `700 9px ${COL.fontUI}`;
+        g.fillText(b.name.toUpperCase(), x0 + 6, py + 12);
+      }
+      if (b.mv) {
+        g.beginPath();
+        for (let k = 0; k < 17; k++) { const mx = x0 + k / 16 * Math.max(2, bw - 3), my = py + ph - 2 - SongEngine.move(b.mv, k / 16) * (ph - 4); k ? g.lineTo(mx, my) : g.moveTo(mx, my); }
+        g.strokeStyle = b.mv[0] === 'v' ? COL.time : COL.mod; g.lineWidth = 1.6; g.stroke();
+      }
+      if (isNow && snap.bar != null) {
+        const bx = x0 + partProgress(snap, idx) * Math.max(2, bw - 3);
+        g.strokeStyle = COL.time; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(bx, py - 2); g.lineTo(bx, py + ph + 2); g.stroke();
+      }
+      x0 += bw;
+    });
+  }
+}
 function drawPerformStage(snap) {
   const c = $('stageCanvas'); if (!c || !c.clientWidth) return;
   const [g, w, h] = fit(c), now = performance.now();
@@ -6896,14 +7179,7 @@ function drawPerformStage(snap) {
   }
 
   // 2. Architectural Song Panorama Score Strip (top band)
-  const inSong = snap && snap.playing && snap.mode === 'song' && S.song[snap.block];
-  if ($('stagePart')) {
-    if (inSong) {
-      const part = S.song[snap.block];
-      const keyLbl = part.tr ? ` · Key ${PART_KEYS.find(([v]) => v === part.tr)?.[1] || ''}` : '';
-      $('stagePart').textContent = `${part.name}${keyLbl}`;
-    } else $('stagePart').textContent = playing ? `Pattern ${'ABCD'[ui.playPat]} · Live Score` : 'Perform · Ready for sound';
-  }
+  const inSong = stageTitle(snap, playing);
   if (w < 680 || h < 145) {
     // On the smaller stage, use a single scope and a 16-step position strip.
     const data = snap?.scopes?.[OUTS.length], width = w - 20;
@@ -6919,34 +7195,7 @@ function drawPerformStage(snap) {
     }
     return;
   }
-  if (ui.perfMode === 'loop') {
-    drawLoopRoute(g, w, snap);
-  } else if (S.song.length) {
-    const tot = Math.max(1, bars()), py = 32, ph = 18;
-    let x0 = 16, fullW = w - 32;
-    S.song.forEach((b, idx) => {
-      const bw = b.bars / tot * fullW, isNow = inSong && snap.block === idx;
-      g.fillStyle = isNow ? rgbStr(pal.hiRgb, 0.2) : tint(COL.ink, 5);
-      g.strokeStyle = isNow ? pal.hi : tint(COL.ink, 18); g.lineWidth = 1;
-      g.fillRect(x0, py, Math.max(2, bw - 3), ph); g.strokeRect(x0, py, Math.max(2, bw - 3), ph);
-      if (bw > 44) {
-        g.fillStyle = isNow ? COL.ink : tint(COL.ink, 62);
-        g.font = isNow ? `700 10px ${COL.fontUI}` : `700 9px ${COL.fontUI}`;
-        g.fillText(b.name.toUpperCase(), x0 + 6, py + 12);
-      }
-      if (b.mv) {
-        g.beginPath();
-        for (let k = 0; k < 17; k++) { const mx = x0 + k / 16 * Math.max(2, bw - 3), my = py + ph - 2 - SongEngine.move(b.mv, k / 16) * (ph - 4); k ? g.lineTo(mx, my) : g.moveTo(mx, my); }
-        g.strokeStyle = b.mv[0] === 'v' ? COL.time : COL.mod; g.lineWidth = 1.6; g.stroke();
-      }
-      if (isNow && snap.bar != null) {
-        const bx = x0 + partProgress(snap, idx) * Math.max(2, bw - 3);
-        g.strokeStyle = COL.time; g.lineWidth = 2;
-        g.beginPath(); g.moveTo(bx, py - 2); g.lineTo(bx, py + ph + 2); g.stroke();
-      }
-      x0 += bw;
-    });
-  }
+  drawStageStrip(g, w, snap, inSong, pal);
 
   // 3. Center Harmonic Resonance Sculpture (above horizon) + Fading Filter Sweep Traces
   const scX = w * 0.5, scY = Math.max(76, h * 0.27);
@@ -7604,7 +7853,7 @@ const drumMakerOpen = () => !$('drumBay').hidden;
   new ResizeObserver(() => { if (drumMakerOpen()) { fitDrumBay(); drawDrumWave(); } }).observe($('deckWrap'));
 })();
 
-window.app = { get S() { return S; }, get past30() { return past30; }, tapeLog, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, musicFeed, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay, refreshThemeTokens, traceModule };
+window.app = { get S() { return S; }, get past30() { return past30; }, tapeLog, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, musicFeed, soundFeed, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay, refreshThemeTokens, traceModule };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes'));
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(refreshThemeTokens);
@@ -7618,6 +7867,9 @@ import('./track-diagram.mjs').then(mod => {
 }).catch(() => {
   patJunction = null;
 });
+import('./live-wire.mjs').then(mod => { liveWireMod = mod; if (!calm) liveWire = mod.createLiveWire(); }).catch(() => {});
+import('./train-rows.mjs').then(mod => { gridTrains = mod.createTrainRows({ reducedMotion: calm }); songTrains = mod.createTrainRows({ reducedMotion: calm }); }).catch(() => {});
+import('./perform-yard.mjs').then(mod => { yard = mod.createPerformYard({ reducedMotion: calm }); ui.dirty = 1; }).catch(() => {});
 import('./marey-score.mjs').then(mod => { mareyMod = mod; song(); if (ui.rewind) drawTape(); }).catch(() => {});
 all(); syncStudioDock(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   ui.ready = true;

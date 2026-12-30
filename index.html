@@ -239,6 +239,7 @@ body.dare-solved #dareBar,#dareBar[data-aspect=clear]{border-top-color:var(--tim
 #stageWrap{position:relative;flex:1 1 0;min-height:180px;border-radius:var(--r-panel);background:var(--s-gauge);border:var(--w-frame) solid var(--screen-line);overflow:hidden;box-shadow:inset 0 2px 24px #00000099,0 4px 16px rgba(20,25,30,.15)}
 #stageCanvas{width:100%;height:100%;display:block}
 #stageHud{position:absolute;top:10px;left:14px;right:14px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:var(--t4);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(181,191,199,.72)}
+#stageLook{pointer-events:auto;margin-left:auto;margin-right:14px;min-height:0;height:22px;margin-block:-6px 2px;padding:0 9px;font-size:12px;letter-spacing:0;text-transform:none;color:#D6DDE3;background:var(--s-gauge);border:1px solid var(--screen-line);box-shadow:none;position:relative}#stageLook::after{content:"";position:absolute;inset:-11px 0}
 #stagePart{font-size:var(--t2);letter-spacing:-.01em;text-transform:none;color:#F7F2EB;text-shadow:0 1px 10px #000000aa}
 #perfBar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--s-plate);border:var(--w-frame) solid var(--i-rule);border-radius:var(--r-panel);padding:6px 10px;box-shadow:var(--plate-rule)}
 #perfCue{display:flex;gap:5px}
@@ -984,7 +985,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
  #perform{gap:6px;min-height:0}
  #perfBar{flex-wrap:wrap;gap:5px}
  #stageWrap{flex-basis:54px;min-height:50px;max-height:13svh}
- #stageHud{top:5px;left:9px;right:9px}#stagePart{font-size:14px}
+ #stageHud{clip-path:inset(50%);height:1px;overflow:hidden}
  #playGrid{gap:6px}#playGrid small{display:none}#playGrid button{min-height:46px}
  #perfInfo{flex-wrap:wrap;gap:3px;min-height:0;font-size:13px;padding:2px 4px}
  #shapeValues{font-size:12px}#perfXYWrap span{font-size:12px}
@@ -1156,7 +1157,7 @@ body[data-view=pads] #grid .rname.sel::before,.lanePad[aria-pressed=true]::befor
  body[data-view=pads] #patJunction{height:clamp(54px,8vh,76px)}
 }
 @media(min-width:761px) and (min-height:700px){
- #stageWrap{flex-basis:clamp(140px,22vh,310px)}
+ #stageWrap{flex-basis:clamp(170px,33vh,420px)}
 }
 @media (any-pointer:coarse) and (min-width:800px) and (max-width:1240px) and (min-height:1150px) and (orientation:portrait){
  body[data-view=patch]:not(.wide-rack) main{grid-template-rows:minmax(492px,1.21fr) minmax(370px,1fr)}
@@ -1239,6 +1240,28 @@ body[data-view=pads] #grid .rname.sel::before,.lanePad[aria-pressed=true]::befor
  body:not([data-view=perform]) #capture{left:111px;font-size:12px}
  header.row #appMenu{min-width:40px}
 }
+/* The sound, moving. The canvas draws each cord with what is on it, so the still cord steps aside. */
+#wireLive{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+body.hidevals #wireLive{opacity:0}
+#wires .cord-main.riding,#wires .cord-main.riding + .flow{opacity:0!important}
+#wires .hit{cursor:grab}#mods.pulling,#mods.pulling *{cursor:grabbing!important}#mods.pulling #cablePop{visibility:hidden}
+/* A stop signal: arm level = stop, arm dropped = go. */
+#grid .sig{display:none;position:absolute;grid-column:1 / 2;right:3px;top:0;bottom:0;width:38px;min-height:0;padding:0;background:none;border:0;box-shadow:none}
+.sig i{position:absolute;left:12px;top:50%;width:3px;height:22px;margin-top:-10px;background:#84919b}
+.sig i::before{content:"";position:absolute;left:1px;top:1px;width:17px;height:6px;background:#84919b;transform-origin:1px 3px;transform:rotate(42deg);transition:transform .12s ease}
+.sig:hover i,.sig:hover i::before{background:var(--s-bench-ink)}
+.sig[aria-pressed=true] i::before{transform:none;background:var(--sound);box-shadow:inset -5px 0 0 var(--s-gauge),inset -8px 0 0 var(--s-bench-ink)}
+#grid{position:relative}
+@media(min-width:1050px){body[data-view=pads] #grid .sig{display:block}body[data-view=pads] #grid .rname{padding-right:40px}}
+.pad.held{filter:saturate(.35) brightness(.8)}.pad.held::after{content:"Held";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:2px 7px;background:var(--sound);color:var(--ink);font:700 12px/1.3 var(--font-ui);border-radius:2px;z-index:3}
+body[data-view=pads] #grid.running button[data-s][aria-pressed=true]{background-color:#8C3F31}body[data-view=pads] #grid.running button[data-s].now[aria-pressed=true]{background-color:#B14F3D}
+body[data-view=pads] #grid.running button[data-s].wait[aria-pressed=true],#grid button[data-s].wait[aria-pressed=true]{background-color:transparent;border:2px solid var(--sound)}
+.scroll.fill,#song{position:relative}
+#yardSignals .sig{position:absolute;padding:0;min-height:0;background:none;border:0;box-shadow:none}#yardSignals .sig i{display:none}#yardSignals .sig:focus-visible{outline:2px solid var(--time);outline-offset:-3px}
+#gridTrains,#songTrains{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3}
+.blk .ride{margin-left:auto;font-size:0;position:relative;min-width:30px}
+.blk .ride::before{content:"";position:absolute;left:50%;top:50%;margin:-6px 0 0 -4px;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor}
+.blk .ride.queued{background:var(--time)}
 </style></head><body>
 <div id="penTip" aria-hidden="true" hidden></div><div id="penAim" aria-hidden="true" hidden></div>
 <header class="row">
@@ -1319,12 +1342,13 @@ body[data-view=pads] #grid .rname.sel::before,.lanePad[aria-pressed=true]::befor
     <span id="len" class="dim" style="font-weight:700;font-variant-numeric:tabular-nums"></span>
    </div>
    <p id="rule"></p>
-   <div class="scroll tall"><div id="lanes"></div></div>
+   <div class="scroll tall"><div id="lanes"></div></div><canvas id="songTrains" aria-hidden="true"></canvas>
   </section>
   <section id="perform" aria-label="Perform stage">
    <div id="stageWrap">
     <canvas id="stageCanvas" aria-label="Sound-reactive graphical score of your music"></canvas>
-    <div id="stageHud"><span id="stagePart">Perform · Live Score</span><span id="stageMeta">100 BPM · Minor</span></div>
+    <div id="yardSignals"></div>
+    <div id="stageHud"><span id="stagePart">Perform · Live Score</span><button id="stageLook" type="button">Show landscape</button><span id="stageMeta">100 BPM · Minor</span></div>
    </div>
    <div id="perfBar">
     <div class="seg" id="perfMode" role="group" aria-label="Performance playback mode"><button id="pmLoop" aria-pressed="true">Loop</button><button id="pmSong" aria-pressed="false">Song</button></div>
@@ -1368,7 +1392,7 @@ body[data-view=pads] #grid .rname.sel::before,.lanePad[aria-pressed=true]::befor
   <div class="row" id="patTools"><div class="seg" id="tabs" role="group" aria-label="Edit pattern"></div><label id="swingBox" class="num sw-num" title="Drag sideways or use arrow keys to swing offbeat 16ths"><span>Swing</span><output id="swingO">0%</output><input type="range" id="swing" min="0" max="100" step="1" value="0" aria-label="Swing amount"></label><button id="accBrush" aria-pressed="false" title="Tap steps to accent them (or drag up / Shift-click any step)">Accent</button><button id="fxStepBrush" aria-pressed="false" title="Tap steps to throw just those hits into Pad FX (or Alt-click any step)">FX step</button><button id="wanderBtn" aria-pressed="false" title="Gently wander this pattern while protecting beats 1 and 3 (Keep or Go back without Undo spam)">Wander</button><span class="grow"></span><button id="copyP"></button><button id="clearP">Clear</button></div>
   <div id="wanderBar" hidden role="region" aria-label="Pattern Wander"><span>Wander</span><input type="range" id="wanderAmt" min="0" max="100" step="5" value="35" aria-label="Wander amount"><output id="wanderO">35%</output><button id="wanderSeedBtn" type="button">Another</button><button id="wanderKeep" type="button" class="keep">Keep</button><button id="wanderBack" type="button">Go back</button></div>
   <div id="patStatus"><span id="patHint" class="dim"></span><span id="patWarn" hidden></span><span id="dareNudge" hidden></span><button id="editLock" aria-pressed="false">Lock edit</button><button id="soundJump" aria-controls="edit">Sound ↓</button></div>
-  <div class="scroll fill"><div id="beatRuler" aria-hidden="true"><span>Track</span><span>1</span><span>2</span><span>3</span><span>4</span></div><div id="grid"></div></div>
+  <div class="scroll fill"><div id="beatRuler" aria-hidden="true"><span>Track</span><span>1</span><span>2</span><span>3</span><span>4</span></div><div id="grid"></div><canvas id="gridTrains" aria-hidden="true"></canvas></div>
  </div>
  <div id="studioDesk" aria-label="Studio desk">
   <div id="studioFxSlot"></div>

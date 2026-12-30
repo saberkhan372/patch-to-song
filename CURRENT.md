@@ -35,6 +35,17 @@ Double-click `Review instrument.command` on Mac to repeat the viewport checks wi
 
 The Drums button beside the keys opens 16 blendable drum voices with eight shaping settings. A drum can be sent to a pad, reopened, or used to fill the empty pads. The railway diagrams show pad hits, notes and control signals from the live music. The drums have been measured and tested but still need a listening pass, and the Stage diagrams need checking on a projector.
 
+## The live railway
+
+Sound now moves through a diagram in every view.
+
+- Patch: each wire carries the last beat of its own signal. Pull a wire aside and let go to play a note; the nearer the socket it leaves from, the lower the note.
+- Pattern: each hit runs along its row in the shape of its sound. The signal beside a track's name holds its steps back until it is released.
+- Song: a magnifier rides with the playhead. The arrow on a part starts the song there, or sends a playing song there on the next bar line.
+- Perform: the pads and the patch run down their own sidings, join, pass the filter and reach OUT. Tap a siding to play its pad or its signal to hold it. "Show landscape" brings back the earlier drawing.
+
+Held tracks and jumps are live controls. They are not saved with the song and do not change a catch of the patch. On screens narrower than 1050 px the Pattern grid has no signal buttons, and in a phone's Perform view they are small. Reduced motion keeps the diagrams still. Still to do: watch it on a real phone, iPad and projector.
+
 ## Personal music
 
 A clone contains code and synthetic tests. Songs, recordings and browser storage stay on the original computer. Export each important project through My projects → Export file, transfer the .patchsong file privately, and import it on the new device. Song links omit full-mix audio. See [handoff checklist](evaluation/device-readiness/README.md).

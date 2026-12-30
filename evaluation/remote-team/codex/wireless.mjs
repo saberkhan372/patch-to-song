@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 
 const require = createRequire(import.meta.url);
 const QRCode = require('qrcode-terminal/vendor/QRCode');
-const hostFiles = new Set(['index.html','theme.css','app.js','drum-voices.js','engine.js','project-file.js','remote-host.mjs','pair.mjs','pairing-panel.mjs',
+const hostFiles = new Set(['index.html','theme.css','app.js','drum-voices.js','live-wire.mjs','train-rows.mjs','perform-yard.mjs','engine.js','project-file.js','remote-host.mjs','pair.mjs','pairing-panel.mjs',
   'instrument.svg','apple-touch-icon.png','manifest.webmanifest','stage.html','stage.mjs','track-diagram.mjs','marey-score.mjs']);
 const phoneFiles = new Set(['phone.html','theme.css','phone.mjs','pairing-panel.mjs','remote-client.mjs','remote-panel.mjs','port.mjs']);
 hostFiles.add('port.mjs');
