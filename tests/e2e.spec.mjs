@@ -15,7 +15,7 @@ test.beforeAll(async () => {
   server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
     const file = path === '/' ? '/index.html' : path;
-    if (!['/index.html', '/theme.css', '/engine.js', '/app.js', '/track-diagram.mjs'].includes(file)) return res.writeHead(404).end();
+    if (!['/index.html', '/theme.css', '/engine.js', '/app.js', '/track-diagram.mjs', '/marey-score.mjs'].includes(file)) return res.writeHead(404).end();
     res.setHeader('Content-Type', file.endsWith('js') ? 'text/javascript' : file.endsWith('css') ? 'text/css' : 'text/html');
     res.end(await readFile(new URL('..' + file, import.meta.url)));
   });

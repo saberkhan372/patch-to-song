@@ -44,6 +44,7 @@ function readThemeTokens() {
     hair: token('--i-hair', '#A69E8B'),
     fontUI: token('--font-ui', '"Familjen Grotesk", system-ui, sans-serif'),
     fontMono: token('--font-mono', 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'),
+    fontManual: token('--font-manual', '"Source Serif 4", Georgia, serif'),
   };
 }
 let COL = readThemeTokens();
@@ -928,7 +929,7 @@ function heard(m) {
   }
   else if (m.t === 'captured') landed(m);
   else if (m.t === 'takeChunk') gotTake(m);
-  else if (m.t === 'recent') { past30 = { ...m, d: new Float32Array(m.len) }; if (!m.len) showEarlier(); }
+  else if (m.t === 'recent') gotRecent(m);
   else if (m.t === 'piece' && past30) { past30.d.set(m.d, m.at); if (m.done) showEarlier(); }
   else if (m.t === 'loomData') gotLoomData(m);
 }
@@ -1405,6 +1406,22 @@ function landed(m, forceIdx) {
 }
 
 let past30 = null, pick = -1, pickBeat = 0, preview = null; // past30 is the open tape: a still copy of the last 30 seconds
+const tapeLog = [];
+function logTapeEvent(kind, label) {
+  const t = performance.now();
+  if (tapeLog.some(e => t - e.t < 450 && e.kind === kind && e.label === label)) return;
+  tapeLog.push({ t, kind, label });
+  if (tapeLog.length > 64) tapeLog.shift();
+}
+
+function gotRecent(m) {
+  if (!ui.rewind) return;
+  const endMs = performance.now(), startMs = endMs - (m.len / m.sr) * 1000;
+  const events = tapeLog.filter(e => e.t >= startMs && e.t <= endMs);
+  past30 = { ...m, d: new Float32Array(m.len), startMs, endMs, events };
+  if (!m.len) showEarlier();
+}
+
 let loomBuf = null, loomA = .6, loomB = .85, loomRate = 1, loomHold = false, tapeSpinAngle = 0, pinchLocked = false;
 const tapeBeats = [];
 const loomPtrs = new Map(), tapePtrs = new Map(); // fingers on the open tape, fingers on the rolling strip
@@ -1490,25 +1507,32 @@ function tapePeaks(w) { // one peak per 3 px, kept until the tape or its width c
 function drawTape() { // the open tape: bars marked in yellow, brackets around whatever Catch will take
   const c = $('bigTape'); if (!c || !c.clientWidth) return;
   const [g, w, h] = fit(c), r = past30;
-  if (!r?.ready || !r.len) { g.fillStyle = COL.grid; g.fillRect(0, h / 2 - 1, w, 2); return; }
+  const bandHeight = 26, waveH = h - (mareyMod ? bandHeight : 0);
+  if (r?.ready && r.len) drawTapeWave(g, w, h, waveH, r);
+  else { g.fillStyle = COL.grid; g.fillRect(0, waveH / 2 - 1, w, 2); }
+  if (r?.ready) mareyMod?.drawTelegraphRegister(g, { w, h, events: r.events || [], startMs: r.startMs, endMs: r.endMs, col: COL, bandHeight });
+}
+function drawTapeWave(g, w, h, waveH, r) {
   const looped = loomBuf?.big && (ui.loomActive || ui.tapeReady), got = pick >= 0 ? clipAt(pick) : null;
   const sel = looped ? [loomA, loomB] : got ? [got.from / r.len, got.to / r.len] : null;
-  if (sel) { g.fillStyle = tint(COL.sound, 19); g.fillRect(sel[0] * w, 0, Math.max(4, (sel[1] - sel[0]) * w), h); }
-  g.fillStyle = tint(COL.time, 40); for (const q of r.segs) if (!q.hand) g.fillRect(Math.round(q.a / r.len * w), 0, 1, h);
+  if (sel) { g.fillStyle = tint(COL.sound, 19); g.fillRect(sel[0] * w, 0, Math.max(4, (sel[1] - sel[0]) * w), waveH); }
+  g.fillStyle = tint(COL.time, 40); for (const q of r.segs) if (!q.hand) g.fillRect(Math.round(q.a / r.len * w), 0, 1, waveH);
   if (ui.snapOn) { g.fillStyle = COL.time; for (const q of r.hits || []) g.fillRect(q.at / r.len * w, 0, 1.5, 3 + q.s * 7); }
   const pk = tapePeaks(w);
   for (let i = 0; i < pk.length; i++) {
-    const x = i * 3, f = (x + 1) / w, y = Math.max(1, pk[i] * h * .44);
+    const x = i * 3, f = (x + 1) / w, y = Math.max(1, Math.min(1, pk[i]) * waveH * .44);
     g.fillStyle = !sel || (f >= sel[0] && f <= sel[1]) ? COL.sound : COL.off;
-    g.fillRect(x, h / 2 - y, 2, y * 2);
+    g.fillRect(x, waveH / 2 - y, 2, y * 2);
   }
   if (!sel) return;
   const x0 = Math.max(0, sel[0] * w - 1), x1 = Math.min(w - 3, sel[1] * w - 1);
-  for (const [x, d] of [[x0, 1], [x1, -1]]) { g.fillStyle = looped && loomOnHit && d > 0 ? COL.time : COL.ink; g.fillRect(x, 0, 3, h); g.fillRect(d > 0 ? x : x - 5, 0, 8, 3); g.fillRect(d > 0 ? x : x - 5, h - 3, 8, 3); }
+  for (const [x, d] of [[x0, 1], [x1, -1]]) { g.fillStyle = looped && loomOnHit && d > 0 ? COL.time : COL.ink; g.fillRect(x, 0, 3, waveH); g.fillRect(d > 0 ? x : x - 5, 0, 8, 3); g.fillRect(d > 0 ? x : x - 5, waveH - 3, 8, 3); }
   let at = -1;
   if (looped && ui.loomActive) at = ui.snap?.loomPos ?? -1;
   else if (preview && ctx) at = sel[0] + (ctx.currentTime - preview.t0) * r.sr / r.len;
-  if (at >= sel[0] && at <= sel[1]) { g.fillStyle = COL.time; g.fillRect(Math.round(at * (w - 2)), 0, 3, h); }
+  const playFrac = at >= sel[0] && at <= sel[1] ? (at - sel[0]) / Math.max(1e-4, sel[1] - sel[0]) : null;
+  mareyMod?.drawSpeedSlopeOverlay(g, { rate: looped ? loomRate : 1, x0: sel[0] * w, x1: sel[1] * w, yTop: 14, yBot: h - 30, playFrac, col: COL });
+  if (playFrac !== null) { g.fillStyle = COL.time; g.fillRect(Math.round(at * (w - 2)), 0, 3, waveH); }
   const sec = (sel[1] - sel[0]) * r.len / r.sr, lbl = `${sec < .2 ? Math.round(sec * 1000) + ' ms' : sec.toFixed(2) + ' s'}${looped && loomRate !== 1 ? ' at ' + (loomRate < 0 ? '−1×' : loomRate + '×') : ''}`;
   g.font = `700 13px ${COL.fontUI}`;
   const tw = g.measureText(lbl).width + 14, lx = x1 + tw + 10 < w ? x1 + 8 : Math.max(2, x0 - tw - 5);
@@ -1820,11 +1844,16 @@ function bindPadTo(kind, idx) {
   const snap = { sid: p.sid, aid: aidOf(p), name: p.name, start: p.start, end: p.end, semi: p.semi, rev: p.rev };
   if (kind === 'osc') {
     S.patch.p.oscSrc = snap; S.patch.p.oscWave = 5;
+    logTapeEvent('wave', 'Pad');
     sync('patch'); if (!ui.ch) commit(); controls(); view('patch');
     flash('m-osc'); say(`"${p.name}" is now the Oscillator wave.`);
   } else {
     S.patch.p.lfoSrc = snap; S.patch.p.lfoShape = 4;
-    if (!S.patch.cables.some(c => c.startsWith('lfo.out>'))) S.patch.cables.push('lfo.out>filter.mod');
+    logTapeEvent('wave', 'Pad');
+    if (!S.patch.cables.some(c => c.startsWith('lfo.out>'))) {
+      S.patch.cables.push('lfo.out>filter.mod');
+      logTapeEvent('cable', 'Cable');
+    }
     sync('patch'); if (!ui.ch) commit(); controls(); wires(); view('patch');
     flash('m-lfo'); say(`"${p.name}" is now the LFO shape.`);
   }
@@ -1832,6 +1861,7 @@ function bindPadTo(kind, idx) {
 }
 const fxPatched = () => S.patch.cables.some(c => c.endsWith('>fx.in')) && S.patch.cables.some(c => c.startsWith('fx.out>'));
 function toggleSpaceInsert() {
+  logTapeEvent('cable', 'Cable');
   const cs = S.patch.cables;
   if (!fxPatched()) {
     const toOut = cs.find(c => c.endsWith('>out.in') && !c.startsWith('fx.out>'));
@@ -1857,7 +1887,8 @@ function syncSpaceState() {
   if (mod) mod.classList.toggle('bypassed', !on);
   if (b) { b.textContent = on ? 'Bypass' : '+ Insert'; b.setAttribute('aria-pressed', on); b.title = on ? 'Remove Space from the audio path (1 Undo)' : 'Insert Space into the audio path (1 Undo)'; }
 }
-let trackDiagramMod, activeTrace, tracePointer, traceTimer;
+let trackDiagramMod, mareyMod, activeTrace, tracePointer, traceTimer;
+const tapeKnobLabels = { osc: 'Osc', env: 'Env' };
 
 function fallbackSignalTrace(root, cables) {
   const edges = cables.map(c => [c, ...c.split('>').map(port => port.split('.')[0])]);
@@ -1975,6 +2006,10 @@ function buildMods() {
         if (k === 'lfoShape' && i === 4) {
           if (!S.patch.p.lfoSrc || !smp[S.patch.p.lfoSrc.sid]) { const idx = S.pads[ui.pad] ? ui.pad : S.pads.findIndex(Boolean); if (idx < 0) return note('Catch a sound to a pad first.'); bindPadTo('lfo', idx); return; }
         }
+        if (S.patch.p[k] !== i) {
+          const wave = k === 'oscWave' || k === 'lfoShape';
+          logTapeEvent(wave ? 'wave' : 'knob', wave ? n : m.name);
+        }
         S.patch.p[k] = i; sync('patch'); if (!ui.ch) commit(); controls(); triggerCause(m.id); checkChallenge();
       }; w.append(b); }); box.append(w); }
     if (m.strip && m.params) {
@@ -1982,7 +2017,7 @@ function buildMods() {
       for (const d of m.params) {
         const o = el('output'), r = el('input', { type: 'range', min: 0, max: 1000, id: 'p-' + d[0] });
         r.setAttribute('aria-label', m.name + ' ' + d[1]);
-        r.oninput = () => { S.patch.p[d[0]] = toVal(d, r.value); if (wildCable?.p && d[0] in wildCable.p) delete wildCable.p[d[0]]; o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); triggerCause(m.id); checkChallenge(); };
+        r.oninput = () => { logTapeEvent('knob', m.name); S.patch.p[d[0]] = toVal(d, r.value); if (wildCable?.p && d[0] in wildCable.p) delete wildCable.p[d[0]]; o.textContent = d[5](S.patch.p[d[0]]); sync('patch'); triggerCause(m.id); checkChallenge(); };
         r.onchange = () => { if (!ui.ch) commit(); };
         const wrap = el('span', { className: 'vsl' }, r);
         if (MOD_MAP[d[0]]) { const dot = el('i', { className: 'mdot', hidden: true }); wrap.append(dot); mdots[d[0]] = [dot, d, MOD_MAP[d[0]]]; }
@@ -2001,6 +2036,7 @@ function buildMods() {
         if (num) r.setAttribute('aria-label', m.name + ' ' + d[1]);
         r.oninput = () => {
           const val = d[0] === 'oscTune' ? Math.round(toVal(d, r.value)) : d[0] === 'fmRatio' ? nearRatio(toVal(d, r.value)) : toVal(d, r.value);
+          if ((S.patch.p[d[0]] ?? FM[d[0]] ?? 0) !== val) logTapeEvent('knob', d[0] === 'oscNoise' ? 'Noise' : tapeKnobLabels[m.id] || m.name);
           if (d[0] === 'oscNoise' && val <= 0) delete S.patch.p.oscNoise;
           else S.patch.p[d[0]] = val;
           if (wildCable?.p && d[0] in wildCable.p) delete wildCable.p[d[0]];
@@ -2370,7 +2406,7 @@ function connect(a, b) {
   clearWildCable(true);
   const [o, i] = OUTS.includes(a) ? [a, b] : [b, a], c = o + '>' + i;
   const isNew = !S.patch.cables.includes(c);
-  if (isNew) { S.patch.cables.push(c); if (c === 'lfo.out>filter.mod') did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
+  if (isNew) { logTapeEvent('cable', 'Cable'); S.patch.cables.push(c); if (c === 'lfo.out>filter.mod') did('cable'); sync('patch'); if (!ui.ch) commit(); checkChallenge(); }
   else if (hadTransient) hearTaps();
   arm(null); ui.cable = null; note(); wires(); say(`Connected ${portName(o)} to ${portName(i)}.`);
   if (isNew) {
@@ -2380,7 +2416,10 @@ function connect(a, b) {
     triggerCause(i.split('.')[0], true);
   }
 }
-function unplug(c) { clearMutedCable(true); clearWildCable(true); S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); cableNote(); say(`Unplugged ${c.split('>').map(portName).join(' from ')}.`); }
+function unplug(c) {
+  if (S.patch.cables.includes(c)) logTapeEvent('cable', 'Cable');
+  clearMutedCable(true); clearWildCable(true); S.patch.cables = S.patch.cables.filter(x => x !== c); ui.cable = null; stopProbe(); sync('patch'); if (!ui.ch) commit(); wires(); checkChallenge(); cableNote(); say(`Unplugged ${c.split('>').map(portName).join(' from ')}.`);
+}
 function clearMutedCable(quiet = false) {
   if (!mutedCable) return;
   mutedCable = null;
@@ -2448,7 +2487,10 @@ function keepWildCable() {
   const w = wildCable;
   if (!w) return;
   wildCable = null;
-  if (!S.patch.cables.includes(w.c)) S.patch.cables.push(w.c);
+  if (!S.patch.cables.includes(w.c)) {
+    S.patch.cables.push(w.c);
+    logTapeEvent('cable', 'Cable');
+  }
   if (w.p) Object.assign(S.patch.p, w.p);
   if (w.c === 'lfo.out>filter.mod') did('cable');
   sync('patch');
@@ -3580,7 +3622,10 @@ function setMuteCell(c, i, r, val) {
   c.classList.toggle('off', val);
   c.setAttribute('aria-label', `${S.pads[r] ? S.pads[r].name : 'Pad ' + (r + 1)} in ${b.name}, ${val ? 'silent' : 'playing'}`);
   if (paint) paint.changed = true;
-  drawPart(i);
+  const timetable = mareyMod?.computeTimetableSpans(S.song, S.pats, S.pads);
+  if (timetable) {
+    for (let j = Math.max(0, i - 1); j <= Math.min(S.song.length - 1, i + 1); j++) drawPart(j, timetable.parts[j]);
+  } else drawPart(i);
   sync('all');
 }
 addEventListener('pointermove', e => {
@@ -3591,8 +3636,15 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) { if (p.mute) did('mute'); commit(true); } });
 addEventListener('pointercancel', () => { if (!paint) return; const p = paint; paint = null; if (p.changed) commit(true); });
 /* Each part is a strip of tape: every hit drawn as its pad's silhouette, at the length you will hear it. */
-const BAR_PX = 48;
-function drawPart(i) {
+ui.songZoom = 48;
+const songZoomButtons = $('songZoom').querySelectorAll('button');
+for (const button of songZoomButtons) button.onclick = () => {
+  ui.songZoom = +button.dataset.z;
+  for (const option of songZoomButtons) option.setAttribute('aria-pressed', option === button);
+  song();
+};
+
+function drawPart(i, partSpan = mareyMod?.computeTimetableSpans(S.song, S.pats, S.pads).parts[i]) {
   const b = S.song[i], box = $('blk' + i), c = box?.querySelector('.ptape'); if (!b || !c || !c.clientWidth) return;
   const [g, w, h] = fit(c), barW = w / b.bars, stepW = barW / 16, barSec = 240 / S.bpm;
   const sw = Math.max(0, Math.min(100, S.swing || 0)) / 100 / 3;
@@ -3602,21 +3654,26 @@ function drawPart(i) {
     g.fillStyle = dim; g.fillRect(0, 0, w, h);
   }
   g.font = `600 9px ${COL.fontMono}`;
-  g.textBaseline = 'top';
+  g.textBaseline = partSpan ? 'alphabetic' : 'top';
   for (let k = 0; k < b.bars; k++) {
     const x = Math.round(k * barW);
     if (k) {
       g.fillStyle = COL.grid; g.fillRect(x, 0, 1, h);
       g.fillStyle = COL.off; g.fillRect(x, 0, 1, 6);
     }
-    if (barW >= 30) {
+    if (!partSpan && barW >= 30) {
       g.fillStyle = COL.hair;
       g.fillText(String(k + 1).padStart(2, '0'), x + 4, 2);
     }
   }
-  for (const cell of box.querySelectorAll('.cell')) {
-    const r = +cell.dataset.r, y = cell.offsetTop - c.offsetTop + cell.offsetHeight / 2, room = cell.offsetHeight * .86;
+  const cells = [...box.querySelectorAll('.cell')];
+  const rowYs = cells.map(cell => cell.offsetTop - c.offsetTop + cell.offsetHeight / 2);
+  for (const y of rowYs) {
     g.fillStyle = COL.grid; g.fillRect(0, Math.round(y), w, 1);
+  }
+  if (partSpan) mareyMod.drawTimetableContinuity(g, { w, h, partSpan, rowYs, col: COL });
+  for (const cell of cells) {
+    const r = +cell.dataset.r, y = rowYs[r], room = cell.offsetHeight * .86;
     const p = S.pads[r], steps = S.pats[b.pat][r], accs = S.acc[b.pat]?.[r] || 0, sil = steps && p ? silhouette(p) : null; if (!sil) continue;
     const hits = []; for (let k = 0; k < b.bars * 16; k++) if (steps >> k % 16 & 1) hits.push(k);
     const muted = !!(b.mute >> r & 1);
@@ -3675,7 +3732,11 @@ function movePad(b, i) {
   };
   return c;
 }
-function drawSong() { if (ui.view === 'song') S.song.forEach((_, i) => drawPart(i)); }
+function drawSong() {
+  if (ui.view !== 'song') return;
+  const timetable = mareyMod?.computeTimetableSpans(S.song, S.pats, S.pads);
+  S.song.forEach((_, i) => drawPart(i, timetable?.parts[i]));
+}
 let songAt = -1;
 function songHead(n) { // the playhead crosses the part that is playing
   const i = n.playing && n.mode === 'song' ? n.block : -1, b = S.song[i], was = songAt; songAt = b ? i : -1;
@@ -3715,7 +3776,7 @@ function drawParts() {
     const less = btn('−', ch(() => { b.bars = Math.max(1, b.bars - 1); })), more = btn('+', ch(() => { b.bars = Math.min(16, b.bars + 1); })), x = btn('×', ch(() => { S.song.splice(i, 1); }));
     less.setAttribute('aria-label', 'Shorter'); more.setAttribute('aria-label', 'Longer'); x.setAttribute('aria-label', 'Remove ' + b.name); x.disabled = S.song.length < 2; less.disabled = b.bars < 2;
     const box = el('div', { className: 'blk', id: 'blk' + i }, el('div', { className: 'top' }, el('div', { className: 'row' }, nm, dup, x), el('div', { className: 'row psel' }, sel, ...key), el('div', { className: 'row' }, less, el('span', { className: 'bars', textContent: b.bars === 1 ? '1 bar' : b.bars + ' bars' }), more)));
-    box.style.flex = `0 0 ${Math.max(132, b.bars * BAR_PX)}px`;
+    box.style.flex = `0 0 ${Math.max(ui.songZoom === 28 ? 96 : 132, b.bars * ui.songZoom)}px`;
     const roll = el('canvas', { className: 'ptape' }); roll.setAttribute('aria-hidden', 'true'); box.append(roll, el('i', { className: 'phead', hidden: true }));
     if (ui.draw) box.append(movePad(b, i));
     for (let r = 0; r < 8; r++) {
@@ -4099,6 +4160,7 @@ function attachFilterXY(c) {
     const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - grip[1] - 8) / Math.max(1, r.height - 16)));
     S.patch.p.filtCut = 40 * Math.pow(14000 / 40, nx);
     S.patch.p.filtRes = ny;
+    logTapeEvent('knob', 'Filter');
     filterTrail.push({ nx, ny, t: performance.now() });
     if (filterTrail.length > 18) filterTrail.shift();
     syncParamUI('filtCut'); syncParamUI('filtRes');
@@ -4245,6 +4307,7 @@ function attachEnvADSR(c) {
       S.patch.p.envR = .02 + Math.pow(f, 2.5) * 3.98;
       syncParamUI('envR');
     }
+    logTapeEvent('knob', 'Env');
     sync('patch'); triggerCause('env'); checkChallenge(); ui.dirty = 1;
   };
   c.onpointerdown = ev => {
@@ -4347,6 +4410,7 @@ function attachFxXY(c) {
     const nx = Math.max(0, Math.min(1, (e.clientX - r.x - grip[0] - 8) / Math.max(1, r.width - 16)));
     const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.y - grip[1] - 8) / Math.max(1, r.height - 16)));
     S.patch.p.fxTime = nx; S.patch.p.fxFeed = ny;
+    logTapeEvent('knob', 'Space');
     fxTrail.push({ nx, ny, t: performance.now() });
     if (fxTrail.length > 16) fxTrail.shift();
     syncParamUI('fxTime'); syncParamUI('fxFeed');
@@ -4898,6 +4962,7 @@ $('preset').append(
 );
 $('preset').onchange = e => {
   const n = e.target.value; e.target.value = ''; if (!n || !PRESETS[n]) return;
+  logTapeEvent('preset', n);
   clearMutedCable(true); clearWildCable(true);
   stopProbe(); ui.ch = ui.chSnap = null; ui.editingAnc = null;
   const sc = S.patch.p.scale; S.patch = clone(PRESETS[n]); if (sc) S.patch.p.scale = sc;
@@ -6733,6 +6798,23 @@ function exportCoverArt() {
   // Derive cover palette strictly from the song's audible pads so identical songs produce identical artwork
   const songPhys = audiblePadPhysics(null, true);
   const pal = voicePalette(songPhys.warmth, songPhys.edge, songPhys.space);
+  const meta = coverMeta();
+  if (mareyMod?.drawRailwayScoreCover) {
+    mareyMod.drawRailwayScoreCover(g, {
+      size: 1080, song: S.song, pats: S.pats, acc: S.acc, pads: S.pads, bpm: S.bpm,
+      meta, pal, col: COL, silhouettes: S.pads.map(p => p ? silhouette(p) : null), evalMove: SongEngine.move,
+    });
+  } else drawFallbackCover(g, meta, pal, songPhys);
+  cv.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'patch-to-song-cover.png'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    note('Saved 1080×1080 album cover art as patch-to-song-cover.png.');
+  }, 'image/png');
+}
+
+function drawFallbackCover(g, meta, pal, songPhys) {
   const bg = g.createRadialGradient(540, 420, 40, 540, 540, 760);
   bg.addColorStop(0, rgbStr(lerpRgb(pal.scrRgb, pal.mainRgb, 0.22)));
   bg.addColorStop(0.55, pal.bg);
@@ -6751,7 +6833,7 @@ function exportCoverArt() {
   }
   g.strokeStyle = tint(COL.ink, 14); g.lineWidth = 3; g.strokeRect(36, 36, 1008, 1008);
   // Render entire song arrangement as sweeping luminous graphic score (vertically centering active lanes!)
-  const meta = coverMeta(), { tot, usedRows } = meta;
+  const { tot, usedRows } = meta;
   const padX = 76, fullW = 928, topY = 140, scoreH = 608;
   const laneH = Math.min(112, Math.floor((scoreH - 24) / Math.max(3, usedRows.length)));
   const laneTop = topY + Math.floor((scoreH - laneH * usedRows.length) / 2);
@@ -6813,13 +6895,6 @@ function exportCoverArt() {
   g.fillText(meta.footer, padX, 968);
   g.fillStyle = COL.time; g.font = `700 18px ${COL.fontUI}`;
   g.fillText('PATCH TO SONG · LIVING INSTRUMENT SCORE', padX, 1006);
-  cv.toBlob(blob => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'patch-to-song-cover.png'; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    note('Saved 1080×1080 album cover art as patch-to-song-cover.png.');
-  }, 'image/png');
 }
 
 const isCtl = i => i < 4 || i === 8;
@@ -6991,7 +7066,7 @@ function refreshThemeTokens() {
   if (sl) drawSlicer();
   for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], ui.snap?.padPos?.[i] ?? null);
 }
-window.app = { get S() { return S; }, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay, refreshThemeTokens, traceModule };
+window.app = { get S() { return S; }, get past30() { return past30; }, tapeLog, ui, vis, smp, variants, tune, renderSong, encodeSongPayload, decodeSongUrl, startDare, stopDare, keepBothFromDare, coverMeta, exportCoverArt, PRESETS, PRESET_GROUPS, PRESET_META, DRUM_KITS, PAD_FX_META, switchDrumKit, editDrumPad, dispatchFxAction, openFxBay, closeFxBay, refreshThemeTokens, traceModule };
 const ro = new ResizeObserver(() => { ui.dirty = 1; wires(); drawWave(); drawLiveTape(ui.snap); drawFamilyCords(); }); ro.observe($('mods')); new ResizeObserver(drawSong).observe($('lanes'));
 const dro = new ResizeObserver(() => { drawLiveTape(ui.snap); drawWave(); for (const [i, c] of padCanvases) drawPadWave(c, S.pads[i], null); }); for (const id of ['liveTape', 'edit', 'pads']) dro.observe($(id)); // these stay on screen in every view
 document.fonts?.ready.then(refreshThemeTokens);
@@ -7004,6 +7079,7 @@ import('./track-diagram.mjs').then(mod => {
 }).catch(() => {
   patJunction = null;
 });
+import('./marey-score.mjs').then(mod => { mareyMod = mod; song(); if (ui.rewind) drawTape(); }).catch(() => {});
 all(); syncStudioDock(); drawLiveTape(null); requestAnimationFrame(frame); load().then(() => {
   ui.ready = true;
   const sh = decodeSongUrl(location.hash), pz = !sh && decodePuzzle(location.hash);
