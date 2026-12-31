@@ -1404,7 +1404,7 @@ test('Guide resumes after hiding and reload, and requires the named cable', asyn
   await ready(p);
   await menu(p, 'replayG');
   await expect(p.locator('#gText')).toContainText('Shape the note');
-  await button(p, 'Restart guide');
+  await button(p, 'Restart walkthrough');
   await expect(p.locator('#gText')).toContainText('Hear it');
   expect(await cables(p)).toContain('lfo.out>osc.mod');
 });
@@ -1413,7 +1413,24 @@ test('Guide skips do not count as natural song completion', async ({ page: p }) 
   await menu(p, 'replayG');
   for (let i = 0; i < 7; i++) await button(p, 'Skip');
   expect(await p.evaluate(() => !!app.S.done.song)).toBe(false);
-  await expect(p.locator('#gText')).toContainText('End of guide');
+  await expect(p.locator('#gText')).toContainText('End of the walkthrough');
+});
+
+test('Guides opens the lesson set, and its app link returns to this tab', async ({ page: p }) => {
+  await p.context().route('**/classroom/index.html', route => route.fulfill({
+    contentType: 'text/html', body: '<a href="../index.html" target="patch-app">Open the app</a>',
+  }));
+  const popup = p.waitForEvent('popup');
+  await menu(p, 'guidesBtn');
+  const guides = await popup;
+  await guides.waitForLoadState();
+  expect(new URL(guides.url()).pathname).toBe('/classroom/index.html');
+  await expect(p.locator('#appMenu')).not.toHaveAttribute('open');
+  const back = p.waitForEvent('load');
+  await guides.getByRole('link', { name: 'Open the app' }).click();
+  await back;
+  await ready(p);
+  expect(p.context().pages()).toHaveLength(2);
 });
 
 test('Guide follows a caught pad through Pattern and a complete Song', async ({ page: p }) => {
@@ -1440,7 +1457,7 @@ test('Guide follows a caught pad through Pattern and a complete Song', async ({ 
   for (let i = 3; i > 0; i--) await p.click(`#blk${i} [aria-label^="Remove "]`);
   for (let i = 0; i < 3; i++) await p.click('#blk0 [aria-label="Shorter"]');
   await p.click('#play');
-  await expect(p.locator('#gText')).toContainText('End of guide');
-  await button(p, 'Restart guide');
+  await expect(p.locator('#gText')).toContainText('End of the walkthrough');
+  await button(p, 'Restart walkthrough');
   expect(await p.evaluate(() => !!app.S.done.song)).toBe(true);
 });

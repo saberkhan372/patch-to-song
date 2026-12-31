@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fix Sheet | Patch to Song Classroom</title>
+<title>Fix Sheet | Patch to Song Guides</title>
 <link rel="stylesheet" href="styles.css">
 <style>
 .shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:var(--r-panel);background:var(--chassis)}
@@ -12,32 +12,54 @@
 .snd{margin:0;max-width:300px}.snd figcaption{font-weight:700;font-size:.9rem;margin-bottom:4px}.snd audio{width:100%;height:36px;display:block}
 @media(max-width:760px){.topbar{position:static}.container{padding:14px 12px 48px}.panel{padding:18px 16px}}
 .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}.first ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 26px;list-style:none;margin:0;padding:0}.first li{display:flex;gap:12px;font-size:1.06rem}
-.first{background:var(--yellow-bg);border-color:var(--yellow-dark)}.fixes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px}.fix h2{font-size:1.2rem;margin-bottom:6px}.fix ol{margin:0;padding-left:22px}.fix li{margin-bottom:5px}
+.first{background:var(--yellow-bg);border-color:var(--yellow-dark)}.group{scroll-margin-top:70px}.group h2{font-size:1.4rem;padding-bottom:8px;border-bottom:1.5px solid var(--border)}.fixes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 40px}.fix h3{font-size:1.12rem;margin-bottom:6px}.fix p{margin:0}.look{display:flex;flex-wrap:wrap;gap:4px 22px;margin:14px 0 0;padding:0;list-style:none}.look a{display:inline-flex;align-items:center;min-height:44px;font-weight:700}.fix ol{margin:0;padding-left:22px}.fix li{margin-bottom:5px}
 @media screen and (max-width:760px){.fixes{grid-template-columns:minmax(0,1fr)}}
-@media screen{.top{margin-bottom:14px}.top .lead{margin:0}}@page{size:letter;margin:12mm}@media print{html,body{background:#fff}body{font-size:10pt;line-height:1.35}h1{font-size:18pt}.lead{font-size:10.5pt;margin-bottom:8px}.first ol{grid-template-columns:repeat(3,1fr)}.first li{font-size:10pt}.num{width:22px;height:22px;font-size:9pt}.fixes{gap:12px 22px}.fix{break-inside:avoid}.fix h2{font-size:12pt}footer{margin-top:8px;padding-top:6px;font-size:8.5pt}}
+@media screen{.top{margin-bottom:14px}.top .lead{margin:0}}@page{size:letter;margin:12mm}@media print{html,body{background:#fff}body{font-size:10pt;line-height:1.35}h1{font-size:18pt}.lead{font-size:10.5pt;margin-bottom:8px}.first ol{grid-template-columns:repeat(3,1fr)}.first li{font-size:10pt}.num{width:22px;height:22px;font-size:9pt}.look{display:none}.group{margin:0 0 6px;padding:6px 0;border:0;box-shadow:none}.group h2{font-size:12pt;margin:0 0 5px;padding-bottom:2px}.fixes{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 18px}.fix{break-inside:avoid;font-size:8.6pt;line-height:1.28}.fix h3{font-size:9.4pt;margin-bottom:2px}.fix ol{padding-left:14px}.fix li{margin-bottom:1px}footer{margin-top:8px;padding-top:6px;font-size:8.5pt}}
 </style>
 </head>
 <body>
-<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="playful-patching-lessons.html">Playful Patching</a><a href="ipad-lab.html">iPad + Pencil</a><a href="troubleshooting.html" class="active" aria-current="page">1-Page Fix Sheet</a><a href="visuals-gallery.html">Visuals &amp; Loops</a><a class="launch-btn" href="../index.html" target="patch-app">Open Synth App</a></nav></div></header>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Guides</a><nav class="nav" aria-label="Guides"><span class="nav-line"><b>Learn</b><a href="student-lab.html">Student Lab</a><a href="playful-patching-lessons.html">Sound Labs</a><a href="ipad-lab.html">Pencil Lab</a></span><span class="nav-line"><b>Teach</b><a href="teacher-guide.html">Teacher Guide</a><a href="ipad-lessons.html">Pencil Lessons</a><a href="visuals-gallery.html">Pictures and Clips</a></span><a href="troubleshooting.html" class="active" aria-current="page">Fix Sheet</a><a class="launch-btn" href="../index.html" target="patch-app">Open the app</a></nav></div></header>
 <main class="container">
+<p class="place"><b>Look up</b><span>For everyone</span><span>Print it and keep it near</span></p>
 <div class="top"><div><h1>Something not working?</h1><p class="lead">Try the three quick fixes first. Then find your problem below.</p></div><button type="button" class="btn no-print" onclick="print()">Print this page</button></div>
-<section class="panel first"><h2>Try these first</h2><ol><li><span class="num">1</span><span>Turn up the volume and check your headphones.</span></li><li><span class="num">2</span><span>Press <b>Stop</b>, then <b>Play loop</b>.</span></li><li><span class="num">3</span><span>Reload the page. Your song is saved in this browser.</span></li></ol></section>
-<div class="panel fixes">
-<section class="fix"><h2>No sound at all</h2><ol><li>Make sure the browser tab isn’t muted.</li><li>On an iPad, open Control Center and turn off silent mode.</li><li>In the app, check that the <b>Vol</b> slider on <b>Out</b> is up.</li><li>Try different headphones. Wired ones work best.</li></ol></section>
-<section class="fix"><h2>I hear drums but no bass</h2><ol><li>Look at the button next to <b>Play loop</b>. If it says <b>Patch off</b>, press it.</li><li>Press <b>Undo</b> in case a cable came out.</li><li>Follow the coral cables from <b>Oscillator</b> to <b>Out</b>. Fill any gap.</li></ol></section>
-<section class="fix"><h2>The sound crackles</h2><ol><li>Close other tabs, especially videos.</li><li>Reload the page.</li><li>Restart the device if it still crackles.</li></ol></section>
-<section class="fix"><h2>My song is gone</h2><ol><li>Use the same device and the same browser as last time. Your song is only saved there.</li><li>Pressed <b>Start over</b> by mistake? Press <b>Undo</b> right away.</li><li>Next time, press <b>Save as WAV</b> before you leave.</li></ol></section>
-<section class="fix"><h2>I can’t hand it in</h2><ol><li>Open <b>Song</b> and press <b>Save as WAV</b>. Turn in <b>my-song.wav</b>.</li><li>A <b>Share song</b> link can be thousands of characters long, and some sites won’t take it.</li><li>A link also leaves out pads marked <b>TAPE</b>. The WAV keeps everything.</li></ol></section>
-<section class="fix"><h2>Dragging is hard on a touch screen</h2><ol><li>For cables, tap one socket, then tap the other.</li><li>Start drags away from the edge of the screen, so the browser doesn’t go back a page.</li></ol></section>
-<section class="fix"><h2>I can’t find the grid</h2><ol><li>Press <b>Pattern</b> at the top.</li><li>No <b>Pattern</b> button? Look for <b>Split</b> at the top and press it.</li></ol></section>
-<section class="fix"><h2>My Pencil won’t make loud hits</h2><ol><li>Press harder. A loud box gets a gold edge.</li><li>The USB-C Pencil can’t feel pressure. Press <b>Accent</b>, then tap the box.</li><li>More help is in the <a href="ipad-lab.html#fix">iPad + Pencil Lab</a>.</li></ol></section>
-<section class="fix"><h2>I don’t see a preview above the glass</h2><ol><li>Hold the tip closer to the glass. Turn off <b>Ear</b> at the top, which hides previews on purpose.</li><li>Not every Pencil and iPad can do it. The <a href="ipad-lab.html#setup">set-up table</a> shows which ones can.</li><li>You can still touch the control and read its number.</li></ol></section>
-<section class="fix"><h2>My palm is setting off sounds</h2><ol><li>Put the tip down first, then rest your hand. Your palm is ignored only while the tip is on the glass.</li><li>Keep your hand off the pads and keys. They always listen, so your other hand can play them.</li></ol></section>
-</div>
-<section class="panel no-print" id="trace"><h2>Follow the signal to find why a sound is silent</h2><p>Most “no sound” problems are one missing coral cable. Click a box below to light up everything feeding it. If the chain from <b>Oscillator</b> to <b>Out</b> is broken anywhere, the sound stops there — this is the Space Echo patch, so trace from <b>Out</b> backwards and see where it ends.</p>
+<section class="panel first"><h2>Try these first</h2><ol><li><span class="num">1</span><span>Turn up the volume and check your headphones.</span></li><li><span class="num">2</span><span>Press <b>Stop</b>, then <b>Play loop</b>.</span></li><li><span class="num">3</span><span>Reload the page. Your song is saved in this browser, unless the app said it could not save.</span></li></ol></section>
+<ul class="look" aria-label="Find your problem"><li><a href="#sound">Sound</a></li><li><a href="#song">Patterns and songs</a></li><li><a href="#saving">Saving and handing in</a></li><li><a href="#pencil">Touch and Pencil</a></li><li><a href="#trace">Follow the signal</a></li></ul>
+<section class="panel group" id="sound"><h2>Sound</h2><div class="fixes">
+<section class="fix"><h3>No sound at all</h3><ol><li>Make sure the browser tab isn’t muted.</li><li>On an iPad, open Control Center and turn off silent mode.</li><li>In the app, check that the <b>Vol</b> slider on <b>Out</b> is up.</li><li>Try different headphones. Wired ones work best.</li></ol></section>
+<section class="fix"><h3>I hear drums but no bass</h3><ol><li>Look at the button next to <b>Play loop</b>. If it says <b>Patch off</b>, press it.</li><li>Press <b>Undo</b> in case a cable came out.</li><li>Follow the coral cables from <b>Oscillator</b> to <b>Out</b>. Fill any gap.</li></ol></section>
+<section class="fix"><h3>I hear two copies of my sound</h3><p>The patch and the pad are both playing. Press <b>Patch on</b> so it says <b>Patch off</b>.</p></section>
+<section class="fix"><h3>The sound crackles</h3><ol><li>Close other tabs, especially videos.</li><li>Reload the page.</li><li>Restart the device if it still crackles.</li></ol></section>
+<section class="fix"><h3>It went quiet when I left the app</h3><ol><li>Tap anywhere in the app.</li><li>Still silent? Press <b>Stop</b>, then <b>Play loop</b>.</li></ol></section>
+<section class="fix"><h3>The Space controls do nothing</h3><p><b>Space</b> is gray, so no sound goes through it. Press <b>+ Insert</b>.</p></section>
+</div></section>
+<section class="panel group" id="song"><h2>Patterns and songs</h2><div class="fixes">
+<section class="fix"><h3>I can’t find the grid</h3><p>Press <b>Pattern</b> at the top. Press <b>Patch</b> to go back to the cables.</p></section>
+<section class="fix"><h3>There is no Play song button</h3><p>The loop is still playing. Press <b>Stop</b>. In <b>Song</b>, the button changes to <b>Play song</b>.</p></section>
+<section class="fix"><h3>My sound isn’t in the song</h3><p>A song plays only the boxes you turned on. Press <b>Pattern</b> and press the first box in your sound’s row.</p></section>
+<section class="fix"><h3>My pad is called Mix 1</h3><ol><li>You caught the drums too, because the button said <b>Patch off</b>. Press <b>Undo</b>.</li><li>Press <b>Patch off</b> so it says <b>Patch on</b>. Wait a few seconds, then press <b>Catch</b>.</li></ol></section>
+<section class="fix"><h3>There is no Movement button</h3><p>The sound has no moves in it. Turn the patch on, keep a dot moving for about five seconds, and press <b>Catch</b> again.</p></section>
+<section class="fix"><h3>A bar asks “Dare: Nervous?”</h3><p>It is an extra challenge. Press × to close it, or <b>Try</b> if you have time.</p></section>
+</div></section>
+<section class="panel group" id="saving"><h2>Saving and handing in</h2><div class="fixes">
+<section class="fix"><h3>My song is gone</h3><ol><li>Use the same device and the same browser as last time. Your song is only saved there.</li><li>Did a puzzle replace it? Press <b>Exit</b> or <b>Return to my patch</b>.</li><li>Pressed <b>Start over</b> by mistake? Press <b>Undo</b> right away.</li><li>Next time, press <b>Save as WAV</b> before you leave.</li></ol></section>
+<section class="fix"><h3>I can’t hand it in</h3><ol><li>Open <b>Song</b> and press <b>Save as WAV</b>. Turn in <b>my-song.wav</b>.</li><li>A <b>Share song</b> link can be thousands of characters long, and some sites won’t take it.</li><li>A link also leaves out pads marked <b>TAPE</b>. The WAV keeps the ones in your song.</li></ol></section>
+<section class="fix"><h3>I want to keep working on it at home</h3><p>Open <b>⋯</b>, press <b>My projects</b>, then <b>Export file</b>. At home, press <b>Import file</b> in the same place.</p></section>
+<section class="fix"><h3>Someone else’s song is already there</h3><p>Open <b>⋯</b>, press <b>My projects</b>, then <b>New song</b>. You get a fresh start, and the old song is still there.</p></section>
+</div></section>
+<section class="panel group" id="pencil"><h2>Touch and Pencil</h2><div class="fixes">
+<section class="fix"><h3>Dragging is hard on a touch screen</h3><ol><li>For cables, tap one socket, then tap the other.</li><li>Start drags away from the edge of the screen, so the browser doesn’t go back a page.</li></ol></section>
+<section class="fix"><h3>My Pencil won’t make loud hits</h3><ol><li>Press harder. A loud box gets a gold edge.</li><li>The USB-C Pencil can’t feel pressure. Press <b>Accent</b>, then tap the box.</li></ol></section>
+<section class="fix"><h3>Every hit is loud</h3><p>If <b>Accent</b> is dark, press it to turn it off. If not, use a lighter touch.</p></section>
+<section class="fix"><h3>I don’t see a preview above the glass</h3><ol><li>Hold the tip closer to the glass. Turn off <b>Ear</b> at the top, which hides previews on purpose.</li><li>Not every Pencil and iPad can do it. The <a href="ipad-lab.html#setup">set-up table</a> shows which ones can.</li><li>You can still touch the control and read its number.</li></ol></section>
+<section class="fix"><h3>My palm is setting off sounds</h3><ol><li>Put the tip down first, then rest your hand. Your palm is ignored only while the tip is on the glass.</li><li>Keep your hand off the pads and keys. They always listen, so your other hand can play them.</li></ol></section>
+<section class="fix"><h3>My other hand does nothing</h3><p>While the Pencil is down, the screens, grid, tape and drum map ignore fingers. Keys and pads still work.</p></section>
+<section class="fix"><h3>I squeeze and nothing happens</h3><p>Safari doesn’t tell websites about a squeeze. Press <b>Catch</b>. Squeezing works only with an Apple Pencil Pro in the iPad test app.</p></section>
+</div></section>
+<section class="panel no-print" id="trace"><h2>Follow the signal to find why a sound is silent</h2><p>Most “no sound” problems are one missing coral cable. Click a box below to light up everything feeding it. If the chain from <b>Oscillator</b> to <b>Out</b> is broken anywhere, the sound stops there. This patch is called Space Echo. Start at <b>Out</b> and work backward.</p>
 <div data-signal-demo="patch" data-preset="space"></div>
 </section>
-<footer><span>Fix Sheet | Patch to Song</span><a href="teacher-guide.html#fixes">Teachers: more fixes in the guide</a></footer>
+<nav class="onward" aria-label="Where to go next"><a class="onward-next" href="index.html"><small>Back to</small><b>Guides</b><span>Pick where to go next</span></a><a href="teacher-guide.html#fixes"><small>Teachers</small><b>During the class</b><span>The mix-ups you will see most</span></a></nav>
+<footer><span>Patch to Song Guides</span><a href="index.html">All guides</a></footer>
 </main>
 <script>
 document.querySelectorAll('.watch').forEach(b=>{const v=b.previousElementSibling;b.onclick=()=>{v.currentTime=0;v.play()};v.onended=()=>b.textContent='↻ Watch again'});

@@ -4,7 +4,7 @@ A zero-build static browser instrument for learning modular synthesis, sampling 
 
 **Play it live:** https://saberkhan372.github.io/patch-to-song/
 
-**Teach or learn with it:** https://saberkhan372.github.io/patch-to-song/classroom/ has a 12-step Student Lab, a 45-minute Teacher Guide, six new **Playful Patching & Ensemble Labs** (`classroom/playful-patching-lessons.html`), six iPad and Pencil tutorials with four lessons, and a one-page fix sheet. The pages are in [`classroom/`](classroom/).
+**Teach or learn with it:** https://saberkhan372.github.io/patch-to-song/classroom/ holds the Guides. **Learn** goes from the 12-step Student Lab to eight Sound Labs and six Pencil Lab tutorials. **Teach** has a 45-minute Teacher Guide, four Pencil Lessons, and Pictures and Clips for a projector. The Fix Sheet collects every fix in one place. The app opens them from **⋯ → Guides**, and the pages are in [`classroom/`](classroom/).
 
 ## What it does
 - **Patch & Playful Synthesis:** Eight flat, color-coded modules (Sequencer with Pitch, Gate, and per-step **Accent** output; Envelope; LFO; Oscillator with 7 waveforms including FM and equal-power **Noise+Tone mix**; Filter; Space FX; Amp; Output), any-to-any cable routing, **Drum Lab** & **Lead Lab** presets, momentary **held cables** (two-finger touch or Shift-press), **Cable A/B (`Hold mute`)**, zero-Undo **`+ Try a cable`** previews, playable OLED screens, and 5 built-in predict-and-repair challenges.
@@ -22,7 +22,7 @@ A zero-build static browser instrument for learning modular synthesis, sampling 
 - **Find a drum before you hit it.** Open the Drum Maker and hover a supported pen over the map. The tip names the drum or blend under it. Once the tip is on the glass, a resting palm does not strike drums.
 - **Use both hands.** Play notes with A S D F G H J K or trigger pads with 1–8 while drawing with the pen. Try holding one note and tracing a slow arc across Filter.
 
-The [Pencil guide](classroom/ipad-lab.html) shows each move in a short clip.
+The [Pencil Lab](classroom/ipad-lab.html) shows each move in a short clip.
 
 Drawing uses browser pointer events. Pressure and hover depend on the pen, screen and browser. Safari does not report an Apple Pencil Pro squeeze or roll to web pages, so they do nothing on the site. Adding the site to the Home Screen requests a standalone window. Save important work before switching contexts. The app still needs a connection to load.
 

@@ -4268,7 +4268,7 @@ function guide() {
   strip.classList.toggle('lesson', !ui.ch);
   strip.classList.toggle('is-challenge', !!ui.ch);
   strip.querySelector('.guide-rail')?.remove();
-  $('replayG').textContent = S.done.guideStep > 0 && S.done.guideStep < STEPS.length ? 'Resume guide' : 'Show guide';
+  $('replayG').textContent = S.done.guideStep > 0 && S.done.guideStep < STEPS.length ? 'Resume walkthrough' : 'Show walkthrough';
   applyEar();
   if (ui.ch) {
     const close = el('button', { className: 'quiet', textContent: 'Exit', onclick: () => exitChallenge(true) });
@@ -4373,10 +4373,10 @@ function guide() {
   const g = ui.g = STEPS[index];
   $('guide').hidden = false; $('guide').style.display = '';
   const hide = btn('Hide', () => { ui.showGuide = false; guide(); });
-  const restart = btn('Restart guide', () => { setGuideStep(0); view('patch'); });
+  const restart = btn('Restart walkthrough', () => { setGuideStep(0); view('patch'); });
   if (!g) {
-    $('gText').textContent = 'End of guide. Try a challenge or keep making music.';
-    acts.replaceChildren(btn('Challenges', () => loadChallenge(0)), restart, hide);
+    $('gText').textContent = 'End of the walkthrough. Press Guides for more to make.';
+    acts.replaceChildren(btn('Guides', openGuides), btn('Challenges', () => loadChallenge(0)), restart, hide);
     return;
   }
   let prompt = g[2];
@@ -5562,9 +5562,12 @@ $('drawMv').onclick = () => setDraw(!ui.draw);
 $('addB').onclick = () => { if (S.song.length >= 32) return; S.song.push(mkPart('Part ' + (S.song.length + 1), ui.editPat, 4)); sync('all'); commit(); song(); };
 $('rec').onclick = async () => { if (ui.rec) return stop(); if (ui.playing) stop(); stopProbe(); ui.rec = []; $('rec').classList.add('on'); $('rec').textContent = 'Stop and keep'; note(`Playing ${'ABCD'[ui.playPat]} · Tap patterns A–D; each change starts at the next bar (up to 32 parts).`); play('loop'); };
 $('demoSong').onclick = () => { closeMenu(); loadDemo(); };
+// The guides' Open the app links target this name, so they come back here instead of starting a second copy.
+const openGuides = () => { closeMenu(); window.name = 'patch-app'; window.open('classroom/index.html', 'patch-guides'); };
+$('guidesBtn').onclick = openGuides;
 $('replayG').onclick = () => {
   closeMenu();
-  if (ui.sharedSnap) return note('Leave the shared preview to use the guide.');
+  if (ui.sharedSnap) return note('Leave the shared preview to use the walkthrough.');
   if (ui.ch) exitChallenge(true);
   if (ui.rewind) closeRewind();
   if (ui.editingAnc) { stopRipplePreview(); ui.editingAnc = null; renderRippleBar(); }
