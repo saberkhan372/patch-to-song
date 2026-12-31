@@ -34,3 +34,16 @@ test('all four stops stay reachable at phone, tablet and desk widths', async ({ 
     }
   }
 });
+
+for (const [width, height] of [[1280, 593], [1280, 621], [1280, 648], [1366, 657], [1280, 720]]) {
+  test(`the whole rack fits a ${width}x${height} laptop window, FM knobs included`, async ({ page: p }) => {
+    await p.setViewportSize({ width, height });
+    for (const wave of [2, 6]) {
+      await p.locator(`#m-osc .waves button[data-i="${wave}"]`).click();
+      await expect(p.locator('#fmKnobs')).toBeVisible({ visible: wave === 6 });
+      await expect.poll(() => p.evaluate(() => [...document.querySelectorAll('#stage, #patch .pan')].map(e => e.scrollHeight - e.clientHeight))).toEqual([0, 0]);
+      expect(await p.evaluate(() => [...document.querySelectorAll('.mod')].flatMap(m => [...m.querySelectorAll('input, output, canvas, button:not(.jack)')]
+        .filter(e => e.offsetHeight && e.getBoundingClientRect().bottom > m.getBoundingClientRect().bottom + 1).map(e => m.id + ' ' + (e.id || e.className))))).toEqual([]);
+    }
+  });
+}
