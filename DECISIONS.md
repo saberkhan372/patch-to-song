@@ -32,3 +32,9 @@ Keep the integrated prototype and both agent snapshots side by side on dev/remot
 2026-12-30 — When a song link has room for only 64 of a sound's moves, keep the 64 that shape it most instead of every nth one. In the test example the rebuilt sound went from 0.7% off to 0.02% off.
 
 2026-12-30 — Ripple replays a sound's recorded moves on the edited patch instead of flattening them (`rebase` in movement.mjs). An edit reaches the whole recording. A knob that was moving keeps its gesture, shifted by the same amount and held inside its range, because leaving the sweep where it was would make the edit silent after the first recorded move. Switches, notes and cables the recording had already changed stay as recorded.
+
+2026-12-30 — Keep one name per guide and one home per fact. Fixes live only on the Fix Sheet, the order of the pages is the same everywhere, and page addresses stay as they were so links teachers have shared keep working.
+
+2026-12-30 — Reset a shared device with My projects → New song, not Start over. Start over leaves the next student on the Song screen with the patch off, and New song keeps the last person's work.
+
+2026-12-30 — Leave phone pairing out of the guides. The published site cannot pair devices without the local helper, so the group lab uses Stage view and one computer.

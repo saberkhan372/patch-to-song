@@ -3,120 +3,128 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Playful Patching &amp; Ensemble Lessons | Patch to Song Classroom</title>
+<title>Sound Labs | Patch to Song Guides</title>
 <link rel="stylesheet" href="styles.css">
 <style>
-.lesson-grid{display:grid;gap:18px}
-.lesson{border:1.5px solid var(--border);border-radius:var(--r-panel);background:var(--white);padding:20px 22px}
-.lesson-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
-.lnum{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--white);font-weight:800;font-size:.95rem;flex:none}
-.ltag{margin-left:auto;padding:3px 10px;border-radius:999px;background:var(--chassis);border:1px solid var(--border);font-size:.82rem;font-weight:700}
-.lesson h2{margin:0;font-size:1.3rem}
-.lesson p,.lesson li{max-width:68ch}
-.prompt-box{margin:12px 0;padding:12px 14px;border-left:4px solid #F4C83B;background:#FAF6E8;border-radius:0 8px 8px 0}
-.prompt-box b{display:block;margin-bottom:3px}
-.cables{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.cable{padding:4px 10px;border-radius:999px;background:#201F1D;color:#F7F2EB;font-size:.85rem;font-weight:700}
-.cable.gold{color:#F4C83B}
-.cable.sky{color:#5EB9F0}
-.cable.coral{color:#FF6E50}
-.check{margin-top:10px;font-size:.92rem;color:#4C473E}
+.intro{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between}.intro .lead{max-width:60ch;margin-bottom:0}
+.jump{columns:2 260px;column-gap:32px;list-style:none;margin:18px 0 0;padding:14px 0 0;border-top:1.5px solid var(--border)}.jump a{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700;break-inside:avoid}.jump a small{margin-left:auto;font-weight:500;color:var(--muted)}
+.steps{list-style:none;margin:0;padding:0}
+.step{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px 32px;align-items:start;padding:28px 0;border-top:1.5px solid var(--border);scroll-margin-top:70px}.step:first-child{border-top:0;padding-top:4px}
+.step h2{font-size:1.35rem;display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.num{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--white);font-size:1rem}
+.ask{color:var(--muted);margin:0 0 12px!important}
+.words p,.words li{font-size:1.06rem;margin:0 0 8px;max-width:58ch}.words ol{margin:0;padding-left:22px}
+.words .listen{border-left:4px solid var(--yellow);padding-left:12px;margin:12px 0}.words .tip{color:var(--muted);font-size:.96rem}
+.shot{display:block;max-width:100%;height:auto;border:2px solid var(--border);border-radius:var(--r-panel);background:var(--chassis)}
+.did{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;cursor:pointer}.did input{width:22px;height:22px;accent-color:var(--green-dark)}#count{font-weight:700}
+@media(max-width:760px){.step{grid-template-columns:minmax(0,1fr)}.container{padding:14px 12px 48px}.panel{padding:18px 16px}}
+@media print{.did,.btn,.sig-demo{display:none!important}.step{break-inside:avoid;padding:12px 0}.shot{max-height:46mm;width:auto}}
 </style>
 </head>
 <body>
-<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Classroom</a><nav class="nav" aria-label="Main"><a href="index.html">Hub</a><a href="teacher-guide.html">Teacher Guide</a><a href="student-lab.html">Student Lab</a><a href="playful-patching-lessons.html" class="active" aria-current="page">Playful Patching</a><a href="ipad-lab.html">iPad + Pencil</a><a href="troubleshooting.html">1-Page Fix Sheet</a><a href="visuals-gallery.html">Visuals &amp; Loops</a><a class="launch-btn" href="../index.html" target="patch-app">Open Synth App</a></nav></div></header>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><span class="brand-dot"></span> Patch to Song Guides</a><nav class="nav" aria-label="Guides"><span class="nav-line"><b>Learn</b><a href="student-lab.html">Student Lab</a><a href="playful-patching-lessons.html" class="active" aria-current="page">Sound Labs</a><a href="ipad-lab.html">Pencil Lab</a></span><span class="nav-line"><b>Teach</b><a href="teacher-guide.html">Teacher Guide</a><a href="ipad-lessons.html">Pencil Lessons</a><a href="visuals-gallery.html">Pictures and Clips</a></span><a href="troubleshooting.html">Fix Sheet</a><a class="launch-btn" href="../index.html" target="patch-app">Open the app</a></nav></div></header>
 <main class="container">
-<section class="panel">
-  <h1>Playful Patching &amp; Classroom Jam</h1>
-  <p class="lead">Six short hands-on labs built around the newest modular synth, groove, and multi-screen tools in Patch to Song. Every lab takes 5–10 minutes and needs only a browser.</p>
-  <div class="btns" style="margin-top:12px">
-    <a class="btn btn-primary" href="https://saberkhan372.github.io/patch-to-song/" target="patch-app">Open Synth App</a>
-    <a class="btn" href="teacher-guide.html">45-Minute Teacher Guide</a>
-  </div>
-</section>
+<p class="place"><b>Learn</b><span>Stop 2 of 3</span><span>5 to 10 minutes each</span><span>Do Part 1 of the <a href="student-lab.html#sound">Student Lab</a> first</span></p>
+<section class="panel"><div class="intro"><div><h1>Eight things to try with a sound</h1><p class="lead">Each lab starts with a question and ends with something you can hear. Start with lab 1. After that, go in any order. Before each one, press <b>Stop</b> if the app is playing, then press <b>Patch</b> at the top.</p></div><a class="btn btn-primary" href="../index.html" target="patch-app">Open the app</a></div>
+<ol class="jump"><li><a href="#lab1"><span class="num">1</span>One voice, many drums<small>5 min</small></a></li><li><a href="#lab2"><span class="num">2</span>Try a cable<small>5 min</small></a></li><li><a href="#lab3"><span class="num">3</span>Build a snare<small>7 min</small></a></li><li><a href="#lab4"><span class="num">4</span>Make a drum on the map<small>5 min</small></a></li><li><a href="#lab5"><span class="num">5</span>Play hard and soft<small>7 min</small></a></li><li><a href="#lab6"><span class="num">6</span>Redraw a move<small>7 min</small></a></li><li><a href="#lab7"><span class="num">7</span>Let the beat wander<small>5 min</small></a></li><li><a href="#lab8"><span class="num">8</span>Put it on the big screen<small>10 min</small></a></li></ol>
+<p style="margin:14px 0 0"><span id="count" role="status" style="margin-right:12px"></span><button type="button" class="btn" id="clear">Clear my check marks</button></p>
+<p style="margin:10px 0 0">Already making a song? Open <b>⋯</b>, press <b>My projects</b> and start a new one, so the song you have stays as it is.</p></section>
 
-<div class="lesson-grid">
-  <article class="lesson" id="lesson-1">
-    <div class="lesson-head"><span class="lnum">1</span><h2>Drum Lab &amp; Lead Lab: One Voice, Many Drums</h2><span class="ltag">5 min · Discovery</span></div>
-    <p>In modular synthesis, a kick, tom, and hi-hat can come from the exact same modules—one cable changes how notes behave. Open <b>Presets → Drum Lab</b> or <b>Lead Lab</b>.</p>
-    <div class="cables"><span class="cable gold">Seq Pitch → Filter Sweep</span><span class="cable gold">Seq Gate → Filter In</span><span class="cable sky">LFO Out → Env Gate</span></div>
-    <div class="prompt-box"><b>Student challenge (1-minute ear check)</b>Load <em>Drum Lab → One noise, whole kit</em> and pull all eight Sequencer sliders low. Ask students: <em>"Make a kick-and-hat beat by moving only the sliders—and point to the one cable that turns a low thud into a crisp hat."</em></div>
-    <ul>
-      <li><b>Ping the filter:</b> No oscillator at all—the Sequencer gate rings a resonant filter like a tuned hand drum.</li>
-      <li><b>Lead Lab → Slide whistle / Chatty bird / Wind-up toy:</b> One modulation cable gives every melody its own physics.</li>
-    </ul>
-    <p class="check"><b>Done when:</b> Students can explain in one sentence what a modulation cable is controlling.</p>
-    <div data-signal-demo="patch" data-preset="ping"></div>
-  </article>
+<section class="panel"><ol class="steps">
+<li class="step" id="lab1"><div class="words" id="lesson-1"><h2><span class="num" aria-hidden="true">1</span>One voice, many drums</h2><p class="ask">Can one sound be a whole drum kit?</p><ol>
+<li>Press <b>Patch</b> at the top. Open <b>Presets</b>, find <b>Drum Lab</b>, and choose <b>One noise, whole kit</b>.</li>
+<li>Press <b>Play loop</b>. At the top, press <b>D</b>. In a new song that pattern is empty, so you hear only the patch.</li>
+<li>On the <b>Sequencer</b>, pull all eight sliders to the bottom. Then raise a few of them.</li>
+<li>Press the yellow cable that ends at <b>Sweep</b> and press <b>Unplug</b>. Then press <b>Undo</b>.</li></ol>
+<p class="listen"><b>Listen for</b> low sliders making thuds and high ones making ticks. Without the yellow cable, every hit is the same.</p>
+<p><b>Say it:</b> what is that one cable telling the filter to do?</p>
+<p class="tip">Want more? Try <b>Ping the filter</b> and <b>Jumping kick</b>. In <b>Lead Lab</b>, try <b>Slide whistle</b> and <b>Chatty bird</b>. A line of text tells you what to change in each one.</p>
+<label class="did"><input type="checkbox" data-step="1"> Lab 1 done</label></div><div class="pic"><img class="shot" src="sound-labs/lab1.webp" alt="The Sequencer with eight sliders at different heights. A yellow cable runs from its Pitch socket down to Sweep on the Filter" width="1000" height="670" loading="lazy"></div></li>
 
-  <article class="lesson" id="lesson-2">
-    <div class="lesson-head"><span class="lnum">2</span><h2>Hold to Patch, Hold to Mute, and Try a Cable</h2><span class="ltag">6 min · Safe Exploration</span></div>
-    <p>Patching is fastest when you can audition an idea with zero fear of breaking your sound or filling up Undo.</p>
-    <ul>
-      <li><b>Momentary cable stab:</b> On an iPad/touchscreen, hold one socket with one finger and tap another socket with a second finger—the cable plays only while held. On a laptop, select a socket, hold <b>Shift</b>, and press another socket (or <b>Shift + Space/Enter</b>).</li>
-      <li><b>Cable A/B (Hold mute):</b> Click any plugged-in cable and press and hold <b>Hold mute</b>. The cable turns dashed while bypassed so you hear the exact difference it makes, then snaps right back when you let go.</li>
-      <li><b>+ Try a cable:</b> Click <b>+ Try a cable</b> on the right side of Patch Bay to audition a guaranteed-audible modulation cable. Press <b>Another</b> to cycle, <b>Keep</b> to commit it as one Undo step, or <b>Pull out</b> (or <b>Escape</b>) to leave your patch untouched.</li>
-    </ul>
-    <div class="prompt-box"><b>Classroom ear game</b>Have partners close their eyes while one student holds <b>Hold mute</b> on a single cable for one bar. Can the listener guess whether it was a Pitch, Gate, Filter, or LFO cable?</div>
-  </article>
+<li class="step" id="lab2"><div class="words" id="lesson-2"><h2><span class="num" aria-hidden="true">2</span>Try a cable</h2><p class="ask">What would a cable do, before you decide to keep it?</p><ol>
+<li>Press <b>Play loop</b>. In the middle of the rack, press <b>+ Try a cable</b>. The app plugs one in for you.</li>
+<li>Press <b>Another</b> until you hear one you like. Then press <b>Keep</b>. To leave your patch as it was, press <b>Pull out</b>.</li>
+<li>Press any cable. Press and hold <b>Hold mute</b>, then let go.</li></ol>
+<p class="listen"><b>Listen for</b> what goes missing while you hold. That is the cable’s job.</p>
+<p><b>With a partner:</b> one of you looks away while the other holds <b>Hold mute</b> for one bar. Which cable was it: Pitch, Gate, or one that moves a control?</p>
+<p class="tip">Two more ways to test a cable. On a touch screen, hold one socket and tap another with a second finger. On a computer, click one socket, then hold <b>Shift</b> and press on another. The cable plays only while you hold.</p>
+<label class="did"><input type="checkbox" data-step="2"> Lab 2 done</label></div><div class="pic"><img class="shot" src="sound-labs/lab2.webp" alt="A small bar on the cables reads LFO Out to Filter Sweep, with the buttons Listen, Hold mute and Unplug. The cable is dashed while Hold mute is pressed" width="1000" height="298" loading="lazy"></div></li>
 
-  <article class="lesson" id="lesson-3">
-    <div class="lesson-head"><span class="lnum">3</span><h2>Sequencer Accent: Loud, Bright, or Fast per Step</h2><span class="ltag">7 min · Expression</span></div>
-    <p>Great grooves are shaped by dynamics, not just notes. Click <b>Accent</b> in the Sequencer header to switch the eight vertical sliders from Pitch to step strength (<code>0–100%</code>), then patch the gold <b>Accent</b> socket.</p>
-    <div class="cables"><span class="cable gold">Seq Accent → Amp Level</span><span class="cable gold">Seq Accent → Filter Sweep</span><span class="cable gold">Seq Accent → LFO Rate</span></div>
-    <ol>
-      <li>Dial a few steps down to <code>25–40%</code> and leave steps 1 and 5 at <code>100%</code>.</li>
-      <li>Patch <b>Sequencer Accent → Filter Sweep</b> (turn Filter Sweep up to ~50%) to hear ghost notes stay warm while accented hits flash bright.</li>
-      <li>Move the same cable to <b>LFO Rate</b> on a drum patch to hear accented steps speed up into fills.</li>
-    </ol>
-    <p class="check"><b>Done when:</b> Students catch one bar to a pad—the Accent phrasing travels inside the living recipe and exports cleanly.</p>
-  </article>
+<li class="step" id="lab3"><div class="words" id="lesson-4"><h2><span class="num" aria-hidden="true">3</span>Build a snare</h2><p class="ask">What turns a kick drum into a snare?</p><ol>
+<li>Open <b>Presets</b> and choose <b>Kick drum</b>. Press <b>Play loop</b>, then <b>D</b> at the top, so you hear only the patch.</li>
+<li>On the <b>Oscillator</b>, raise <b>Tune</b> from -14 to about 0. The thump gets higher.</li>
+<li>Raise <b>Noise</b> slowly to about 50%.</li>
+<li>On the <b>Envelope</b>, drag <b>Decay</b> to the left until the hit is short.</li>
+<li>Press <b>Catch</b>.</li></ol>
+<p class="listen"><b>Listen for</b> two sounds in one: a drum underneath and a hiss on top. A real snare has both, because wires rattle under the drum.</p>
+<p class="tip">Now choose the <b>Snare</b> preset. It is only noise. Which one do you like better, and why?</p>
+<label class="did"><input type="checkbox" data-step="3"> Lab 3 done</label></div><div class="pic"><img class="shot" src="sound-labs/lab3.webp" alt="The Oscillator beside the Filter. On the Oscillator, Tune is at 0 and Noise is at 50%" width="560" height="282" loading="lazy"></div></li>
 
-  <article class="lesson" id="lesson-4">
-    <div class="lesson-head"><span class="lnum">4</span><h2>Tone + Noise: Build a Real Snare in One Patch</h2><span class="ltag">6 min · Sound Design</span></div>
-    <p>Real snares combine a pitched drum body with a crisp burst of snare-wire noise. Use the Oscillator's <b>Noise</b> knob to blend broadband noise smoothly into any pitched wave (Sine, Triangle, Saw, Square, or FM) with equal-power loudness.</p>
-    <ol>
-      <li>Start from <b>Presets → Kick drum</b> (a pitched Sine with an Envelope bend on pitch).</li>
-      <li>Raise Oscillator <b>Tune</b> up into snare territory and slowly turn up <b>Noise</b> to <code>40–60%</code>.</li>
-      <li>Shape the snap with <b>Envelope Decay</b> and <b>Filter Cutoff / Bandpass</b>, then press <b>Catch</b> to put your custom snare on a pad.</li>
-    </ol>
-    <p class="check"><b>Bonus:</b> Try <code>15–25%</code> Noise on a Triangle lead with slow Attack to design a breathy acoustic flute.</p>
-  </article>
+<li class="step" id="lab4"><div class="words"><h2><span class="num" aria-hidden="true">4</span>Make a drum on the map</h2><p class="ask">What is halfway between a snare and a clap?</p><ol>
+<li>Press <b>Drums</b>, next to the keys. Tap a few of the 16 drums.</li>
+<li>Press on <b>Snare</b> and drag slowly to <b>Clap</b>. Lift where you like it. Every place between two drums is a drum too.</li>
+<li>Change one box under the map. <b>Ring</b> makes it last longer, <b>Drop</b> makes it fall, and <b>Dirt</b> makes it rough.</li>
+<li>Press <b>Drum → Pad</b>, the coral button. The number on it is your next empty pad. Press × to close the map.</li></ol>
+<p class="listen"><b>Listen for</b> the change from one drum to the other a little at a time.</p>
+<p class="tip">Want a full kit? <b>Fill empty pads</b> puts a matching drum on every pad you haven’t used. Do that last, because the other labs need empty pads. <b>Surprise</b> changes the drum you have, and <b>Back</b> returns to the last one.</p>
+<label class="did"><input type="checkbox" data-step="4"> Lab 4 done</label></div><div class="pic"><img class="shot" src="sound-labs/lab4.webp" alt="The Drum Maker. Sixteen named drums sit on three lines, with eight settings below them" width="1200" height="381" loading="lazy"></div></li>
 
-  <article class="lesson" id="lesson-5">
-    <div class="lesson-head"><span class="lnum">5</span><h2>Wander: Controlled Happy Accidents</h2><span class="ltag">5 min · Rhythm</span></div>
-    <p>Stuck in a predictable loop? In the Pattern editor, click <b>Wander</b> to gently mutate your beat while keeping Beats 1 and 3 anchored so the groove never loses its footing.</p>
-    <ul>
-      <li><b>0–40%:</b> Shifts existing hits by ±1 sixteenth step while carrying their gold accents and blue FX marks with them.</li>
-      <li><b>45–100%:</b> Adds and removes offbeat hits without ever silencing an active drum row.</li>
-      <li><b>Highlighted steps:</b> Blue outlines show exactly which steps changed. Click <b>Another</b> for a fresh seed, <b>Keep</b> to commit as one Undo step, or <b>Go back</b> (or <b>Escape</b>) with zero Undo clutter.</li>
-    </ul>
-    <div class="prompt-box"><b>Arrangement trick</b>Copy Pattern A to Pattern B, open <b>Wander</b> at ~45% on Pattern B, press <b>Keep</b>, and alternate A and B in Song view for an instant A/B verse-chorus groove.</div>
-  </article>
+<li class="step" id="lab5"><div class="words" id="lesson-3"><h2><span class="num" aria-hidden="true">5</span>Play hard and soft</h2><p class="ask">How can the same notes sound like someone is playing them?</p><ol>
+<li>Open <b>Presets</b> and choose <b>Rubber bass</b>. Press <b>Play loop</b>.</li>
+<li>On the <b>Sequencer</b>, press <b>Accent</b>. The sliders now set how strong each note is.</li>
+<li>Drag from the yellow <b>Accent</b> socket to <b>Sweep</b> on the <b>Filter</b>.</li>
+<li>Leave sliders 1 and 5 at the top. Pull the others down to about 30%.</li>
+<li>Press <b>Accent</b> again to get your notes back.</li></ol>
+<p class="listen"><b>Listen for</b> bright notes on 1 and 5, and darker ones in between.</p>
+<p class="tip">Want strong notes to be louder too? Unplug that cable. Then drag from <b>Accent</b> to <b>Level</b> on the <b>Amp</b>. This is a different button from <b>Accent</b> above the grid, which makes pad hits louder.</p>
+<label class="did"><input type="checkbox" data-step="5"> Lab 5 done</label></div><div class="pic"><img class="shot" src="sound-labs/lab5.webp" alt="The Sequencer with Accent on. Sliders 1 and 5 are at 100% and the rest are at about 30%. A yellow cable runs from the Accent socket to Sweep on the Filter" width="1000" height="670" loading="lazy"></div></li>
 
-  <article class="lesson" id="lesson-6">
-    <div class="lesson-head"><span class="lnum">6</span><h2>Classroom Ensemble &amp; Projector Stage View</h2><span class="ltag">10 min · Group Performance</span></div>
-    <p>Turn one laptop into a shared bandstand: the Mac keeps the sound engine and project, while an iPhone and iPad pair over local Wi-Fi as dedicated performance controllers.</p>
-    <ul>
-      <li><b>16&Prime; Studio Desk (Mac):</b> Docks Pad FX and Live Mix alongside the Patch Bay and Pattern Grid.</li>
-      <li><b>Three-device jam:</b> Pair an iPhone (defaults to <b>Groove</b>: Pattern A–D cues, Beat-4 Fill, Whole Mix XY) and an iPad (<b>Lead</b> scale keyboard + Synth XY, or <b>Pads</b> 8-pad sampler bank + Pad FX XY). First-touch ownership shows <b>P1 / P2</b> badges and dims controls currently held by the other player.</li>
-      <li><b>Relative XY (Abs / Rel):</b> Tap <b>Abs</b> → <b>Rel</b> on any XY pad so touching down drags smoothly from the last filter/FX setting with zero jump.</li>
-      <li><b>Projector Stage View:</b> Open <b>⋯ → Stage view</b> on the Mac to pop out a watch-only dark stage display for a classroom projector—showing the playing pattern, queued next bar, 16-step playhead, active patch cables, and live performer badges.</li>
-    </ul>
-    <div data-signal-demo="junction"></div>
-    <p class="check"><b>Done when:</b> The group can say out loud which pattern is playing, which is queued for the next bar, and who is editing what — without stopping the music.</p>
-  </article>
-</div>
+<li class="step" id="lab6"><div class="words" id="movement"><h2><span class="num" aria-hidden="true">6</span>Redraw a move</h2><p class="ask">Can you change how you moved, after you caught it?</p><ol>
+<li>Press <b>Play loop</b>. Drag the dot on the <b>Filter</b> screen back and forth for about five seconds.</li>
+<li>Press <b>Catch</b> while you are still moving, or right after.</li>
+<li>Press the new pad. Then press <b>Movement</b>. If you can’t see it, press <b>Pattern</b> at the top.</li>
+<li>The blue line is your sweep. Draw a new shape over part of it, then press the pad to hear it.</li></ol>
+<p class="listen"><b>Listen for</b> your new shape in the part you drew. The rest stays the same.</p>
+<p><b>Erase</b> makes a stretch flat. <b>Smooth</b> softens the corners. <b>Undo</b> takes back one stroke at a time.</p>
+<p class="tip">No <b>Movement</b> button? The sound has no moves in it. Turn the patch on, keep the dot moving for about five seconds, and catch again. A finger, a mouse or a Pencil all work.</p>
+<label class="did"><input type="checkbox" data-step="6"> Lab 6 done</label></div><div class="pic"><img class="shot" src="sound-labs/lab6.webp" alt="The pad editor with Movement open. A blue line shows the filter sweep, and a new rising line has been drawn over part of it. Draw, Erase and Smooth are above it" width="714" height="674" loading="lazy"></div></li>
 
-<section class="panel" id="speed-slope">
-  <h2>Speed as Slope (30s Tape)</h2>
-  <p>A 30-second detour into 1840s railway drawing. Charles Ibry and later Étienne-Jules Marey plotted distance up the page and time across it, so a train became one diagonal line and its <b>speed became that line's slope</b>. Playback rate on the tape is drawn exactly the same way: pick a service and watch the angle change.</p>
-  <div data-signal-demo="slope"></div>
-  <p class="check"><b>Ask the class:</b> which line gets to the top of the page first, and why does the reverse service slope the other way?</p>
-</section>
+<li class="step" id="lab7"><div class="words" id="lesson-5"><h2><span class="num" aria-hidden="true">7</span>Let the beat wander</h2><p class="ask">How much can a beat change and still be your beat?</p><ol>
+<li>Press <b>Pattern</b>. Next to <b>Edit</b>, press <b>A</b>. Then press <b>Play loop</b>.</li>
+<li>Press <b>Copy to B</b>, which replaces whatever is in B. Next to <b>Edit</b>, press <b>B</b>. Then press <b>B</b> at the top of the screen to hear it.</li>
+<li>Press <b>Wander</b>. Blue outlines show which boxes changed.</li>
+<li>Drag the slider. Low numbers move a few hits a little. Past the middle, it can also add hits and take some away.</li>
+<li>Press <b>Another</b> for a new version. Press <b>Keep</b> when you like one, or <b>Go back</b> to leave B as it was.</li></ol>
+<p class="listen"><b>Listen for</b> what stays put. The hits at the start of beats 1 and 3 never move, so you don’t lose your place.</p>
+<p class="tip">Now you have your beat in A and a cousin of it in B. Use both in your song.</p>
+<label class="did"><input type="checkbox" data-step="7"> Lab 7 done</label></div><div class="pic"><img class="shot" src="sound-labs/lab7.webp" alt="The Wander bar above the grid, with a slider at 35% and the buttons Another, Keep and Go back. Changed boxes have blue outlines" width="1000" height="549" loading="lazy"></div></li>
 
-<footer><span>Patch to Song Classroom</span><a href="index.html">Back to Classroom Hub</a></footer>
+<li class="step" id="lab8"><div class="words" id="lesson-6"><h2><span class="num" aria-hidden="true">8</span>Put it on the big screen</h2><p class="ask">Can the room follow what you are playing?</p><p>You need a computer joined to a projector or a second screen. Work in a group.</p><ol>
+<li>Open <b>⋯</b> and press <b>Stage view</b>. A second window opens. Move it to the big screen and press <b>Fullscreen</b>.</li>
+<li>Keep the app on your own screen. Press <b>Perform</b>, then <b>Play loop</b>.</li>
+<li>One person plays. Press <b>A</b>, <b>B</b> or <b>C</b> to bring in a new pattern on the next bar, and drag the dot in <b>Shape</b>.</li>
+<li>Everyone else calls out which pattern is playing and which one is next.</li></ol>
+<p class="listen"><b>Listen for</b> the change landing on the first beat of the bar, right after someone calls it.</p>
+<p class="tip">People can watch Stage view but can’t change anything in it. If the window doesn’t open, allow pop-ups for this site.</p>
+<label class="did"><input type="checkbox" data-step="8"> Lab 8 done</label></div><div class="pic"><img class="shot" src="sound-labs/lab8.webp" alt="Stage view on a dark screen, with the playing pattern, the 16 steps and the cables in the patch" width="1200" height="675" loading="lazy"></div></li>
+</ol></section>
+
+<section class="panel" id="signal-box" style="scroll-margin-top:70px"><h2>Follow the signal</h2><p>This is the diagram the app draws of a patch. Click any box to see everything that feeds it and everywhere it goes. Then choose another patch and find what is different.</p>
+<div data-signal-demo="patch" data-preset="rubber"></div></section>
+
+<section class="panel" id="speed-slope" style="scroll-margin-top:70px"><h2>Read speed from a line</h2><p>In the 1840s, railway planners drew each train as a slanted line. Distance goes up the page and time goes across, so a faster train makes a steeper line. The tape draws its speed the same way. Choose a train and watch the angle.</p>
+<div data-signal-demo="slope"></div>
+<p style="margin:14px 0 0"><b>Try it:</b> which line reaches the top first? Why does the one going backward lean the other way?</p></section>
+<nav class="onward" aria-label="Where to go next"><a class="onward-next" href="ipad-lab.html"><small>Next</small><b>Pencil Lab</b><span>Six tutorials for iPad and Apple Pencil</span></a><a href="student-lab.html#further"><small>No iPad?</small><b>Go further</b><span>Dares, new keys and performing your song</span></a><a href="troubleshooting.html"><small>Stuck?</small><b>Fix Sheet</b><span>Every fix, in one place</span></a></nav>
+<footer><span>Patch to Song Guides</span><a href="index.html">All guides</a></footer>
 </main>
+<script>
+const KEY='patch-to-song-sound-labs',boxes=[...document.querySelectorAll('[data-step]')];
+let done={};try{done=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const count=()=>{const n=boxes.filter(b=>b.checked).length;document.getElementById('count').textContent=n===boxes.length?'All 8 labs done.':n+' of '+boxes.length+' labs checked off.'};
+boxes.forEach(b=>{b.checked=!!done[b.dataset.step];b.addEventListener('change',()=>{done[b.dataset.step]=b.checked;try{localStorage.setItem(KEY,JSON.stringify(done))}catch(e){}count()})});count();
+document.getElementById('clear').onclick=()=>{done={};boxes.forEach(b=>b.checked=false);try{localStorage.removeItem(KEY)}catch(e){}count()};
+</script>
 <script type="module" src="signal-diagrams.mjs"></script>
 </body>
 </html>

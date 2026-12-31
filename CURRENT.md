@@ -54,9 +54,15 @@ A Pencil takes over from a palm that landed first. Full-mix catches have no reco
 
 Ripple now keeps these moves, in the sound you edit and in every sound made from it. Turning a knob that was swept shifts the whole sweep. A frozen sound keeps the version of its parent it was made from, and stays in song links. Two limits remain. A sound that plugged in its parent part way through the catch is not updated by a Ripple. In a song rippled before this change, sounds made from the rippled one still hold their old moves, which play again after the next Ripple or redraw.
 
+## The guides
+
+`classroom/` is one set of eight pages with the same menu, a line at the top saying where you are, and a way onward at the end. Learn: Student Lab, Sound Labs (`playful-patching-lessons.html`), Pencil Lab (`ipad-lab.html`). Teach: Teacher Guide, Pencil Lessons (`ipad-lessons.html`), Pictures and Clips (`visuals-gallery.html`). Look up: Fix Sheet (`troubleshooting.html`). Addresses and old anchors are unchanged. Every fix lives on the Fix Sheet; the other pages link to it. The app opens the set from ⋯ → Guides and from the end of the walkthrough, and the guides' Open the app links come back to the same tab.
+
+`tests/guide-set.test.mjs` (Codex) checks the menu, links, anchors, counts and button names against the source, so renaming a button in the app fails the test until the guides follow. Antigravity designed the home page map. Claude wrote the pages. Still to do: try the labs with students, with a real Pencil and by ear. The pictures and clips on Pictures and Clips show an earlier version of the app.
+
 ## Apple Pencil
 
-The Pencil guide is `classroom/ipad-lab.html`: five animated drawings of the moves (`classroom/ipad/gestures/`), six tutorials and clips recorded from the running app. The clips loop silently on screen, play with sound on request and can all be paused.
+The Pencil Lab is `classroom/ipad-lab.html`: five animated drawings of the moves (`classroom/ipad/gestures/`), six tutorials and clips recorded from the running app. The clips loop silently on screen, play with sound on request and can all be paused.
 
 Hovering now names the drum under the tip on the Drum Maker map and previews the desk mix pad. A resting palm is ignored on both while the tip is down. A palm that lands before the tip still counts as a touch on the map, unless iPadOS filters it first. Pads and keys always accept touches, so the other hand can play.
 
